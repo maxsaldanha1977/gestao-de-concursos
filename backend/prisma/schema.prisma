@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccessRole {
+  COORDENADOR
+  PARTICIPANTE
+}
+
+enum Attendance {
+  NAO_REGISTRADO
+  PRESENTE
+  FALTOU
+}
+
+enum SpaceType {
+  SALA
+  CORREDOR
+  BANHEIRO_MASCULINO
+  BANHEIRO_FEMININO
+}
+
+model User {
+  id              String           @id @default(uuid())
+  email           String           @unique
+  name            String
+  passwordHash    String
+  phone           String?
+  pixKey          String?
+  role            AccessRole       @default(PARTICIPANTE)
+  createdAt       DateTime         @default(now())
+  ownedEvents     Event[]          @relation("Coordinator")
+  assistantEvents EventAssistant[]
+  participations  Participation[]
+}
+
+model Event {
+  id            String           @id @default(uuid())
+  name          String
+  organizer     String?
+  date          DateTime?
+  entryTime     String?
+  exitNormal    String?
+  exitExtra     String?
+  teamArrival   String?
+  teamDeparture String?
+  paymentDate   DateTime?
+  venueContact  String?
+  venueWhatsapp String?
+  onlineTraining Boolean         @default(false)
+  trainingLink  String?
+  createdAt     DateTime         @default(now())
+  coordinatorId String
+  coordinator   User             @relation("Coordinator", fields: [coordinatorId], references: [id])
+  assistants    EventAssistant[]
+  venues        Venue[]
+  functions     JobFunction[]
+  checklist     ChecklistItem[]
+  participations Participation[]
+}
+
+model EventAssistant {
+  eventId String
+  userId  String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+}
+
+model Venue {
+  id      String  @id @default(uuid())
+  eventId String
+  name    String
+  address String?
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  floors  Floor[]
+}
+
+model Floor {
+  id      String  @id @default(uuid())
+  venueId String
+  name    String
+  venue   Venue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  spaces  Space[]
+}
+
+model Space {
+  id            String       @id @default(uuid())
+  floorId       String
+  name          String
+  type          SpaceType
+  requiredStaff Int          @default(0)
+  floor         Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  assignments   Assignment[]
+}
+
+model JobFunction {
+  id          String       @id @default(uuid())
+  eventId     String
+  name        String
+  payAmount   Decimal?
+  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+}
+
+model Participation {
+  id           String       @id @default(uuid())
+  eventId      String
+  userId       String
+  attendance   Attendance   @default(NAO_REGISTRADO)
+  paymentDone  Boolean      @default(false)
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments  Assignment[]
+
+  @@unique([eventId, userId])
+}
+
+model Assignment {
+  id             String        @id @default(uuid())
+  participationId String
+  spaceId        String
+  functionId     String
+  arrivalTime    String?
+  participation  Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  space          Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  function       JobFunction   @relation(fields: [functionId], references: [id])
+
+  @@unique([participationId, spaceId, functionId])
+}
+
+model ChecklistItem {
+  id          String  @id @default(uuid())
+  eventId     String
+  description String
+  quantity    Int     @default(1)
+  checked     Boolean @default(false)
+  event       Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
