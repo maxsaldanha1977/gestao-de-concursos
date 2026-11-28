@@ -464,6 +464,22 @@ input:focus {
   .event-shift-details {
     grid-template-columns: minmax(0, 1fr);
   }
+  .operation-list-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 12px 14px;
+  }
+  .operation-list-item .event-list-title {
+    grid-column: 1 / -1;
+  }
+  .operation-event-meta {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .operation-cta {
+    justify-self: end;
+  }
   .event-panel.event-list-panel .mat-expansion-panel-header-description {
     display: flex;
   }
@@ -742,36 +758,88 @@ input:focus {
 .app-shell .app-layout .content {
   background-color: #fff;
 }
-.dashboard-event .primary {
+.dashboard-event {
+  min-height: 220px;
+  color: #24332a;
+  background-image:
+    linear-gradient(110deg, rgb(255 255 255 / 82%), rgb(255 255 255 / 68%)),
+    url("/assets/login-background.jpeg");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.dashboard-event .event-icon {
+  background: rgb(20 122 75 / 10%);
+  color: #147a4b;
+}
+.dashboard-event .date,
+.dashboard-event h3 {
+  color: #24332a;
+}
+.dashboard-event p {
+  color: #526459;
+}
+.shell .dashboard-event button.primary:not(.save-action) {
   margin-top: 6px;
+  border-color: #147a4b !important;
+  background: #147a4b !important;
+  color: #000 !important;
 }
-.operation-choice {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
+.operation-event-list {
+  min-width: 0;
 }
-.operation-choice-title {
+.operation-list-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
   width: 100%;
+  min-height: 68px;
+  gap: 16px;
+  padding: 12px 20px;
+  border: 1px solid #e3eae5;
+  border-radius: 14px;
+  background: #fff;
+  color: #24332a;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+.operation-list-item .event-list-title {
+  flex: 1 1 auto;
+  font: 700 15px Manrope;
+}
+.operation-event-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   min-width: 0;
 }
-.operation-choice-title h3 {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.operation-choice h3 {
-  margin: 0;
+.operation-event-date {
+  color: #718078;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .operation-cta {
-  color: #000;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #147a4b;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.operation-cta mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 18px;
+}
+.operation-list-item:hover {
+  border-color: #80b899;
+}
+.operation-list-item:focus-visible {
+  outline: 2px solid #147a4b;
+  outline-offset: 2px;
 }
 .text-button {
   border: 0;
@@ -807,9 +875,6 @@ input:focus {
   }
   .app-layout .content {
     padding: 30px 20px;
-  }
-  .operation-choice {
-    width: 100%;
   }
 }
 .action-toolbar {
@@ -984,7 +1049,7 @@ input:focus {
 }
 .participant-expansion-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .participant-entry.mat-expansion-panel {
   width: 100%;
@@ -1269,7 +1334,7 @@ input:focus {
   padding-top: 12px;
 }
 .floor-entry {
-  margin: 16px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   border-left: 0;
 }
@@ -1685,9 +1750,9 @@ input:focus {
 }
 .team-allocation-section {
   display: grid;
-  gap: 16px;
+  gap: 8px;
   min-width: 0;
-  margin-top: 16px;
+  margin-top: 8px;
 }
 .team-allocation-section > .event-panel {
   margin: 0;
@@ -2034,13 +2099,6 @@ input:focus {
 .participant-list .participant-edit-form {
   flex: 1;
 }
-.operation-choice {
-  cursor: pointer;
-  text-align: left;
-}
-.operation-choice:hover {
-  border-color: #80b899;
-}
 @media print {
   header,
   .side-nav,
@@ -2048,6 +2106,7 @@ input:focus {
   .content > .stats,
   .content > .section-title,
   .content > .event-grid,
+  .content > .operation-event-list,
   .content > .create,
   .content > .error,
   .detail > .section-title button,
@@ -2282,6 +2341,14 @@ input:focus {
   background: #fff;
   box-shadow: none !important;
 }
+.operations-panels {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.operations-panels > .event-panel {
+  margin: 0;
+}
 .event-panel .mat-expansion-panel-header {
   min-height: 64px;
   padding: 0 20px;
@@ -2421,7 +2488,7 @@ mat-card-header {
 .building-entry-wrap,
 .floor-entry-wrap {
   position: relative;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .venue-entry.mat-expansion-panel,
 .building-entry.mat-expansion-panel,

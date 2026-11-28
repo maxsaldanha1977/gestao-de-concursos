@@ -352,6 +352,19 @@ import Swal from "sweetalert2";
     [class.app-shell]="token && !forcePasswordChange"
   >
     <header>
+      <button
+        *ngIf="token"
+        type="button"
+        class="mobile-menu-toggle"
+        (click)="toggleMobileMenu()"
+        [attr.aria-expanded]="mobileMenuOpen"
+        aria-controls="primary-navigation"
+        [attr.aria-label]="mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'"
+      >
+        <span class="hamburger-icon" [class.is-open]="mobileMenuOpen" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </span>
+      </button>
       <div class="brand">
         <img
           class="brand-logo"
@@ -365,18 +378,6 @@ import Swal from "sweetalert2";
         </div>
       </div>
       <div class="header-session-actions" *ngIf="token">
-        <button
-          type="button"
-          class="mobile-menu-toggle"
-          (click)="toggleMobileMenu()"
-          [attr.aria-expanded]="mobileMenuOpen"
-          aria-controls="primary-navigation"
-          [attr.aria-label]="mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'"
-        >
-          <span class="hamburger-icon" [class.is-open]="mobileMenuOpen" aria-hidden="true">
-            <i></i><i></i><i></i>
-          </span>
-        </button>
         <div class="session-user" *ngIf="user" [title]="user.name">
           <mat-icon aria-hidden="true">account_circle</mat-icon>
           <span>{{ user.name }}</span>
@@ -492,6 +493,16 @@ import Swal from "sweetalert2";
             class="crud-nav"
             [class.active]="
               activeSection === 'operations' &&
+              pendingCrudSection === 'mailbags'
+            "
+            (click)="navigateToCrud('mailbags')"
+          >
+            <mat-icon aria-hidden="true">local_shipping</mat-icon> Malotes
+          </button>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
               pendingCrudSection === 'structure'
             "
             (click)="navigateToCrud('structure')"
@@ -507,16 +518,6 @@ import Swal from "sweetalert2";
             (click)="navigateToCrud('participants')"
           >
             <mat-icon aria-hidden="true">groups</mat-icon> Equipe
-          </button>
-          <button
-            class="crud-nav"
-            [class.active]="
-              activeSection === 'operations' &&
-              pendingCrudSection === 'functions'
-            "
-            (click)="navigateToCrud('functions')"
-          >
-            <mat-icon aria-hidden="true">badge</mat-icon> Funções da equipe
           </button>
           <button
             class="crud-nav"
@@ -1087,21 +1088,29 @@ import Swal from "sweetalert2";
           *ngIf="
             activeSection === 'operations' && !selected && canOpenOperations
           "
-          class="event-grid"
+          class="event-list operation-event-list"
         >
           <button
-            class="event operation-choice"
+            class="event operation-list-item"
             *ngFor="let e of events"
             (click)="openEvent(e)"
           >
-            <div class="operation-choice-title">
-              <mat-icon class="event-icon" aria-hidden="true">event</mat-icon>
-              <h3>{{ e.name }}</h3>
-            </div>
-            <span class="date">{{
-              e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
-            }}</span
-            ><span class="operation-cta">Abrir checklist e espaços →</span>
+            <span class="event-list-title">
+              <mat-icon aria-hidden="true">event</mat-icon>
+              <span>{{ e.name }}</span>
+            </span>
+            <span class="operation-event-meta">
+              <span class="event-list-participant-count" *ngIf="user?.role !== 'PARTICIPANTE'">
+                <mat-icon aria-hidden="true">groups</mat-icon>
+                {{ e.participations?.length || 0 }} participantes
+              </span>
+              <span class="operation-event-date">{{
+                e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
+              }}</span>
+            </span>
+            <span class="operation-cta">
+              Abrir operação <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+            </span>
           </button>
           <div *ngIf="!events.length && !loadingEvents" class="empty">
             Nenhum evento disponível para operação.
@@ -1281,8 +1290,12 @@ import Swal from "sweetalert2";
               >
             </article>
           </div>
+          <div class="operations-panels">
           <mat-expansion-panel
             class="event-panel mailbag-panel"
+            id="crud-mailbags"
+            [expanded]="expandedPanels.mailbags"
+            (expandedChange)="expandedPanels.mailbags = $event"
             *ngIf="canManageSelectedEvent"
             ><mat-expansion-panel-header
               ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">local_shipping</mat-icon>Malotes</mat-panel-title
@@ -1887,7 +1900,86 @@ import Swal from "sweetalert2";
                   </p>
                 </div></mat-expansion-panel
               >
-            </div>
+              <mat-expansion-panel
+                class="event-panel"
+                id="crud-functions"
+                [expanded]="expandedPanels.functions"
+                (expandedChange)="expandedPanels.functions = $event"
+                ><mat-expansion-panel-header
+                  ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">badge</mat-icon>Funções</mat-panel-title
+                  ><mat-panel-description
+                    >{{ selected.functions?.length || 0 }} funções</mat-panel-description
+                  ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addFunction()"><mat-icon>add</mat-icon></button></div></mat-expansion-panel-header
+                >
+                <ul class="participant-list function-list">
+                  <li class="material-list-item function-list-item" *ngFor="let fn of sortedTeamFunctions">
+                    <form
+                      class="function-edit-form"
+                      *ngIf="editingFunctionId === fn.id"
+                      (ngSubmit)="saveFunction(fn)"
+                    >
+                      <label
+                        >Nome da função<input
+                          name="edit-function-name-{{ fn.id }}"
+                          [(ngModel)]="editingFunctionName"
+                          required /></label
+                      ><label
+                        >Valor do pagamento (R$)<input
+                          name="edit-function-pay-{{ fn.id }}"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          [(ngModel)]="editingFunctionPay"
+                          placeholder="Sem valor definido" /></label
+                      ><button mat-button class="save-action" type="submit">Salvar</button
+                      ><button
+                        mat-button
+                        class="cancel-action"
+                        type="button"
+                        (click)="cancelEditFunction()"
+                      >
+                        Cancelar
+                      </button>
+                    </form>
+                    <ng-container *ngIf="editingFunctionId !== fn.id"
+                      ><div class="function-item-copy">
+                        <strong>{{ fn.name }}</strong>
+                        <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
+                        <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
+                          <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
+                          {{ fn.payAmount | currency: "BRL" }}
+                        </small>
+                        <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor não informado</small>
+                      </div>
+                      <div
+                        class="participant-actions"
+                        *ngIf="canManageSelectedEvent"
+                      >
+                        <button
+                          mat-icon-button
+                          type="button"
+                          aria-label="Editar função e valor"
+                          matTooltip="Editar função e valor"
+                          (click)="editFunction(fn)"
+                        >
+                          <mat-icon>edit</mat-icon></button
+                        ><button
+                          mat-icon-button
+                          type="button"
+                          class="danger-icon"
+                          aria-label="Ativar ou desativar função"
+                          matTooltip="Ativar ou desativar função"
+                          (click)="deleteFunction(fn)"
+                        >
+                          <mat-icon>{{
+                            fn.active ? "block" : "check_circle"
+                          }}</mat-icon>
+                        </button>
+                      </div></ng-container
+                    >
+                  </li>
+                </ul>
+              </mat-expansion-panel>
             <mat-expansion-panel class="event-panel team-participant-list-panel">
               <mat-expansion-panel-header>
                 <mat-panel-title class="event-panel-title">
@@ -2164,6 +2256,7 @@ import Swal from "sweetalert2";
               </p>
             </div>
             </mat-expansion-panel>
+            </div>
             <section class="absent-section">
               <h4>Ausências</h4>
               <ul class="absent-list">
@@ -2177,89 +2270,6 @@ import Swal from "sweetalert2";
               </ul>
               <p *ngIf="!dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
             </section></mat-expansion-panel
-          >
-          <mat-expansion-panel
-            class="event-panel"
-            id="crud-functions"
-            [expanded]="expandedPanels.functions"
-            (expandedChange)="expandedPanels.functions = $event"
-            ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">badge</mat-icon>Funções da equipe</mat-panel-title
-              ><mat-panel-description
-                >{{
-                  selected.functions?.length || 0
-                }}
-                funções</mat-panel-description
-              ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addFunction()"><mat-icon>add</mat-icon></button></div></mat-expansion-panel-header
-            >
-            <ul class="participant-list function-list">
-              <li class="material-list-item function-list-item" *ngFor="let fn of sortedTeamFunctions">
-                <form
-                  class="function-edit-form"
-                  *ngIf="editingFunctionId === fn.id"
-                  (ngSubmit)="saveFunction(fn)"
-                >
-                  <label
-                    >Nome da função<input
-                      name="edit-function-name-{{ fn.id }}"
-                      [(ngModel)]="editingFunctionName"
-                      required /></label
-                  ><label
-                    >Valor do pagamento (R$)<input
-                      name="edit-function-pay-{{ fn.id }}"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      [(ngModel)]="editingFunctionPay"
-                      placeholder="Sem valor definido" /></label
-                  ><button mat-button class="save-action" type="submit">Salvar</button
-                  ><button
-                    mat-button
-                    class="cancel-action"
-                    type="button"
-                    (click)="cancelEditFunction()"
-                  >
-                    Cancelar
-                  </button>
-                </form>
-                <ng-container *ngIf="editingFunctionId !== fn.id"
-                  ><div class="function-item-copy">
-                    <strong>{{ fn.name }}</strong>
-                    <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
-                    <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
-                      <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
-                      {{ fn.payAmount | currency: "BRL" }}
-                    </small>
-                    <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor não informado</small>
-                  </div>
-                  <div
-                    class="participant-actions"
-                    *ngIf="canManageSelectedEvent"
-                  >
-                    <button
-                      mat-icon-button
-                      type="button"
-                      aria-label="Editar função e valor"
-                      matTooltip="Editar função e valor"
-                      (click)="editFunction(fn)"
-                    >
-                      <mat-icon>edit</mat-icon></button
-                    ><button
-                      mat-icon-button
-                      type="button"
-                      class="danger-icon"
-                      aria-label="Ativar ou desativar função"
-                      matTooltip="Ativar ou desativar função"
-                      (click)="deleteFunction(fn)"
-                    >
-                      <mat-icon>{{
-                        fn.active ? "block" : "check_circle"
-                      }}</mat-icon>
-                    </button>
-                  </div></ng-container
-                >
-              </li>
-            </ul></mat-expansion-panel
           >
           <mat-expansion-panel
             class="event-panel"
@@ -2342,6 +2352,7 @@ import Swal from "sweetalert2";
             </ul>
             </mat-expansion-panel
           >
+          </div>
         </section>
         <section
           class="scale-export"
@@ -2549,13 +2560,14 @@ export class AppComponent {
   pendingCrudSection:
     | "structure"
     | "participants"
-    | "functions"
+    | "mailbags"
     | "checklist"
     | null = null;
   expandedPanels = {
     structure: false,
     participants: false,
     functions: false,
+    mailbags: false,
     checklist: false,
   };
 
@@ -2952,7 +2964,7 @@ export class AppComponent {
     if (section === "admin") this.loadMasterData();
   }
   navigateToCrud(
-    section: "structure" | "participants" | "functions" | "checklist",
+    section: "structure" | "participants" | "mailbags" | "checklist",
   ) {
     this.mobileMenuOpen = false;
     this.activeSection = "operations";
@@ -2967,7 +2979,7 @@ export class AppComponent {
         {
           structure: "a estrutura de locais e espaços",
           participants: "o cadastro da equipe",
-          functions: "o cadastro de funções",
+          mailbags: "os malotes",
           checklist: "o checklist",
         } as Record<string, string>
       )[section || ""] || "o cadastro"
