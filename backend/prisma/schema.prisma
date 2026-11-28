@@ -8,6 +8,7 @@ datasource db {
 }
 
 enum AccessRole {
+  MASTER
   COORDENADOR
   PARTICIPANTE
 }
@@ -21,82 +22,159 @@ enum Attendance {
 enum SpaceType {
   SALA
   CORREDOR
-  BANHEIRO_MASCULINO
-  BANHEIRO_FEMININO
+  BANHEIRO
+  SALA_COORDENACAO
+  SALA_APOIO
 }
 
 model User {
-  id              String           @id @default(uuid())
-  email           String           @unique
-  name            String
-  passwordHash    String
-  phone           String?
-  pixKey          String?
-  role            AccessRole       @default(PARTICIPANTE)
-  createdAt       DateTime         @default(now())
-  ownedEvents     Event[]          @relation("Coordinator")
-  assistantEvents EventAssistant[]
-  participations  Participation[]
+  id                    String                @id @default(uuid())
+  email                 String                @unique
+  name                  String
+  passwordHash          String
+  mustChangePassword    Boolean               @default(false)
+  phone                 String?
+  pixKey                String?
+  pixKeyType            String?
+  role                  AccessRole            @default(PARTICIPANTE)
+  active                Boolean               @default(true)
+  deletionRequestedAt   DateTime?
+  monthlyFee            Decimal?              @db.Decimal(10, 2)
+  subscriptionPaidUntil DateTime?
+  vipAccess             Boolean               @default(false)
+  vipGrantedAt          DateTime?
+  createdAt             DateTime              @default(now())
+  ownedEvents           Event[]               @relation("Coordinator")
+  assistantEvents       EventAssistant[]
+  participations        Participation[]
+  subscriptionInvoices  SubscriptionInvoice[]
+}
+
+model SubscriptionInvoice {
+  id            String    @id @default(uuid())
+  coordinatorId String
+  periodStart   DateTime
+  periodEnd     DateTime
+  amount        Decimal   @db.Decimal(10, 2)
+  paidAt        DateTime?
+  note          String?
+  createdAt     DateTime  @default(now())
+  coordinator   User      @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
+
+  @@unique([coordinatorId, periodStart])
+  @@index([coordinatorId, periodStart])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
 }
 
 model Event {
-  id            String           @id @default(uuid())
-  name          String
-  organizer     String?
-  date          DateTime?
-  entryTime     String?
-  exitNormal    String?
-  exitExtra     String?
-  teamArrival   String?
-  teamDeparture String?
-  paymentDate   DateTime?
-  venueContact  String?
-  venueWhatsapp String?
-  onlineTraining Boolean         @default(false)
-  trainingLink  String?
-  createdAt     DateTime         @default(now())
-  coordinatorId String
-  coordinator   User             @relation("Coordinator", fields: [coordinatorId], references: [id])
-  assistants    EventAssistant[]
-  venues        Venue[]
-  functions     JobFunction[]
-  checklist     ChecklistItem[]
-  participations Participation[]
+  id              String           @id @default(uuid())
+  name            String
+  organizer       String?
+  date            DateTime?
+  entryTime       String?
+  exitNormal      String?
+  exitExtra       String?
+  teamArrival     String?
+  teamDeparture   String?
+  scheduleDetails Json?
+  paymentDate     DateTime?
+  venueContact    String?
+  venueWhatsapp   String?
+  onlineTraining  Boolean          @default(false)
+  trainingLink    String?
+  operationStatus String           @default("NAO_INICIADO")
+  openedAt        DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime         @default(now())
+  coordinatorId   String
+  coordinator     User             @relation("Coordinator", fields: [coordinatorId], references: [id])
+  assistants      EventAssistant[]
+  venues          Venue[]
+  functions       JobFunction[]
+  checklist       ChecklistItem[]
+  participations  Participation[]
+  mailbags        Mailbag[]
 }
 
 model EventAssistant {
   eventId String
   userId  String
+  floorId String?
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  floor   Floor? @relation(fields: [floorId], references: [id], onDelete: SetNull)
 
   @@id([eventId, userId])
 }
 
 model Venue {
-  id      String  @id @default(uuid())
-  eventId String
-  name    String
-  address String?
-  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  floors  Floor[]
+  id        String     @id @default(uuid())
+  eventId   String
+  name      String
+  address   String?
+  notes     String?
+  event     Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  floors    Floor[]
+  buildings Building[]
+
 }
 
-model Floor {
+model Building {
   id      String  @id @default(uuid())
   venueId String
   name    String
   venue   Venue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  floors  Floor[]
+}
+
+model Floor {
+  id         String    @id @default(uuid())
+  venueId    String
+  name       String
+  code       String?
+  buildingId String?
+  venue      Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  building   Building? @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  spaces     Space[]
+  sectors    Sector[]
+  assistants EventAssistant[]
+
+  @@unique([buildingId, code])
+}
+
+model Sector {
+  id      String  @id @default(uuid())
+  floorId String
+  name    String
+  code    String?
+  floor   Floor   @relation(fields: [floorId], references: [id], onDelete: Cascade)
   spaces  Space[]
+
+  @@unique([floorId, name])
+  @@unique([floorId, code])
 }
 
 model Space {
-  id            String       @id @default(uuid())
+  id            String          @id @default(uuid())
   floorId       String
+  sectorId      String?
   name          String
   type          SpaceType
-  requiredStaff Int          @default(0)
-  floor         Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  requiredStaff Int             @default(0)
+  floor         Floor           @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  sector        Sector?         @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   assignments   Assignment[]
 }
 
@@ -104,35 +182,50 @@ model JobFunction {
   id          String       @id @default(uuid())
   eventId     String
   name        String
+  description String?
   payAmount   Decimal?
+  active      Boolean      @default(true)
   event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   assignments Assignment[]
 }
 
 model Participation {
-  id           String       @id @default(uuid())
-  eventId      String
-  userId       String
-  attendance   Attendance   @default(NAO_REGISTRADO)
-  paymentDone  Boolean      @default(false)
-  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  assignments  Assignment[]
+  id                  String          @id @default(uuid())
+  eventId             String
+  userId              String
+  attendance          Attendance      @default(NAO_REGISTRADO)
+  attendanceUpdatedAt DateTime?
+  attendanceUpdatedBy String?
+  paymentDone         Boolean         @default(false)
+  paymentReceipt      PaymentReceipt?
+  event               Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments         Assignment[]
 
   @@unique([eventId, userId])
 }
 
-model Assignment {
-  id             String        @id @default(uuid())
-  participationId String
-  spaceId        String
-  functionId     String
-  arrivalTime    String?
-  participation  Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
-  space          Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  function       JobFunction   @relation(fields: [functionId], references: [id])
+model PaymentReceipt {
+  id              String        @id @default(uuid())
+  participationId String        @unique
+  fileName        String
+  mimeType        String
+  data            String
+  createdAt       DateTime      @default(now())
+  participation   Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+}
 
-  @@unique([participationId, spaceId, functionId])
+model Assignment {
+  id              String        @id @default(uuid())
+  participationId String
+  spaceId         String
+  functionId      String
+  arrivalTime     String?
+  participation   Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  space           Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  function        JobFunction   @relation(fields: [functionId], references: [id])
+
+  @@unique([participationId])
 }
 
 model ChecklistItem {
@@ -142,4 +235,69 @@ model ChecklistItem {
   quantity    Int     @default(1)
   checked     Boolean @default(false)
   event       Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum MailbagSealStatus {
+  INTEGRO
+  VIOLADO
+  AUSENTE
+}
+
+enum MailbagStage {
+  ABERTURA
+  FECHAMENTO
+}
+
+enum NotificationType {
+  PAYMENT
+  CREDENTIALS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model NotificationDelivery {
+  id        String             @id @default(uuid())
+  eventId   String
+  userId    String
+  type      NotificationType
+  status    NotificationStatus @default(PENDING)
+  attempts  Int                @default(0)
+  lastError String?
+  createdAt DateTime           @default(now())
+  sentAt    DateTime?
+
+  @@index([eventId, userId, type, createdAt])
+}
+
+model Mailbag {
+  id        String         @id @default(uuid())
+  eventId   String
+  labelId   String
+  event     Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  checks    MailbagCheck[]
+  createdAt DateTime       @default(now())
+
+  @@unique([eventId, labelId])
+}
+
+model MailbagCheck {
+  id              String            @id @default(uuid())
+  mailbagId       String
+  stage           MailbagStage
+  sealId          String
+  sealStatus      MailbagSealStatus
+  observation     String?
+  photoData       String?
+  occurrence      String?
+  visualConfirmed Boolean           @default(false)
+  userId          String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime?
+  mailbag         Mailbag           @relation(fields: [mailbagId], references: [id], onDelete: Cascade)
+
+  @@index([mailbagId, stage, createdAt])
 }

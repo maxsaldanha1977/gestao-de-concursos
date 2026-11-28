@@ -1,30 +1,5304 @@
-import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectorRef, Component, inject } from "@angular/core";
+import { CommonModule } from "@angular/common";
+import { HttpClient, HttpHeaders } from "@angular/common/http";
+import { FormsModule } from "@angular/forms";
+import { MatButtonModule } from "@angular/material/button";
+import { MatCardModule } from "@angular/material/card";
+import { MatIconModule } from "@angular/material/icon";
+import { MatTooltipModule } from "@angular/material/tooltip";
+import { MatExpansionModule } from "@angular/material/expansion";
+import Swal from "sweetalert2";
 
-@Component({selector:'app-root',standalone:true,imports:[CommonModule,FormsModule],template:`
-<main class="shell">
- <header><div class="brand"><span class="mark">GC</span><div><strong>Gestão de Concursos</strong><small>Operação e equipe</small></div></div><button class="quiet" *ngIf="token" (click)="logout()">Sair</button></header>
- <section class="login" *ngIf="!token"><div class="intro"><p class="eyebrow">PLATAFORMA DE OPERAÇÃO</p><h1>Organize cada etapa do concurso.</h1><p>Acesse eventos, escala de equipe, materiais e indicadores em um só lugar.</p></div><form (ngSubmit)="setupMode?setup():login()"><h2>{{setupMode?'Criar acesso inicial':'Entrar'}}</h2><label *ngIf="setupMode">Nome completo<input name="setupName" [(ngModel)]="setupName" required></label><label>E-mail<input name="email" type="email" [(ngModel)]="email" required></label><label>Senha<input name="password" type="password" [(ngModel)]="password" minlength="8" required></label><button class="primary">{{setupMode?'Criar conta de coordenador':'Acessar painel'}}</button><button type="button" class="text-button" (click)="setupMode=!setupMode;error=''">{{setupMode?'Já tem acesso? Entrar':'Primeiro acesso? Configurar coordenador'}}</button><p class="error" *ngIf="error">{{error}}</p></form></section>
- <section *ngIf="token" class="content"><div class="welcome"><div><p class="eyebrow">PAINEL DE CONTROLE</p><h1>Olá, {{user?.name}}</h1><p>Veja seus eventos e acompanhe a operação.</p></div><button class="primary" *ngIf="user?.role==='COORDENADOR'" (click)="showCreate=!showCreate">＋ Novo evento</button></div>
- <form class="create" *ngIf="showCreate" (ngSubmit)="createEvent()"><label>Nome do concurso<input name="eventName" [(ngModel)]="eventName" required></label><label>Banca organizadora<input name="organizer" [(ngModel)]="organizer"></label><label>Data<input name="date" type="date" [(ngModel)]="date"></label><button class="primary">Salvar evento</button></form>
- <div *ngIf="user?.role==='PARTICIPANTE'" class="stats"><article><span>Concursos realizados</span><b>{{personal?.realizados||0}}</b></article><article><span>Eventos futuros</span><b>{{personal?.futuros||0}}</b></article><article><span>Faltas</span><b>{{personal?.faltas||0}}</b></article></div>
- <div class="section-title"><div><p class="eyebrow">AGENDA</p><h2>Eventos</h2></div><span>{{events.length}} eventos</span></div>
- <div class="event-grid"><article class="event" *ngFor="let e of events"><div class="event-head"><span class="event-icon">✦</span><span class="date">{{e.date?(e.date|date:'dd MMM yyyy'):'Data a definir'}}</span></div><h3>{{e.name}}</h3><p>{{e.organizer||'Banca organizadora não informada'}}</p><div class="event-foot" *ngIf="user?.role==='PARTICIPANTE'"><span>{{e.participations?.[0]?.assignments?.[0]?.function?.name||'Participação registrada'}}</span></div><div class="event-foot" *ngIf="user?.role!=='PARTICIPANTE'"><span>{{e.participations?.length||0}} participantes</span><button (click)="select(e)">Gerenciar →</button></div></article><div *ngIf="!events.length" class="empty">Nenhum evento encontrado.</div></div>
- <section class="detail" *ngIf="selected"><div class="section-title"><div><p class="eyebrow">VISÃO DO EVENTO</p><h2>{{selected.name}}</h2></div><button class="quiet" (click)="selected=null">Fechar</button></div><div class="stats"><article><span>Participantes necessários</span><b>{{dashboard?.participantsNeeded||0}}</b></article><article><span>Alocados</span><b>{{dashboard?.participantsAssigned||0}}</b></article><article><span>Espaços</span><b>{{dashboard?.spaces?.length||0}}</b></article><article><span>Checklist concluído</span><b>{{dashboard?.checklist?.checked||0}} / {{dashboard?.checklist?.total||0}}</b></article></div><div class="section-title"><h3>Espaços e alocação</h3></div><div class="space-list"><div *ngFor="let s of dashboard?.spaces"><span>{{s.name}} <small>· {{s.type}}</small></span><span>{{s.assigned}} / {{s.needed}} fiscais <b [class.good]="s.status==='COMPLETE'">{{s.status}}</b></span></div><p *ngIf="!dashboard?.spaces?.length">Cadastre os espaços para visualizar o dimensionamento.</p></div><div class="section-title"><h3>Checklist</h3></div><ul class="checklist"><li *ngFor="let i of selected.checklist"><label><input type="checkbox" [checked]="i.checked" (change)="toggleItem(i)">{{i.description}} <small>× {{i.quantity}}</small></label></li></ul><form class="inline-form" (ngSubmit)="addItem()"><input name="newItem" placeholder="Novo item do checklist" [(ngModel)]="newItem"><input name="quantity" type="number" min="1" [(ngModel)]="quantity"><button class="primary">Adicionar</button></form><h3>Participantes faltosos</h3><p *ngFor="let p of dashboard?.absent">{{p.participant}}</p><p *ngIf="!dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p></section>
- <p class="error" *ngIf="error">{{error}}</p></section>
-</main>`})
+@Component({
+  selector: "app-root",
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    MatButtonModule,
+    MatCardModule,
+    MatIconModule,
+    MatTooltipModule,
+    MatExpansionModule,
+  ],
+
+  styles: [
+    `
+      .location-toolbar {
+        display: flex;
+        justify-content: flex-end;
+        width: 100%;
+        margin: 0 0 16px;
+      }
+
+      .venue-header,
+      .structure-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        box-sizing: border-box;
+      }
+
+      .venue-info,
+      .structure-info {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .venue-info,
+      .structure-info {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .venue-actions,
+      .structure-header-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex: 0 0 auto;
+        gap: 4px;
+        margin-left: auto;
+      }
+
+      .venue-actions button,
+      .venue-actions .mat-mdc-icon-button {
+        flex: 0 0 auto;
+      }
+
+      .structure-header-actions .header-action {
+        white-space: nowrap;
+      }
+
+      .venue-entry,
+      .building-entry,
+      .floor-entry,
+      .space-card {
+        width: 100%;
+        box-sizing: border-box;
+      }
+
+      .space-card {
+        margin: 12px 0 0 12px;
+        overflow: hidden;
+        border: 1px solid #dfe8e2;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(27, 55, 39, 0.06);
+        transition:
+          border-color 160ms ease,
+          box-shadow 160ms ease,
+          transform 160ms ease;
+      }
+
+      .space-card:hover {
+        border-color: #b9d4c2;
+        box-shadow: 0 5px 14px rgba(27, 55, 39, 0.1);
+        transform: translateY(-1px);
+      }
+
+      .space-card > mat-card-content {
+        padding: 16px 18px 10px;
+      }
+
+      .space-summary-row {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #edf1ee;
+      }
+
+      .space-summary-name {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        color: #263a2e;
+        font-size: 15px;
+      }
+
+      .space-summary-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+        white-space: nowrap;
+      }
+
+      .space-summary-meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 9px;
+        border: 1px solid #e3ebe5;
+        border-radius: 999px;
+        background: #f7faf8;
+        color: #46594d;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .space-summary-meta mat-icon {
+        width: 18px;
+        height: 18px;
+        font-size: 18px;
+        color: #26734b;
+      }
+
+      .space-participants-section {
+        padding-top: 12px;
+      }
+
+      .space-participants-heading {
+        margin: 0 0 7px;
+        color: #526459;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        line-height: 1.4;
+        text-transform: uppercase;
+      }
+
+      .space-participants {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .space-participant-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        padding: 6px 10px;
+        border: 1px solid #edf1ee;
+        border-radius: 9px;
+        background: #fbfcfb;
+      }
+
+      .space-participant-row > span {
+        min-width: 0;
+        color: #33463a;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+
+      .space-unassign-button {
+        margin-left: auto;
+        flex: 0 0 auto;
+        border-radius: 8px;
+        background: #fff5f4;
+      }
+
+      .space-card > mat-card-actions {
+        gap: 8px;
+        padding: 6px 14px 12px;
+      }
+
+      .space-card > mat-card-actions .action-icon-button {
+        width: 38px;
+        height: 38px;
+        border: 1px solid #e2e9e4;
+        border-radius: 10px;
+        background: #f8faf8;
+        transition:
+          background 160ms ease,
+          border-color 160ms ease;
+      }
+
+      .space-card > mat-card-actions .edit-icon-action:hover {
+        border-color: #c9d9ce;
+        background: #edf5ef;
+      }
+
+      .space-card > mat-card-actions .danger-icon:hover {
+        border-color: #efc8c4;
+        background: #fff0ee;
+      }
+
+      .space-edit-form {
+        padding: 4px 0 10px;
+      }
+
+      .location-form-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        width: 100%;
+        margin: 0;
+        padding: 10px 0 0;
+        border-top: 1px solid #edf1ee;
+        box-sizing: border-box;
+      }
+
+      .venue-entry > mat-card-actions,
+      .building-entry > mat-card-actions,
+      .floor-entry > mat-card-actions,
+      .space-card > mat-card-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        width: 100%;
+        margin: 0;
+        padding: 8px 16px;
+        box-sizing: border-box;
+      }
+
+      .danger-icon {
+        color: #b42318;
+      }
+
+      .master-admin { display: grid; gap: 18px; }
+      .master-admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .master-coordinator { padding: 18px; border: 1px solid #dbe2ea; border-radius: 14px; background: #fff; }
+      .master-coordinator-head, .master-invoice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .master-coordinator-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+      .master-coordinator-controls button { display: inline-flex; align-items: center; gap: 7px; }
+      .master-coordinator-controls button mat-icon { width: 18px; height: 18px; font-size: 18px; }
+      .master-coordinator-controls label { min-width: 150px; }
+      .master-credentials-panel { margin-top: 12px; padding-top: 16px; border-top: 1px solid #e4e9ee; }
+      .master-credentials-panel form { display: grid; gap: 14px; max-width: 680px; }
+      .master-invoice { padding: 10px 0; border-top: 1px solid #edf0f4; }
+      .master-logs { max-height: 420px; overflow: auto; }
+      .master-logs table { width: 100%; border-collapse: collapse; }
+      .master-logs th, .master-logs td { padding: 8px; text-align: left; border-bottom: 1px solid #edf0f4; }
+
+      .password-input-wrap { position: relative; display: block; width: 100%; }
+      .password-input-wrap input { padding-right: 48px; }
+      .password-visibility-toggle { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #59665f; cursor: pointer; }
+      .password-visibility-toggle:hover { background: #edf4ef; color: #147a4b; }
+      .password-visibility-toggle:focus-visible { outline: 2px solid #147a4b; outline-offset: 1px; }
+
+      @media (max-width: 900px) {
+        .space-card {
+          margin-left: 8px;
+        }
+
+        .space-summary-row {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+
+        .space-summary-meta {
+          flex-wrap: wrap;
+          margin-left: 0;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .venue-header,
+        .structure-header {
+          flex-wrap: wrap;
+          align-items: flex-start;
+        }
+
+        .venue-actions,
+        .structure-header-actions {
+          width: 100%;
+          justify-content: flex-end;
+        }
+
+        .structure-header-actions .header-action {
+          white-space: normal;
+        }
+
+        .space-card {
+          margin-left: 0;
+        }
+
+        .space-card > mat-card-content {
+          padding: 13px 12px 8px;
+        }
+
+        .space-summary-row {
+          align-items: flex-start;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .space-summary-meta {
+          width: 100%;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        .space-card > mat-card-actions {
+          padding: 4px 12px 10px;
+        }
+
+        .space-participant-row {
+          gap: 6px;
+          padding: 5px 7px;
+        }
+
+        .space-unassign-button {
+          padding-inline: 8px;
+        }
+
+      }
+    `,
+  ],
+  template: ` <main
+    class="shell"
+    [class.auth-shell]="!token || forcePasswordChange"
+    [class.app-shell]="token && !forcePasswordChange"
+  >
+    <header>
+      <div class="brand">
+        <img
+          class="brand-logo"
+          src="/assets/logo-gestao-concursos.svg"
+          alt=""
+          width="44"
+          height="44"
+        />
+        <div>
+          <strong>Gestão de Concursos</strong><small>Operação e equipe</small>
+        </div>
+      </div>
+      <div class="header-session-actions" *ngIf="token">
+        <button
+          type="button"
+          class="mobile-menu-toggle"
+          (click)="toggleMobileMenu()"
+          [attr.aria-expanded]="mobileMenuOpen"
+          aria-controls="primary-navigation"
+          [attr.aria-label]="mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'"
+        >
+          <span class="hamburger-icon" [class.is-open]="mobileMenuOpen" aria-hidden="true">
+            <i></i><i></i><i></i>
+          </span>
+        </button>
+        <div class="session-user" *ngIf="user" [title]="user.name">
+          <mat-icon aria-hidden="true">account_circle</mat-icon>
+          <span>{{ user.name }}</span>
+        </div>
+        <button class="quiet" type="button" (click)="logout()">Sair</button>
+      </div>
+    </header>
+    <section class="login" *ngIf="!token">
+      <div class="intro">
+        <p class="eyebrow">PLATAFORMA DE OPERAÇÃO</p>
+        <h1>Organize cada etapa do concurso.</h1>
+        <p>
+          Acesse eventos, escala de equipe, materiais e indicadores em um só
+          lugar.
+        </p>
+      </div>
+      <form (ngSubmit)="login()">
+        <h2>Entrar</h2>
+        <label
+          >E-mail<input
+            name="email"
+            type="email"
+            [(ngModel)]="email"
+            required /></label
+        ><label
+          >Senha<span class="password-input-wrap"><input
+            name="password"
+            [type]="showLoginPassword ? 'text' : 'password'"
+            [(ngModel)]="password"
+            minlength="8"
+            autocomplete="current-password"
+            required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+        <button class="primary">Acessar painel</button>
+        <p class="error" *ngIf="error">{{ error }}</p>
+      </form>
+    </section>
+
+    <section class="login" *ngIf="token && forcePasswordChange">
+      <div class="intro">
+        <p class="eyebrow">PRIMEIRO ACESSO</p>
+        <h1>{{ user?.role === 'MASTER' ? 'Proteja o acesso master.' : 'Defina uma senha pessoal.' }}</h1>
+        <p *ngIf="user?.role === 'MASTER'">Troque o e-mail inicial e crie uma senha forte de pelo menos 12 caracteres antes de acessar o sistema.</p>
+        <p *ngIf="user?.role !== 'MASTER'">A senha provisória deixa de funcionar depois desta etapa.</p>
+      </div>
+      <form (ngSubmit)="user?.role === 'MASTER' ? completeMasterSetup() : changeTemporaryPassword()">
+        <h2>{{ user?.role === 'MASTER' ? 'Novas credenciais' : 'Nova senha' }}</h2>
+        <label *ngIf="user?.role === 'MASTER'">Novo e-mail de acesso<input name="masterLoginEmail" type="email" [(ngModel)]="masterLoginEmail" autocomplete="username" required /></label>
+        <label
+          >Senha (mínimo {{ user?.role === 'MASTER' ? 12 : 8 }} caracteres)<span class="password-input-wrap"><input
+            name="newPassword"
+            [type]="showNewPassword ? 'text' : 'password'"
+            [(ngModel)]="newPassword"
+            [minlength]="user?.role === 'MASTER' ? 12 : 8"
+            autocomplete="new-password"
+            required /><button class="password-visibility-toggle" type="button" (click)="showNewPassword = !showNewPassword" [attr.aria-label]="showNewPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label
+        ><label
+          >Confirme a senha<span class="password-input-wrap"><input
+            name="confirmPassword"
+            [type]="showConfirmPassword ? 'text' : 'password'"
+            [(ngModel)]="confirmPassword"
+            [minlength]="user?.role === 'MASTER' ? 12 : 8"
+            autocomplete="new-password"
+            required /><button class="password-visibility-toggle" type="button" (click)="showConfirmPassword = !showConfirmPassword" [attr.aria-label]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label
+        ><button class="primary save-action">{{ user?.role === 'MASTER' ? 'Salvar novo login e senha' : 'Salvar nova senha' }}</button>
+        <p class="error" *ngIf="error">{{ error }}</p>
+      </form>
+    </section>
+    <div *ngIf="token && !forcePasswordChange" class="app-layout">
+      <nav
+        id="primary-navigation"
+        class="side-nav"
+        [class.mobile-open]="mobileMenuOpen"
+        aria-label="Menu principal"
+      >
+        <span class="nav-caption">MENU</span>
+        <button *ngIf="user?.role === 'MASTER'" [class.active]="activeSection === 'admin'" (click)="navigate('admin')"><mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Administração</button>
+        <button
+          *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'dashboard'"
+          (click)="navigate('dashboard')"
+        >
+          <mat-icon aria-hidden="true">space_dashboard</mat-icon> Visão geral
+        </button>
+        <button
+          [class.active]="activeSection === 'profile'"
+          (click)="navigate('profile')"
+        ><mat-icon aria-hidden="true">person</mat-icon> Meu perfil
+        </button>
+        <button
+          *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'events'"
+          (click)="navigate('events')"
+        >
+          <mat-icon aria-hidden="true">event</mat-icon> Eventos
+        </button>
+        <button
+          *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'payments'"
+          (click)="navigate('payments')"
+        >
+          <mat-icon aria-hidden="true">payments</mat-icon> Pagamentos
+        </button>
+        <button
+          *ngIf="canOpenOperations && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'operations'"
+          (click)="navigate('operations')"
+        >
+          <mat-icon aria-hidden="true">local_shipping</mat-icon> Operação
+        </button>
+        <ng-container *ngIf="canOpenOperations && !coordinatorAccessRestricted">
+          <span class="nav-caption crud-caption">CADASTROS DO EVENTO</span>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
+              pendingCrudSection === 'structure'
+            "
+            (click)="navigateToCrud('structure')"
+          >
+            <mat-icon aria-hidden="true">account_tree</mat-icon> Mapa do local
+          </button>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
+              pendingCrudSection === 'participants'
+            "
+            (click)="navigateToCrud('participants')"
+          >
+            <mat-icon aria-hidden="true">groups</mat-icon> Participantes
+          </button>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
+              pendingCrudSection === 'functions'
+            "
+            (click)="navigateToCrud('functions')"
+          >
+            <mat-icon aria-hidden="true">badge</mat-icon> Funções da equipe
+          </button>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
+              pendingCrudSection === 'checklist'
+            "
+            (click)="navigateToCrud('checklist')"
+          >
+            <mat-icon aria-hidden="true">checklist</mat-icon> Checklist
+          </button>
+        </ng-container>
+      </nav>
+
+      <section class="content">
+        <div class="welcome">
+          <div>
+            <p class="eyebrow">
+              {{
+                activeSection === "dashboard"
+                  ? "PAINEL DE CONTROLE"
+                  : activeSection === "events"
+                    ? "AGENDA"
+                    : activeSection === "profile"
+                      ? (user?.role === "MASTER" ? "PERFIL MASTER" : "DADOS DA CONTA")
+                  : activeSection === "payments"
+                        ? "FINANCEIRO"
+                        : activeSection === "admin"
+                          ? "ADMINISTRAÇÃO DO SISTEMA"
+                          : "GESTÃO OPERACIONAL"
+              }}
+            </p>
+            <h1>
+              {{
+                activeSection === "dashboard"
+                  ? "Olá, " + user?.name
+                  : activeSection === "events"
+                    ? "Eventos"
+                    : activeSection === "profile"
+                      ? "Meu perfil"
+                      : activeSection === "payments"
+                        ? "Pagamentos"
+                        : activeSection === "admin"
+                          ? "Painel master"
+                          : "Operação e checklist"
+              }}
+            </h1>
+            <p>
+              {{
+                activeSection === "dashboard"
+                  ? "Resumo e próximos eventos."
+                  : activeSection === "events"
+                    ? "Consulte e gerencie os concursos cadastrados."
+                    : activeSection === "profile"
+                      ? (user?.role === "MASTER" ? "Atualize seu nome e suas credenciais de acesso." : "Atualize seus dados e sua chave Pix.")
+                      : activeSection === "payments"
+                        ? "Acompanhe valores previstos e pagamentos por evento."
+                        : activeSection === "admin"
+                          ? "Gerencie coordenadores, mensalidades, acessos e logs do sistema."
+                          : "Escolha um evento para acompanhar espaços e checklist."
+              }}
+            </p>
+          </div>
+          <button
+            mat-icon-button
+            class="action-icon-button add-icon-action"
+            *ngIf="user?.role === 'COORDENADOR' && activeSection === 'events'"
+            (click)="beginCreateEvent()"
+            aria-label="Criar novo evento"
+            matTooltip="Criar novo evento"
+            matTooltipPosition="above"
+          >
+            <mat-icon>event</mat-icon>
+          </button>
+        </div>
+
+        <div
+          *ngIf="activeSection === 'dashboard' && user?.role === 'COORDENADOR'"
+          class="stats"
+        >
+          <article>
+            <span class="stats-label"><mat-icon aria-hidden="true">event</mat-icon>Eventos cadastrados</span><b>{{ events.length }}</b>
+          </article>
+          <article>
+            <span class="stats-label"><mat-icon aria-hidden="true">schedule</mat-icon>Próximos eventos</span><b>{{ upcomingEvents.length }}</b>
+          </article>
+          <article>
+            <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos realizados</span><b>{{ completedEvents.length }}</b>
+          </article>
+          <article>
+            <span class="stats-label"><mat-icon aria-hidden="true">event_busy</mat-icon>Data a definir</span><b>{{ eventsWithoutDate.length }}</b>
+          </article>
+        </div>
+        <div
+          *ngIf="activeSection === 'dashboard' && user?.role === 'PARTICIPANTE'"
+          class="stats"
+        >
+          <article>
+            <span>Concursos realizados</span
+            ><b>{{ personal?.realizados || 0 }}</b>
+          </article>
+          <article>
+            <span>Eventos futuros</span><b>{{ personal?.futuros || 0 }}</b>
+          </article>
+          <article>
+            <span>Faltas</span><b>{{ personal?.faltas || 0 }}</b>
+          </article>
+        </div>
+        <section
+          class="entry-form pix-onboarding"
+          *ngIf="activeSection === 'dashboard' && showPixOnboarding && profile"
+        >
+          <h2>Cadastre sua chave Pix (opcional)</h2>
+          <p>
+            Ela poderá ser consultada pelo coordenador para organizar
+            pagamentos. Você pode fazer isso agora ou depois no seu perfil.
+          </p>
+          <div class="form-grid">
+            <label
+              >Tipo de chave<select
+                name="onboardingPixType"
+                [(ngModel)]="profileDraft.pixKeyType"
+              >
+                <option value="">Selecione</option>
+                <option value="CPF">CPF</option>
+                <option value="CNPJ">CNPJ</option>
+                <option value="EMAIL">E-mail</option>
+                <option value="TELEFONE">Telefone</option>
+                <option value="ALEATORIA">Aleatória</option>
+              </select></label
+            ><label
+              >Chave Pix<input
+                name="onboardingPixKey"
+                [(ngModel)]="profileDraft.pixKey"
+            /></label>
+          </div>
+          <button class="primary save-action" (click)="saveProfile(true)">
+            Salvar chave
+          </button>
+          <button class="quiet" (click)="showPixOnboarding = false">
+            Agora não
+          </button>
+        </section>
+        <section
+          *ngIf="
+            activeSection === 'dashboard' &&
+            user?.role === 'COORDENADOR' &&
+            coordinatorAbsences.length
+          "
+          class="absence-panel"
+        >
+          <div class="section-title"><h2>Faltas registradas</h2></div>
+          <article *ngFor="let a of coordinatorAbsences">
+            <b>{{ a.event }}</b> ·
+            {{ a.date ? (a.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }} ·
+            {{ a.participant
+            }}<small *ngFor="let d of a.assignments">
+              — {{ d.function }} · {{ d.space }}</small
+            >
+          </article>
+        </section>
+        <div *ngIf="loadingEvents" class="empty" role="status">
+          Carregando eventos…
+        </div>
+
+        <div
+          *ngIf="
+            activeSection === 'dashboard' &&
+            !loadingEvents &&
+            user?.role === 'COORDENADOR'
+          "
+        >
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">AGENDA</p>
+              <h2>Próximos eventos</h2>
+            </div>
+            <button class="text-button" (click)="navigate('events')">
+              Ver todos →
+            </button>
+          </div>
+          <div class="event-grid agenda-event-grid">
+            <article
+              class="event dashboard-event"
+              *ngFor="let e of upcomingEvents.slice(0, 4)"
+            >
+              <div class="event-head">
+                <mat-icon class="event-icon" aria-hidden="true">event</mat-icon
+                ><span class="date">{{
+                  e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
+                }}</span>
+              </div>
+              <h3>{{ e.name }}</h3>
+              <p>{{ e.organizer || "Banca organizadora não informada" }}</p>
+              <button class="primary" (click)="openEvent(e)">
+                Ver operação
+              </button>
+            </article>
+            <div *ngIf="!events.length" class="empty">
+              Nenhum evento cadastrado.
+            </div>
+            <div *ngIf="events.length && !upcomingEvents.length" class="empty">
+              Não há eventos futuros. Consulte a agenda completa.
+            </div>
+          </div>
+        </div>
+        <div
+          *ngIf="
+            activeSection === 'dashboard' &&
+            !loadingEvents &&
+            user?.role === 'PARTICIPANTE'
+          "
+        >
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">SEUS EVENTOS</p>
+              <h2>Minhas participações</h2>
+            </div>
+          </div>
+          <div class="participation-list">
+            <article
+              class="participation-card"
+              *ngFor="let e of personalEvents"
+            >
+              <div class="participation-head">
+                <div>
+                  <h3>{{ e.name }}</h3>
+                  <span>{{
+                    e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
+                  }}</span>
+                </div>
+                <b
+                  class="attendance-status"
+                  [class.good]="e.attendance === 'PRESENTE'"
+                  >{{
+                    e.attendance === "PRESENTE"
+                      ? "Presente"
+                      : e.attendance === "FALTOU"
+                        ? "Faltou"
+                        : "Não registrado"
+                  }}</b
+                >
+              </div>
+              <div
+                class="participation-assignment"
+                *ngFor="let a of e.assignments"
+              >
+                <span class="hierarchy-name"
+                  >{{ a.space.venue }} · {{ a.space.building }} ·
+                  {{ a.space.floor }} · {{ a.space.name }}</span
+                ><small
+                  >{{ a.function
+                  }}<ng-container *ngIf="a.arrivalTime">
+                    · Chegada {{ formatBrazilianTime(a.arrivalTime) }}</ng-container
+                  ></small
+                >
+              </div>
+            </article>
+            <div *ngIf="!personal?.events?.length" class="empty">
+              Você ainda não foi escalado em eventos.
+            </div>
+          </div>
+        </div>
+
+        <section
+          class="detail profile-panel"
+          *ngIf="activeSection === 'profile' && profile"
+        >
+          <form class="profile-form" *ngIf="user?.role !== 'MASTER'" (ngSubmit)="saveProfile()">
+            <section class="profile-form-section">
+              <h3><mat-icon aria-hidden="true">person</mat-icon>Dados pessoais</h3>
+              <div class="form-grid">
+                <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="profileDraft.name" required /></label>
+                <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="profile.email" disabled /></label>
+                <label><span class="profile-field-label"><mat-icon aria-hidden="true">call</mat-icon>Telefone</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
+              </div>
+              <p class="muted profile-role">Perfil: {{ profile.role }}</p>
+            </section>
+            <section class="profile-form-section">
+              <h3><mat-icon aria-hidden="true">payments</mat-icon>Dados para pagamento</h3>
+              <div class="form-grid">
+                <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Tipo de chave Pix</span><select name="profilePixType" [(ngModel)]="profileDraft.pixKeyType">
+                  <option value="">Sem chave Pix</option>
+                  <option value="CPF">CPF</option>
+                  <option value="CNPJ">CNPJ</option>
+                  <option value="EMAIL">E-mail</option>
+                  <option value="TELEFONE">Telefone</option>
+                  <option value="ALEATORIA">Aleatória</option>
+                </select></label>
+                <div class="profile-pix-key-field">
+                  <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span><input name="profilePixKey" [(ngModel)]="profileDraft.pixKey" /></label>
+                  <button
+                    mat-icon-button
+                    class="action-icon-button copy-icon-action"
+                    type="button"
+                    *ngIf="profile.pixKey"
+                    aria-label="Copiar chave Pix"
+                    matTooltip="Copiar chave Pix"
+                    matTooltipPosition="above"
+                    (click)="copyPix()"
+                  >
+                    <mat-icon aria-hidden="true">content_copy</mat-icon>
+                  </button>
+                </div>
+              </div>
+            </section>
+            <mat-card-actions align="end" class="profile-actions">
+              <button mat-button class="primary save-action" type="submit">Salvar perfil</button>
+            </mat-card-actions>
+          </form>
+          <section *ngIf="user?.role === 'MASTER'" class="master-credentials-panel">
+            <h2>Credenciais de acesso</h2>
+            <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>
+            <form (ngSubmit)="updateMasterCredentials()">
+              <label>Nome do usuário<input name="masterCredentialName" [(ngModel)]="masterCredentialName" autocomplete="name" required minlength="2" /></label>
+              <label>Senha atual<span class="password-input-wrap"><input name="masterCurrentPassword" [type]="showLoginPassword ? 'text' : 'password'" [(ngModel)]="masterCurrentPassword" autocomplete="current-password" required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+              <label>Novo e-mail de acesso<input name="masterCredentialEmail" type="email" [(ngModel)]="masterCredentialEmail" autocomplete="username" required /></label>
+              <label>Nova senha (opcional, mínimo 12 caracteres)<span class="password-input-wrap"><input name="masterCredentialPassword" [type]="showNewPassword ? 'text' : 'password'" [(ngModel)]="newPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="showNewPassword = !showNewPassword" [attr.aria-label]="showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+              <label>Confirme a nova senha<span class="password-input-wrap"><input name="masterCredentialPasswordConfirm" [type]="showConfirmPassword ? 'text' : 'password'" [(ngModel)]="confirmPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="showConfirmPassword = !showConfirmPassword" [attr.aria-label]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+              <div class="profile-actions"><button class="primary save-action" type="submit">Atualizar perfil e credenciais</button></div>
+            </form>
+          </section>
+          <p *ngIf="profile.deletionRequestedAt" class="muted">Solicitação de exclusão enviada em {{ profile.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
+          <button *ngIf="user?.role === 'PARTICIPANTE'" class="secondary-action" type="button" [disabled]="!!profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos meus dados</button>
+          <section *ngIf="user?.role === 'COORDENADOR'" class="detail subscription-card">
+            <ng-container *ngIf="coordinatorSubscription?.vipAccess; else monthlySubscriptionDetails">
+              <h2>Plano VIP gratuito</h2><p>Seu acesso é gratuito enquanto o master mantiver o plano VIP ativo.</p>
+            </ng-container>
+            <ng-template #monthlySubscriptionDetails>
+              <h2>Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
+              <p>Valor mensal: <strong *ngIf="coordinatorSubscription?.monthlyFee; else noMonthlyFee">{{ coordinatorSubscription.monthlyFee | currency:'BRL' }}</strong><ng-template #noMonthlyFee>A definir pelo master</ng-template></p>
+              <p>Pago até: <strong>{{ coordinatorSubscription?.paidUntil ? (coordinatorSubscription.paidUntil | date:'dd/MM/yyyy') : 'Sem pagamento registrado' }}</strong></p>
+              <p *ngIf="coordinatorAccessRestricted" class="error">Pagamento pendente. Até a confirmação pelo master, somente este perfil ficará disponível.</p>
+            </ng-template>
+            <div *ngFor="let invoice of coordinatorSubscription?.invoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? 'Pago' : 'Pendente' }}</span></div>
+            <button class="secondary-action" type="button" (click)="loadCoordinatorSubscription()">Atualizar status do pagamento</button>
+            <button class="secondary-action" type="button" [disabled]="!!profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos dados da conta</button>
+          </section>
+        </section>
+        <form
+          class="create event-form"
+          *ngIf="activeSection === 'events' && showCreate"
+          (ngSubmit)="saveEvent()"
+        >
+          <h3>{{ editingEventId ? "Editar evento" : "Dados do evento" }}</h3>
+          <section class="event-form-section">
+            <h4>Identificação do concurso</h4>
+            <div class="form-grid">
+              <label>Nome do concurso<input name="eventName" [(ngModel)]="eventName" required /></label>
+            </div>
+            <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="scheduleDetails.description"></textarea></label>
+            <div class="event-form-subarea">
+              <h5>Data e banca organizadora</h5>
+              <div class="form-grid">
+                <label>Órgão / banca organizadora<input name="organizer" [(ngModel)]="organizer" /></label>
+                <label>Data da prova<input name="date" type="date" [(ngModel)]="date" /></label>
+              </div>
+            </div>
+          </section>
+          <section class="event-form-section">
+            <h4>Turnos e provas</h4>
+            <div class="event-shift-grid">
+              <fieldset class="event-shift-card">
+                <legend>Manhã</legend>
+                <label>Prova
+                  <select name="morningExamType" [(ngModel)]="scheduleDetails.morning.examType">
+                    <option value="">Selecione</option>
+                    <option value="Prova Objetiva">Objetiva</option>
+                    <option value="Prova Discursiva">Discursiva</option>
+                    <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                  </select>
+                </label>
+                <div class="event-shift-fields">
+                  <label>Chegada dos Coordenadores<input name="morningCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.morning.coordinatorArrival" /></label>
+                  <label>Chegada da Equipe<input name="morningTeamArrival" type="time" [(ngModel)]="scheduleDetails.morning.teamArrival" /></label>
+                  <label>Conferência e Organização Final do Local<input name="morningVenueCheck" type="time" [(ngModel)]="scheduleDetails.morning.venueCheck" /></label>
+                  <label>Abertura dos Portões<input name="morningGatesOpen" type="time" [(ngModel)]="scheduleDetails.morning.gatesOpen" /></label>
+                  <label>Fechamento dos Portões<input name="morningGatesClose" type="time" [(ngModel)]="scheduleDetails.morning.gatesClose" /></label>
+                  <label>Início da Prova<input name="morningExamStart" type="time" [(ngModel)]="scheduleDetails.morning.examStart" /></label>
+                  <label>Saída sem o Caderno de Questões<input name="morningExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithoutQuestionBooklet" /></label>
+                  <label>Saída com o Caderno de Questões<input name="morningExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithQuestionBooklet" /></label>
+                  <label>Término sem Tempo Adicional<input name="morningEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithoutExtraTime" /></label>
+                  <label>Término com Tempo Adicional<input name="morningEndWithExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithExtraTime" /></label>
+                </div>
+              </fieldset>
+              <fieldset class="event-shift-card">
+                <legend>Tarde</legend>
+                <label>Prova
+                  <select name="afternoonExamType" [(ngModel)]="scheduleDetails.afternoon.examType">
+                    <option value="">Selecione</option>
+                    <option value="Prova Objetiva">Objetiva</option>
+                    <option value="Prova Discursiva">Discursiva</option>
+                    <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                  </select>
+                </label>
+                <div class="event-shift-fields">
+                  <label>Chegada dos Coordenadores<input name="afternoonCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.coordinatorArrival" /></label>
+                  <label>Chegada da Equipe<input name="afternoonTeamArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.teamArrival" /></label>
+                  <label>Conferência e Organização Final do Local<input name="afternoonVenueCheck" type="time" [(ngModel)]="scheduleDetails.afternoon.venueCheck" /></label>
+                  <label>Abertura dos Portões<input name="afternoonGatesOpen" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesOpen" /></label>
+                  <label>Fechamento dos Portões<input name="afternoonGatesClose" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesClose" /></label>
+                  <label>Início da Prova<input name="afternoonExamStart" type="time" [(ngModel)]="scheduleDetails.afternoon.examStart" /></label>
+                  <label>Saída sem o Caderno de Questões<input name="afternoonExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithoutQuestionBooklet" /></label>
+                  <label>Saída com o Caderno de Questões<input name="afternoonExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithQuestionBooklet" /></label>
+                  <label>Término sem Tempo Adicional<input name="afternoonEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithoutExtraTime" /></label>
+                  <label>Término com Tempo Adicional<input name="afternoonEndWithExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithExtraTime" /></label>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+          <section class="event-form-section">
+            <h4>Logística e contato</h4>
+            <div class="form-grid">
+              <label>Contato do local<input name="venueContact" [(ngModel)]="venueContact" /></label>
+              <label>WhatsApp do local<input name="venueWhatsapp" [(ngModel)]="venueWhatsapp" /></label>
+              <label>Data prevista de pagamento<input name="paymentDate" type="date" [(ngModel)]="paymentDate" /></label>
+              <label class="check-label"><input name="onlineTraining" type="checkbox" [(ngModel)]="onlineTraining" />Treinamento online</label>
+              <label *ngIf="onlineTraining">Link do treinamento<input name="trainingLink" type="url" [(ngModel)]="trainingLink" /></label>
+            </div>
+          </section>
+          <div class="event-form-actions">
+            <button class="primary save-action">
+            {{ editingEventId ? "Salvar" : "Adicionar" }}</button
+            ><button type="button" class="quiet cancel-action" (click)="cancelEventEdit()">Cancelar</button>
+          </div>
+        </form>
+        <div class="section-title" *ngIf="activeSection === 'events'">
+          <div>
+            <p class="eyebrow">AGENDA</p>
+            <h2>Todos os eventos</h2>
+          </div>
+          <span>{{ events.length }} eventos</span>
+        </div>
+        <div class="event-list" *ngIf="activeSection === 'events'">
+          <mat-expansion-panel class="event-panel event-list-panel" *ngFor="let e of events">
+            <mat-expansion-panel-header>
+              <mat-panel-title class="event-list-title">
+                <mat-icon aria-hidden="true">event</mat-icon>
+                <span>{{ e.name }}</span>
+              </mat-panel-title>
+              <mat-panel-description>
+                <div class="event-list-header-meta">
+                  <span class="event-list-participant-count" *ngIf="user?.role !== 'PARTICIPANTE'">
+                    <mat-icon aria-hidden="true">groups</mat-icon>
+                    {{ e.participations?.length || 0 }} participantes
+                  </span>
+                  <div class="event-list-actions">
+                    <button class="secondary-action" type="button" *ngIf="user?.role !== 'PARTICIPANTE'" (click)="$event.stopPropagation(); openEvent(e)">Gerenciar</button>
+                    <button mat-icon-button class="action-icon-button edit-icon-action" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above" (click)="$event.stopPropagation(); editEvent(e)">
+                      <mat-icon aria-hidden="true">edit</mat-icon>
+                    </button>
+                    <button mat-icon-button class="action-icon-button danger-icon" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above" (click)="$event.stopPropagation(); deleteEvent(e)">
+                      <mat-icon aria-hidden="true">delete</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <div class="event-details">
+              <div class="event-details-description-card" *ngIf="e.scheduleDetails?.description">
+                <span>Descrição dos cargos</span>
+                <p class="event-description">{{ e.scheduleDetails.description }}</p>
+              </div>
+              <div class="event-details-summary">
+                <div>
+                  <span>Órgão / banca organizadora</span>
+                  <strong>{{ e.organizer || "Não informado" }}</strong>
+                </div>
+                <div>
+                  <span>Data da prova</span>
+                  <strong>{{ e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "A definir" }}</strong>
+                </div>
+              </div>
+              <div class="event-shift-details" *ngIf="e.scheduleDetails as schedule">
+                <article *ngIf="schedule.morning as morning">
+                  <h4>Manhã</h4>
+                  <p *ngIf="morning.examType">{{ morning.examType }}</p>
+                  <dl>
+                    <div *ngFor="let row of eventShiftTimes(schedule, 'morning')">
+                      <dt>{{ row.label }}</dt>
+                      <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                    </div>
+                  </dl>
+                </article>
+                <article *ngIf="schedule.afternoon as afternoon">
+                  <h4>Tarde</h4>
+                  <p *ngIf="afternoon.examType">{{ afternoon.examType }}</p>
+                  <dl>
+                    <div *ngFor="let row of eventShiftTimes(schedule, 'afternoon')">
+                      <dt>{{ row.label }}</dt>
+                      <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                    </div>
+                  </dl>
+                </article>
+              </div>
+              <p class="muted" *ngIf="!e.scheduleDetails">
+                A programação detalhada ainda não foi cadastrada.
+              </p>
+              <div class="event-list-footer" *ngIf="user?.role === 'PARTICIPANTE'">
+                <span *ngIf="user?.role === 'PARTICIPANTE'">
+                  {{ e.participations?.[0]?.assignments?.[0]?.function?.name || "Participação registrada" }}
+                </span>
+              </div>
+            </div>
+          </mat-expansion-panel>
+          <div *ngIf="!events.length && !loadingEvents" class="empty">
+            Nenhum evento encontrado.
+          </div>
+        </div>
+
+        <p
+          *ngIf="
+            activeSection === 'operations' && !selected && pendingCrudSection
+          "
+          class="empty crud-instruction"
+        >
+          Selecione um evento para abrir {{ crudLabel(pendingCrudSection) }}.
+        </p>
+        <div
+          *ngIf="
+            activeSection === 'operations' && !selected && canOpenOperations
+          "
+          class="event-grid"
+        >
+          <button
+            class="event operation-choice"
+            *ngFor="let e of events"
+            (click)="openEvent(e)"
+          >
+            <span class="event-icon">✦</span>
+            <h3>{{ e.name }}</h3>
+            <span class="date">{{
+              e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
+            }}</span
+            ><span class="operation-cta">Abrir checklist e espaços →</span>
+          </button>
+          <div *ngIf="!events.length && !loadingEvents" class="empty">
+            Nenhum evento disponível para operação.
+          </div>
+        </div>
+
+        <section class="master-admin" *ngIf="activeSection === 'admin' && user?.role === 'MASTER'">
+          <div class="master-admin-header"><h2>Coordenadores</h2><button mat-icon-button class="action-icon-button add-icon-action" type="button" (click)="createCoordinator()" aria-label="Cadastrar coordenador" matTooltip="Cadastrar coordenador" matTooltipPosition="above"><mat-icon aria-hidden="true">person_add</mat-icon></button></div>
+          <article *ngFor="let coordinator of masterCoordinators" class="master-coordinator">
+            <div class="master-coordinator-head"><div><h2>{{ coordinator.name }}</h2><p>{{ coordinator.email }}</p><small>Cadastrado em {{ coordinator.createdAt | date:'dd/MM/yyyy' }}</small></div><strong>{{ coordinator.active ? 'Ativo' : 'Inativo' }}</strong></div>
+            <div class="master-coordinator-controls">
+              <label *ngIf="!coordinator.vipAccess">Mensalidade (R$)<input type="number" min="0.01" step="0.01" [(ngModel)]="masterFees[coordinator.id]" name="fee-{{ coordinator.id }}"></label>
+              <button *ngIf="!coordinator.vipAccess" class="secondary-action save-action" type="button" (click)="saveCoordinatorFee(coordinator)"><mat-icon aria-hidden="true">save</mat-icon> Salvar valor</button>
+              <button class="secondary-action" type="button" (click)="toggleCoordinatorVip(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.vipAccess ? 'star' : 'star_border' }}</mat-icon> {{ coordinator.vipAccess ? 'Revogar plano VIP' : 'Conceder plano VIP gratuito' }}</button>
+              <button class="secondary-action" type="button" (click)="toggleCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.active ? 'block' : 'check_circle' }}</mat-icon> {{ coordinator.active ? 'Inativar acesso' : 'Ativar acesso' }}</button>
+              <button class="secondary-action" type="button" (click)="resetCoordinatorCredentials(coordinator)"><mat-icon>mail</mat-icon> Enviar senha provisória</button>
+              <button *ngIf="!coordinator.vipAccess" class="secondary-action" type="button" (click)="createCoordinatorInvoice(coordinator)"><mat-icon aria-hidden="true">receipt</mat-icon> Gerar cobrança do mês</button>
+              <button class="secondary-action danger-icon" type="button" [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.deletionRequestedAt ? 'delete_forever' : 'hourglass_empty' }}</mat-icon> {{ coordinator.deletionRequestedAt ? 'Excluir dados solicitados' : 'Aguardando pedido de exclusão' }}</button>
+            </div>
+            <p *ngIf="coordinator.vipAccess" class="muted">Plano VIP ativo desde {{ coordinator.vipGrantedAt | date:'dd/MM/yyyy' }}. Mensalidade dispensada enquanto o plano estiver ativo.</p>
+            <p *ngIf="!coordinator.vipAccess && !coordinator.monthlyFee" class="error">Sem mensalidade definida: o coordenador só pode acessar o perfil até receber um plano mensal ou VIP.</p>
+            <p *ngIf="coordinator.deletionRequestedAt" class="error">Solicitação de exclusão enviada em {{ coordinator.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
+            <div *ngFor="let invoice of coordinator.subscriptionInvoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? ('Pago em ' + (invoice.paidAt | date:'dd/MM/yyyy')) : 'Pendente' }}</span><button class="secondary-action" type="button" (click)="setInvoicePaid(coordinator, invoice, !invoice.paidAt)"><mat-icon aria-hidden="true">{{ invoice.paidAt ? 'undo' : 'check_circle' }}</mat-icon> {{ invoice.paidAt ? 'Desfazer confirmação' : 'Confirmar pagamento' }}</button></div>
+            <p *ngIf="!coordinator.subscriptionInvoices?.length" class="muted">Nenhuma cobrança mensal gerada.</p>
+          </article>
+          <p *ngIf="!masterCoordinators.length" class="empty">Nenhum coordenador cadastrado.</p>
+          <section class="detail master-logs"><h2>Logs do sistema</h2><table><thead><tr><th>Data</th><th>Usuário</th><th>Ação</th><th>Detalhes</th></tr></thead><tbody><tr *ngFor="let log of masterLogs"><td>{{ log.createdAt | date:"dd/MM/yyyy 'às' HH'h'mm:ss" }}</td><td>{{ log.actorId || 'Anônimo' }}</td><td>{{ log.action }}</td><td>{{ log.details | json }}</td></tr></tbody></table></section>
+        </section>
+
+        <section
+          class="payment-report"
+          *ngIf="activeSection === 'payments' && user?.role === 'COORDENADOR'"
+          aria-label="Relatório de pagamentos"
+        >
+          <div class="payment-report-summary">
+            <article class="payment-indicator">
+              <span class="stats-label"><mat-icon aria-hidden="true">payments</mat-icon>Total a pagar</span>
+              <strong>{{ paymentTotals.due | currency: "BRL" }}</strong>
+              <small>Valores definidos nas funções</small>
+            </article>
+            <article class="payment-indicator paid">
+              <span class="stats-label"><mat-icon aria-hidden="true">check_circle</mat-icon>Total pago</span>
+              <strong>{{ paymentTotals.paid | currency: "BRL" }}</strong>
+              <small>{{ paymentTotals.paidCount }} participantes pagos</small>
+            </article>
+            <article class="payment-indicator pending">
+              <span class="stats-label"><mat-icon aria-hidden="true">schedule</mat-icon>Em aberto</span>
+              <strong>{{ paymentTotals.open | currency: "BRL" }}</strong>
+              <small>{{ paymentTotals.pendingCount }} participantes pendentes</small>
+            </article>
+            <article class="payment-indicator undefined">
+              <span class="stats-label"><mat-icon aria-hidden="true">help_outline</mat-icon>Sem valor definido</span>
+              <strong>{{ paymentTotals.unknownCount }}</strong>
+              <small>Participantes sem valor de função</small>
+            </article>
+          </div>
+
+          <div class="payment-event-list" *ngIf="paymentEvents.length; else noPaymentEvents">
+            <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let event of paymentEvents">
+              <mat-expansion-panel-header>
+                <mat-panel-title>{{ event.name }}</mat-panel-title>
+                <mat-panel-description>
+                  {{ paymentSummary(event).paid | currency: "BRL" }} pagos ·
+                  {{ paymentSummary(event).pendingCount }} pendentes
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              <div class="payment-event-totals">
+                <article class="payment-indicator">
+                  <span>Total a pagar</span>
+                  <strong>{{ paymentSummary(event).due | currency: "BRL" }}</strong>
+                </article>
+                <article class="payment-indicator paid">
+                  <span>Total pago</span>
+                  <strong>{{ paymentSummary(event).paid | currency: "BRL" }}</strong>
+                </article>
+                <article class="payment-indicator pending">
+                  <span>Em aberto</span>
+                  <strong>{{ paymentSummary(event).open | currency: "BRL" }}</strong>
+                </article>
+              </div>
+              <div class="payment-participant-list">
+                <article class="payment-participant-row" *ngFor="let participant of event.participations">
+                  <div class="payment-participant-identity">
+                    <strong>{{ participant.user?.name || "Participante sem nome" }}</strong>
+                    <div class="payment-pix-row">
+                    <small class="payment-pix-key">
+                      <span aria-hidden="true">🔑</span>
+                      {{ participant.user?.pixKey || "Chave Pix não informada" }}
+                      <ng-container *ngIf="participant.user?.pixKeyType">· {{ participant.user.pixKeyType }}</ng-container>
+                    </small>
+                    <button
+                      mat-icon-button
+                      class="pix-copy-button"
+                      type="button"
+                      *ngIf="participant.user?.pixKey"
+                      aria-label="Copiar chave Pix"
+                      matTooltip="Copiar chave Pix"
+                      (click)="copyPixKey(participant)"
+                    >
+                      <mat-icon>content_copy</mat-icon>
+                    </button>
+                    </div>
+                    <small>{{ participant.assignments?.[0]?.function?.name || "Função não definida" }}</small>
+                  </div>
+                  <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone">
+                    {{ participant.paymentDone ? "Pago" : "Pendente" }}
+                  </span>
+                  <div class="payment-participant-amounts">
+                    <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(participant) === null ? "Não definido" : (participantPaymentAmount(participant) | currency: "BRL") }}</strong></span>
+                    <span><small>Valor pago</small><strong>{{ participantPaymentAmount(participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
+                  </div>
+                  <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
+                    {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
+                  </span>
+                  <button
+                    class="payment-confirm-button"
+                    [class.confirmed]="participant.paymentDone"
+                    type="button"
+                    [disabled]="paymentSaving[event.id + ':' + participant.userId]"
+                    (click)="setPaymentFromReport(event, participant, !participant.paymentDone)"
+                  >
+                    {{ paymentSaving[event.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
+                  </button>
+                </article>
+                <p class="muted" *ngIf="!event.participations?.length">Nenhum participante cadastrado neste evento.</p>
+              </div>
+            </mat-expansion-panel>
+          </div>
+          <ng-template #noPaymentEvents>
+            <div class="empty">Nenhum evento com participantes para exibir no relatório.</div>
+          </ng-template>
+        </section>
+
+        <section
+          class="detail"
+          *ngIf="activeSection === 'operations' && selected"
+        >
+          <div class="section-title">
+            <div>
+              <p class="eyebrow">VISÃO DO EVENTO</p>
+              <h2>{{ selected.name }}</h2>
+            </div>
+            <div>
+              <button class="secondary-action" (click)="printScale()">
+                Exportar escala / PDF
+              </button>
+              <button class="quiet" (click)="closeOperation()">
+                Voltar à lista
+              </button>
+            </div>
+          </div>
+          <div class="stats">
+            <article>
+              <span>Participantes necessários</span
+              ><b>{{ dashboard?.participantsNeeded || 0 }}</b>
+            </article>
+            <article>
+              <span>Alocados</span
+              ><b>{{ dashboard?.participantsAssigned || 0 }}</b>
+            </article>
+            <article>
+              <span>Espaços</span><b>{{ dashboardSpaces.length }}</b>
+            </article>
+            <article>
+              <span>Checklist concluído</span
+              ><b
+                >{{ dashboard?.checklist?.checked || 0 }} /
+                {{ dashboard?.checklist?.total || 0 }}</b
+              >
+            </article>
+          </div>
+          <mat-expansion-panel
+            class="event-panel mailbag-panel"
+            *ngIf="canManageSelectedEvent"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">local_shipping</mat-icon>Operação e malotes</mat-panel-title
+              ><mat-panel-description>{{
+                selected.operationStatus === "EM_ANDAMENTO"
+                  ? "Em andamento"
+                  : selected.operationStatus === "ENCERRADO"
+                    ? "Encerrado"
+                    : "Não iniciado"
+              }}</mat-panel-description
+              ><button
+                mat-icon-button
+                class="action-icon-button add-icon-action"
+                type="button"
+                *ngIf="selected.operationStatus === 'EM_ANDAMENTO'"
+                aria-label="Registrar recebimento de malote"
+                matTooltip="Registrar recebimento de malote"
+                matTooltipPosition="above"
+                (click)="$event.stopPropagation(); openMailbagReceiptPopup()"
+              >
+                <mat-icon>move_to_inbox</mat-icon>
+              </button></mat-expansion-panel-header
+            ><button
+              class="primary"
+              type="button"
+              *ngIf="selected.operationStatus === 'NAO_INICIADO'"
+              (click)="startEventOperation()"
+            >
+              Iniciar evento
+            </button>
+            <button
+              class="secondary-action"
+              type="button"
+              *ngIf="selected.operationStatus === 'ENCERRADO'"
+              (click)="reopenEventOperation()"
+            >
+              Reabrir operação (voltar ao status inicial)
+            </button>
+            <article class="mailbag-card" *ngFor="let bag of selected.mailbags">
+              <header class="mailbag-card-header">
+                <div>
+                  <span class="mailbag-link-label">MALOTE · ETIQUETA {{ bag.labelId }}</span>
+                  <h4>Histórico da operação deste malote</h4>
+                </div>
+                <span class="mailbag-shared-id">{{ bag.labelId }}</span>
+              </header>
+              <div class="mailbag-process-grid">
+                <section class="mailbag-process">
+                  <header class="mailbag-process-header">
+                    <span class="mailbag-step">ETAPA 1</span>
+                    <div>
+                      <h5>Recebimento das provas</h5>
+                      <p>Chegada do malote ao local da operação</p>
+                    </div>
+                    <span class="mailbag-process-status done" *ngIf="getMailbagCheck(bag, 'ABERTURA')">Recebido</span>
+                  </header>
+                  <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
+                    <div *ngIf="editingMailbagCheckId !== c.id" class="mailbag-check-detail">
+                      <p><strong>Lacre:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+                      <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
+                      <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
+                      <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do recebimento das provas" />
+                      <div class="mailbag-process-actions">
+                        <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar recebimento</button>
+                        <button class="secondary-action" type="button" *ngIf="selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)" (click)="editMailbagCheck(c)">Editar conferência</button>
+                      </div>
+                    </div>
+                    <form class="form-grid mailbag-edit-form" *ngIf="editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
+                      <h5>Editar recebimento</h5>
+                      <label>Número do lacre<input name="edit-open-seal-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.sealId" required /></label>
+                      <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+                      <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.observation" /></label>
+                      <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, mailbagCheckDraft)" /></label>
+                      <img *ngIf="mailbagCheckDraft.photoData" class="bag-photo" [src]="mailbagCheckDraft.photoData" alt="Foto atual do recebimento" />
+                      <label class="check-label"><input name="edit-open-visual-{{ c.id }}" type="checkbox" [(ngModel)]="mailbagCheckDraft.visualConfirmed" /> Confirmei visualmente a etiqueta e o lacre</label>
+                      <button class="primary save-action" type="submit">Salvar recebimento</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
+                    </form>
+                  </ng-container>
+                </section>
+                <section class="mailbag-process dispatch-process">
+                  <header class="mailbag-process-header">
+                    <span class="mailbag-step">ETAPA 2</span>
+                    <div>
+                      <h5>Envio do malote ao correio</h5>
+                      <p>Conferência de saída do mesmo malote {{ bag.labelId }}</p>
+                    </div>
+                    <span class="mailbag-process-status done" *ngIf="hasClosingCheck(bag)">Enviado</span>
+                    <span class="mailbag-process-status pending" *ngIf="!hasClosingCheck(bag)">Pendente</span>
+                  </header>
+                  <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
+                    <div *ngIf="editingMailbagCheckId !== c.id" class="mailbag-check-detail">
+                      <p><strong>Lacre na saída:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+                      <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
+                      <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
+                      <p *ngIf="c.occurrence"><strong>Ocorrência:</strong> {{ c.occurrence }}</p>
+                      <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do envio do malote ao correio" />
+                      <div class="mailbag-process-actions">
+                        <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar envio</button>
+                        <button class="secondary-action" type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
+                      </div>
+                    </div>
+                    <form class="form-grid mailbag-edit-form" *ngIf="editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
+                      <h5>Editar envio ao correio</h5>
+                      <label>Lacre conferido na saída<input name="edit-close-seal-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.sealId" required /></label>
+                      <label>Estado do lacre<select name="edit-close-status-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+                      <label>Observação / divergência<input name="edit-close-observation-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.observation" /></label>
+                      <label>Ocorrência<input name="edit-close-occurrence-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.occurrence" /></label>
+                      <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, mailbagCheckDraft)" /></label>
+                      <img *ngIf="mailbagCheckDraft.photoData" class="bag-photo" [src]="mailbagCheckDraft.photoData" alt="Foto atual do envio" />
+                      <label class="check-label"><input name="edit-close-visual-{{ c.id }}" type="checkbox" [(ngModel)]="mailbagCheckDraft.visualConfirmed" /> Confirmei visualmente o lacre na saída</label>
+                      <button class="primary save-action" type="submit">Salvar envio</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
+                    </form>
+                  </ng-container>
+                  <form class="form-grid mailbag-dispatch-form" *ngIf="selected.operationStatus === 'EM_ANDAMENTO' && !hasClosingCheck(bag)" (ngSubmit)="saveClosingCheck(bag)">
+                    <label>Lacre conferido para envio<input name="close-seal-{{ bag.id }}" [(ngModel)]="bag.closeDraft.sealId" required /></label>
+                    <label>Estado do lacre<select name="close-status-{{ bag.id }}" [(ngModel)]="bag.closeDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+                    <label>Observação / divergência<input name="close-observation-{{ bag.id }}" [(ngModel)]="bag.closeDraft.observation" /></label>
+                    <label>Ocorrência (se não puder conferir)<input name="close-occurrence-{{ bag.id }}" [(ngModel)]="bag.closeDraft.occurrence" /></label>
+                    <label>Foto do malote para envio<input type="file" accept="image/*" (change)="readBagPhoto($event, bag.closeDraft)" /></label>
+                    <label class="check-label"><input name="close-visual-{{ bag.id }}" type="checkbox" [(ngModel)]="bag.closeDraft.visualConfirmed" /> Confirmei visualmente o lacre na saída</label>
+                    <button class="primary" type="submit">Registrar envio ao correio</button>
+                  </form>
+                </section>
+              </div>
+            </article>
+            <p *ngIf="!selected.mailbags?.length" class="muted">
+              Nenhum malote registrado.
+            </p>
+            <mat-card-actions align="end" class="mailbag-finish-actions" *ngIf="selected.operationStatus === 'EM_ANDAMENTO'">
+              <button class="secondary-action" type="button" (click)="finishEventOperation()">
+                Finalizar operação após os envios
+              </button>
+            </mat-card-actions></mat-expansion-panel
+          >
+          <mat-expansion-panel
+            class="event-panel"
+            id="crud-structure"
+            [expanded]="expandedPanels.structure"
+            (expandedChange)="expandedPanels.structure = $event"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">account_tree</mat-icon>Mapa do local</mat-panel-title
+              ><mat-panel-description
+                >{{ selected.venues?.length || 0 }} unidades /
+                prédios</mat-panel-description
+              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar unidade" matTooltip="Cadastrar unidade" matTooltipPosition="above" (click)="$event.stopPropagation(); addVenue()"><mat-icon>domain_add</mat-icon></button></div></mat-expansion-panel-header
+            >
+            <section class="location-panel" *ngIf="canManageSelectedEvent">
+              <div class="venue-entry-wrap" *ngFor="let venue of selected.venues">
+                <mat-expansion-panel #venueExpansionPanel class="venue-entry">
+                <mat-expansion-panel-header class="venue-header">
+                  <!-- Informações da unidade -->
+                  <mat-panel-title class="venue-info">
+                    <mat-icon>domain_add</mat-icon>
+                    <span class="hierarchy-name">{{ venue.name }}</span>
+                  </mat-panel-title>
+                  <mat-panel-description class="venue-description">
+                      <mat-icon>edit_location_alt</mat-icon> {{ venue.address || "Endereço não informado" }}
+                  </mat-panel-description>
+                </mat-expansion-panel-header>
+                <mat-card-content>
+                  <form
+                    class="structure-edit-form"
+                    *ngIf="editingVenueId === venue.id"
+                    (ngSubmit)="saveVenue(venue)"
+                  >
+                    <label
+                      >Nome da unidade<input
+                        class="hierarchy-name"
+                        name="edit-unit-name-{{ venue.id }}"
+                        [(ngModel)]="editingVenueName"
+                        required /></label
+                    ><label
+                      >Endereço<input
+                        name="edit-venue-address-{{ venue.id }}"
+                        [(ngModel)]="editingVenueAddress" /></label
+                    ><label
+                      >Observações<input
+                        name="edit-venue-notes-{{ venue.id }}"
+                        [(ngModel)]="editingVenueNotes" /></label
+                    ><mat-card-actions
+                      align="end"
+                      class="location-form-actions"
+                    >
+                      <button mat-button class="save-action" type="submit">Salvar</button>
+                      <button
+                        mat-button
+                        class="cancel-action"
+                        type="button"
+                        (click)="cancelEditVenue()"
+                      >
+                        Cancelar
+                      </button>
+                    </mat-card-actions>
+                  </form>
+
+                  <div class="building-entry-wrap" *ngFor="let building of venue.buildings || []">
+                    <mat-expansion-panel #buildingExpansionPanel class="building-entry">
+                    <mat-expansion-panel-header class="structure-header">
+                        <mat-panel-title class="structure-info">
+                          <mat-icon aria-hidden="true">add_business</mat-icon>
+                          <span class="hierarchy-name">{{ building.name }}</span>
+                        </mat-panel-title>
+                        <mat-panel-description class="structure-description">
+                          Prédio · {{ buildingAllocationSummary(building) }}
+                        </mat-panel-description>
+                    </mat-expansion-panel-header>
+                    <mat-card-content>
+                      <form
+                        class="structure-edit-form"
+                        *ngIf="editingBuildingId === building.id"
+                        (ngSubmit)="saveBuilding(venue, building)"
+                      >
+                        <label
+                          >Nome do prédio<input
+                            class="hierarchy-name"
+                            name="edit-building-name-{{ building.id }}"
+                            [(ngModel)]="editingBuildingName"
+                            required /></label
+                        ><mat-card-actions
+                          align="end"
+                          class="location-form-actions"
+                        >
+                          <button mat-button class="save-action" type="submit">Salvar</button>
+                          <button
+                            mat-button
+                            class="cancel-action"
+                            type="button"
+                            (click)="cancelEditBuilding()"
+                          >
+                            Cancelar
+                          </button>
+                        </mat-card-actions>
+                      </form>
+
+                      <div class="floor-entry-wrap" *ngFor="let floor of building.floors || []">
+                        <mat-expansion-panel #floorExpansionPanel class="floor-entry">
+                        <mat-expansion-panel-header class="structure-header">
+                            <mat-panel-title class="structure-info">
+                              <mat-icon aria-hidden="true">layers</mat-icon>
+                              <span class="hierarchy-name">{{ floor.name }}</span>
+                              <small *ngIf="floor.code">
+                                · {{ floor.code }}</small
+                              >
+                            </mat-panel-title>
+                            <mat-panel-description class="structure-description">Andar / pavimento</mat-panel-description>
+                        </mat-expansion-panel-header>
+                        <mat-card-content>
+                          <form
+                            class="structure-edit-form"
+                            *ngIf="editingFloorId === floor.id"
+                            (ngSubmit)="saveFloor(building, floor)"
+                          >
+                            <label
+                              >Nome do andar / pavimento<input
+                                class="hierarchy-name"
+                                name="edit-floor-name-{{ floor.id }}"
+                                [(ngModel)]="editingFloorName"
+                                required /></label
+                            ><label
+                              >Código<input
+                                name="edit-floor-code-{{ floor.id }}"
+                                [(ngModel)]="editingFloorCode"
+                                placeholder="Ex.: A01" /></label
+                            ><mat-card-actions
+                              align="end"
+                              class="location-form-actions"
+                            >
+                              <button mat-button class="save-action" type="submit">Salvar</button>
+                              <button
+                                mat-button
+                                class="cancel-action"
+                                type="button"
+                                (click)="cancelEditFloor()"
+                              >
+                                Cancelar
+                              </button>
+                            </mat-card-actions>
+                          </form>
+
+                          <mat-card
+                            class="space-card"
+                            appearance="outlined"
+                            *ngFor="let space of floorSpaces(floor)"
+                            ><mat-card-content>
+                              <form
+                                class="space-edit-form"
+                                *ngIf="editingSpaceId === space.id"
+                                (ngSubmit)="saveSpace(floor, space)"
+                              >
+                                <label
+                                  >Nome do ambiente<input
+                                    class="hierarchy-name"
+                                    name="edit-space-{{ space.id }}"
+                                    [(ngModel)]="editingSpaceName"
+                                    required /></label
+                                ><label
+                                  >Tipo de ambiente<select
+                                    name="edit-type-{{ space.id }}"
+                                    [(ngModel)]="editingSpaceType"
+                                  >
+                                    <option value="SALA">
+                                      Sala de aplicação
+                                    </option>
+                                    <option value="CORREDOR">Corredor</option>
+                                    <option value="BANHEIRO">Banheiro</option>
+                                    <option value="SALA_COORDENACAO">
+                                      Sala de coordenação
+                                    </option>
+                                    <option value="SALA_APOIO">
+                                      Sala de apoio / fiscalização
+                                    </option>
+                                  </select></label
+                                ><label
+                                  >Participantes necessários<input
+                                    name="edit-staff-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    [(ngModel)]="editingSpaceStaff" /></label
+                                ><label
+                                  >Adicionar participante (opcional)<select
+                                    name="edit-space-participant-{{ space.id }}"
+                                    [(ngModel)]="editingSpaceParticipantId"
+                                  >
+                                    <option value="">Não adicionar agora</option>
+                                    <option
+                                      *ngIf="!unassignedParticipants().length"
+                                      disabled
+                                      value=""
+                                    >
+                                      Nenhum participante sem alocação
+                                    </option>
+                                    <option
+                                      *ngFor="let p of unassignedParticipants()"
+                                      [value]="p.id"
+                                    >
+                                      {{ p.user?.name || "Participante" }}
+                                    </option>
+                                  </select></label
+                                ><mat-card-actions
+                                  align="end"
+                                  class="location-form-actions"
+                                >
+                                  <button mat-button class="save-action" type="submit">Salvar</button>
+                                  <button
+                                    mat-button
+                                    class="cancel-action"
+                                    type="button"
+                                    (click)="cancelEditSpace()"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </mat-card-actions>
+                              </form>
+                              <div *ngIf="editingSpaceId !== space.id">
+                                <div class="space-summary-row">
+                                  <span class="space-summary-name">
+                                    <mat-icon aria-hidden="true">meeting_room</mat-icon>
+                                    {{ spaceTypeLabel(space.type) }}:
+                                    <strong class="hierarchy-name">{{ space.name }}</strong>
+                                  </span>
+                                  <span class="space-summary-meta">
+                                    <span>
+                                      <mat-icon aria-hidden="true">groups</mat-icon>
+                                      {{ spaceAssignedCount(space) }}/{{ space.requiredStaff }}
+                                      alocados
+                                    </span>
+                                  </span>
+                                </div>
+                                <section
+                                  class="space-participants-section"
+                                  *ngIf="participantsAtSpace(space).length"
+                                >
+                                  <h4 class="space-participants-heading">Participantes</h4>
+                                  <ul class="space-participants">
+                                    <li
+                                      class="space-participant-row"
+                                      *ngFor="let assigned of participantsAtSpace(space)"
+                                    >
+                                      <span>{{ assigned.name }}</span>
+                                      <button
+                                        mat-button
+                                        type="button"
+                                        *ngIf="user?.role === 'COORDENADOR'"
+                                        class="danger-icon space-unassign-button"
+                                        [disabled]="unassigningAssignmentId === (assigned.assignmentId || assigned.userId)"
+                                        [attr.aria-label]="'Retirar ' + assigned.name + ' deste ambiente'"
+                                        (pointerdown)="unassignOnPointerDown($event, assigned)"
+                                        (click)="unassignOnClick($event, assigned)"
+                                      >
+                                        <mat-icon>person_off</mat-icon>
+                                        <span>{{ unassigningAssignmentId === (assigned.assignmentId || assigned.userId) ? "Desalocando…" : "Desalocar" }}</span>
+                                      </button>
+                                    </li>
+                                  </ul>
+                                </section>
+                              </div> </mat-card-content
+                            ><mat-card-actions
+                              align="end"
+                              *ngIf="editingSpaceId !== space.id"
+                              ><button
+                                mat-icon-button
+                                type="button"
+                                class="action-icon-button edit-icon-action"
+                                aria-label="Editar ambiente"
+                                matTooltip="Editar ambiente"
+                                matTooltipPosition="above"
+                                (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); floorExpansionPanel.open(); editSpace(space)"
+                              >
+                                <mat-icon>edit</mat-icon></button
+                              ><button
+                                mat-icon-button
+                                type="button"
+                                class="action-icon-button danger-icon"
+                                aria-label="Excluir ambiente"
+                                matTooltip="Excluir ambiente"
+                                matTooltipPosition="above"
+                                (click)="deleteSpace(floor, space)"
+                              >
+                                <mat-icon>delete</mat-icon>
+                              </button></mat-card-actions
+                            ></mat-card
+                          >
+                          <p *ngIf="!floorSpaces(floor).length" class="muted">
+                            Nenhum ambiente neste andar.
+                          </p>
+                        </mat-card-content>
+                        </mat-expansion-panel>
+                        <div class="structure-header-actions">
+                          <button
+                            mat-icon-button
+                            type="button"
+                            class="action-icon-button add-icon-action header-action"
+                            aria-label="Adicionar ambiente"
+                            matTooltip="Adicionar ambiente"
+                            matTooltipPosition="above"
+                            (click)="addSpace(floor)"
+                          >
+                            <mat-icon>meeting_room</mat-icon>
+                          </button>
+                          <button
+                            mat-icon-button
+                            type="button"
+                            *ngIf="editingFloorId !== floor.id"
+                            class="action-icon-button edit-icon-action"
+                            aria-label="Editar andar"
+                            matTooltip="Editar andar / pavimento"
+                            matTooltipPosition="above"
+                            (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); floorExpansionPanel.open(); editFloor(floor)"
+                          >
+                            <mat-icon>edit</mat-icon>
+                          </button>
+                          <button
+                            mat-icon-button
+                            type="button"
+                            *ngIf="editingFloorId !== floor.id"
+                            class="action-icon-button danger-icon"
+                            aria-label="Excluir andar"
+                            matTooltip="Excluir andar / pavimento"
+                            matTooltipPosition="above"
+                            (click)="deleteFloor(building, floor)"
+                          >
+                            <mat-icon>delete</mat-icon>
+                          </button>
+                        </div>
+                      </div>
+                      <p *ngIf="!building.floors?.length" class="muted">
+                        Nenhum andar cadastrado neste prédio.
+                      </p>
+                    </mat-card-content>
+                  </mat-expansion-panel>
+                  <div class="structure-header-actions">
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button add-icon-action header-action"
+                      aria-label="Adicionar andar ou pavimento"
+                      matTooltip="Adicionar andar ou pavimento"
+                      matTooltipPosition="above"
+                      (click)="addFloor(building)"
+                    >
+                      <mat-icon>layers</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      *ngIf="editingBuildingId !== building.id"
+                      class="action-icon-button edit-icon-action"
+                      aria-label="Editar prédio"
+                      matTooltip="Editar prédio"
+                      matTooltipPosition="above"
+                      (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); editBuilding(building)"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      *ngIf="editingBuildingId !== building.id"
+                      class="action-icon-button danger-icon"
+                      aria-label="Excluir prédio"
+                      matTooltip="Excluir prédio"
+                      matTooltipPosition="above"
+                      (click)="deleteBuilding(venue, building)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </div>
+                </div>
+                  <p *ngIf="!venue.buildings?.length" class="muted">
+                    Nenhum prédio cadastrado nesta unidade.
+                  </p>
+                </mat-card-content>
+                </mat-expansion-panel>
+                <div class="venue-actions" *ngIf="editingVenueId !== venue.id">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button add-icon-action"
+                    aria-label="Adicionar prédio"
+                    matTooltip="Adicionar prédio"
+                    matTooltipPosition="above"
+                    (click)="addBuilding(venue)"
+                  >
+                    <mat-icon>add_business</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button edit-icon-action"
+                    aria-label="Editar unidade"
+                    matTooltip="Editar unidade"
+                    matTooltipPosition="above"
+                    (click)="venueExpansionPanel.open(); editVenue(venue)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button danger-icon"
+                    aria-label="Excluir unidade"
+                    matTooltip="Excluir unidade"
+                    matTooltipPosition="above"
+                    (click)="deleteVenue(venue)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+              </div>
+              <p *ngIf="!selected.venues?.length" class="muted">
+                Adicione uma unidade para cadastrar prédios, andares, setores e
+                ambientes.
+              </p>
+            </section></mat-expansion-panel
+          >
+
+          <mat-expansion-panel
+            class="event-panel"
+            id="crud-participants"
+            [expanded]="expandedPanels.participants"
+            (expandedChange)="expandedPanels.participants = $event"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">groups</mat-icon>Participantes e assistentes</mat-panel-title
+              ><mat-panel-description
+                >{{
+                  selected.participations?.length || 0
+                }}
+                participantes</mat-panel-description
+              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar participante" matTooltip="Cadastrar participante" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
+            >
+            <div class="section-title"><h3>Assistentes da coordenação</h3></div>
+            <p *ngIf="!selected.assistants?.length" class="muted">
+              Nenhum assistente designado.
+            </p>
+            <ul class="assistant-list">
+              <li *ngFor="let a of selected.assistants">
+                <div class="assistant-card-header">
+                  <strong class="assistant-card-name">
+                    <mat-icon aria-hidden="true">account_circle</mat-icon>
+                    {{ a.user?.name || "Assistente" }}
+                  </strong>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button edit-icon-action"
+                    aria-label="Alterar alocação do assistente"
+                    matTooltip="Alterar alocação"
+                    (click)="editAssistantFloor(a)"
+                  >
+                    <mat-icon>edit_location_alt</mat-icon>
+                  </button>
+                </div>
+                <div class="assistant-card-allocation">
+                  <mat-icon aria-hidden="true">location_on</mat-icon>
+                  <span>Alocação: {{ assistantFloorLabel(a) }}</span>
+                </div>
+              </li>
+            </ul>
+            <div class="section-title"><h3>Participantes cadastrados</h3></div>
+            <div class="participant-list participant-expansion-list">
+              <mat-expansion-panel
+                class="participant-entry"
+                *ngFor="let p of selected.participations"
+                [expanded]="participantPanelExpanded[p.userId] || editingParticipantId === p.userId"
+                (expandedChange)="participantPanelExpanded[p.userId] = $event"
+              >
+                <mat-expansion-panel-header class="participant-panel-header">
+                  <mat-panel-title class="participant-panel-title">
+                    <mat-icon aria-hidden="true">account_circle</mat-icon>
+                    {{ p.user?.name || "Participante" }}
+                  </mat-panel-title>
+                  <div
+                    class="participant-header-actions"
+                    *ngIf="user?.role === 'COORDENADOR'"
+                  >
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button assistant-icon-action"
+                      [class.assistant-action-active]="isAssistant(p)"
+                      [attr.aria-label]="isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
+                      [matTooltip]="isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
+                      matTooltipPosition="above"
+                      (click)="$event.stopPropagation(); toggleAssistant(p)"
+                    >
+                      <mat-icon>{{ isAssistant(p) ? "person_remove" : "person_add" }}</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button edit-icon-action"
+                      aria-label="Editar participante"
+                      matTooltip="Editar participante"
+                      matTooltipPosition="above"
+                      (click)="$event.stopPropagation(); editParticipant(p)"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button danger-icon"
+                      aria-label="Excluir participante do evento"
+                      matTooltip="Excluir participante do evento"
+                      matTooltipPosition="above"
+                      (click)="$event.stopPropagation(); deleteParticipant(p)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                    <button
+                      *ngIf="p.user?.deletionRequestedAt"
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button danger-icon"
+                      aria-label="Excluir dados solicitados pelo participante"
+                      matTooltip="Excluir os dados solicitados pelo participante"
+                      matTooltipPosition="above"
+                      (click)="$event.stopPropagation(); deleteParticipantData(p)"
+                    >
+                      <mat-icon>delete_forever</mat-icon>
+                    </button>
+                  </div>
+                </mat-expansion-panel-header>
+                <form
+                  class="participant-edit-form"
+                  *ngIf="
+                    editingParticipantId === p.userId &&
+                    user?.role === 'COORDENADOR'
+                  "
+                  (ngSubmit)="saveParticipant(p)"
+                >
+                  <label
+                    >Nome<input
+                      name="edit-participant-name-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantName"
+                      required /></label
+                  ><label
+                    >E-mail<input
+                      name="edit-participant-email-{{ p.userId }}"
+                      type="email"
+                      [(ngModel)]="editingParticipantEmail"
+                      required /></label
+                  ><label
+                    >Telefone<input
+                      name="edit-participant-phone-{{ p.userId }}"
+                      type="tel"
+                      [(ngModel)]="editingParticipantPhone" /></label
+                  ><label
+                    >Tipo de chave Pix<select
+                      name="edit-participant-pix-type-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantPixKeyType"
+                    >
+                      <option value="">Sem chave Pix</option>
+                      <option value="CPF">CPF</option>
+                      <option value="CNPJ">CNPJ</option>
+                      <option value="EMAIL">E-mail</option>
+                      <option value="TELEFONE">Telefone</option>
+                      <option value="ALEATORIA">Aleatória</option>
+                    </select></label
+                  ><label
+                    >Chave Pix<input
+                      name="edit-participant-pix-key-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantPixKey" /></label
+                  ><label *ngIf="isAssistant(p)"
+                    >Unidade e andar de atuação<select
+                      class="hierarchy-name"
+                      name="edit-participant-floor-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantFloorId"
+                      required
+                    >
+                      <option *ngFor="let floor of availableFloors" [value]="floor.id">{{ floor.name }}</option>
+                    </select></label
+                  ><label *ngIf="!isAssistant(p)"
+                    >Local, andar e espaço<select
+                      class="hierarchy-name"
+                      name="edit-participant-space-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantSpaceId"
+                      required
+                    >
+                      <option
+                        *ngFor="let space of availableSpaces"
+                        [value]="space.id"
+                      >
+                        {{ space.venue }} · {{ space.building }} ·
+                        {{ space.floor }} · {{ space.name }}
+                      </option>
+                    </select></label
+                  ><label *ngIf="!isAssistant(p)"
+                    >Função<select
+                      name="edit-participant-function-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantFunctionId"
+                      required
+                    >
+                      <option
+                        *ngFor="let fn of activeFunctions"
+                        [value]="fn.id"
+                      >
+                        {{ fn.name }}
+                      </option>
+                    </select></label
+                  >                  <mat-card-actions class="participant-edit-actions" align="end">
+                    <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
+                      Cancelar
+                    </button>
+                    <button class="primary save-action" type="submit">Salvar alterações</button>
+                  </mat-card-actions>
+                </form>
+                <div
+                  class="participant-body"
+                  *ngIf="editingParticipantId !== p.userId"
+                >
+                  <div class="participant-info-grid">
+                    <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
+                      <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
+                      <strong>{{ p.user?.email || "Não informado" }}</strong>
+                    </div>
+                    <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
+                      <span><mat-icon aria-hidden="true">call</mat-icon>Telefone</span>
+                      <strong>{{ p.user?.phone ? formatBrazilianPhone(p.user.phone) : "Não informado" }}</strong>
+                    </div>
+                    <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
+                      <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
+                      <div class="participant-pix-value">
+                        <strong>{{ p.user?.pixKey || "Não informada" }}</strong>
+                        <button
+                          mat-icon-button
+                          type="button"
+                          class="action-icon-button copy-icon-action"
+                          *ngIf="p.user?.pixKey"
+                          [attr.aria-label]="'Copiar chave Pix de ' + (p.user?.name || 'participante')"
+                          matTooltip="Copiar chave Pix"
+                          matTooltipPosition="above"
+                          (click)="copyPixKey(p)"
+                        >
+                          <mat-icon>content_copy</mat-icon>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="participant-info-item">
+                      <span>Assistência</span>
+                      <strong>{{ isAssistant(p) ? "Assistente da coordenação" : "Fiscal" }}</strong>
+                    </div>
+                  </div>
+                  <section class="participant-allocation">
+                    <div class="participant-allocation-copy">
+                      <span>Alocação</span>
+                      <strong class="hierarchy-name">{{ isAssistant(p) ? assistantFloorLabel(assistantFor(p)) : participantAssignmentLabel(p) }}</strong>
+                      <small *ngIf="!isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || "Não definida" }}</small>
+                    </div>
+                    <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="canManageSelectedEvent && isAssistant(p)"
+                    class="action-icon-button edit-icon-action"
+                    aria-label="Alterar unidade e andar do assistente"
+                    matTooltip="Alterar unidade e andar"
+                    matTooltipPosition="above"
+                    (click)="editAssistantFloor(assistantFor(p))"
+                  ><mat-icon>edit_location_alt</mat-icon></button>
+                    <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="canManageSelectedEvent && !isAssistant(p)"
+                    class="action-icon-button add-icon-action"
+                    [attr.aria-label]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                    [matTooltip]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                    matTooltipPosition="above"
+                    (click)="addAssignment(p)"
+                  >
+                    <mat-icon>{{ p.assignments?.length ? "edit" : "person_add" }}</mat-icon>
+                    </button>
+                    <button mat-icon-button type="button" *ngIf="canManageSelectedEvent && !isAssistant(p) && p.assignments?.length" class="action-icon-button danger-icon" aria-label="Desalocar participante" matTooltip="Desalocar participante" matTooltipPosition="above" (pointerdown)="unassignParticipantOnPointerDown($event, p)" (click)="unassignParticipantOnClick($event, p)"><mat-icon>person_off</mat-icon></button>
+                  </section>
+                  <div class="participant-operational-fields">
+                    <label
+                    class="participant-status"
+                    *ngIf="canManageSelectedEvent"
+                    >Presença
+                    <select
+                      name="attendance-{{ p.userId }}"
+                      [ngModel]="p.attendance"
+                      (ngModelChange)="changeAttendance(p, $event)"
+                    >
+                      <option value="NAO_REGISTRADO">Não registrada</option>
+                      <option value="PRESENTE">Presente</option>
+                      <option value="FALTOU">Faltou</option>
+                    </select></label
+                    ><label
+                    class="participant-status"
+                    *ngIf="canManageSelectedEvent"
+                    >
+                    <mat-icon aria-hidden="true" matTooltip="Pagamento" matTooltipPosition="above">payments</mat-icon>
+                    <input
+                      type="checkbox"
+                      [checked]="p.paymentDone"
+                      [attr.aria-label]="'Pagamento de ' + (p.user?.name || 'participante')"
+                      (change)="changePayment(p, $any($event.target).checked)"
+                    />
+                    <span>Pago</span></label>
+                  </div>
+                </div>
+                <mat-card-actions
+                  align="end"
+                  class="participant-credentials-actions"
+                  *ngIf="user?.role === 'COORDENADOR'"
+                >
+                  <button
+                    mat-button
+                    type="button"
+                    *ngIf="p.paymentNotificationFailed"
+                    (click)="retryPaymentNotification(p)"
+                  >
+                    Reenviar aviso de pagamento
+                  </button>
+                  <button mat-button type="button" (click)="retryCredentials(p)">
+                    <mat-icon aria-hidden="true">lock_reset</mat-icon>
+                    Redefinir senha
+                  </button>
+                </mat-card-actions>
+              </mat-expansion-panel>
+              <p *ngIf="!selected.participations?.length" class="muted">
+                Nenhum participante neste evento.
+              </p>
+            </div>
+            <section class="absent-section">
+              <h3>Participantes faltosos</h3>
+              <ul class="absent-list">
+                <li class="material-list-item absent-list-item" *ngFor="let p of dashboard?.absent">
+                  <div class="absent-item-copy">
+                    <strong>{{ p.participant }}</strong>
+                    <small>{{ p.event }} · {{ p.date ? (p.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }}</small>
+                    <small *ngFor="let a of p.assignments">{{ a.function }} · {{ a.space }}</small>
+                  </div>
+                </li>
+              </ul>
+              <p *ngIf="!dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
+            </section></mat-expansion-panel
+          >
+          <mat-expansion-panel class="event-panel"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Dimensionamento dos Participantes</mat-panel-title
+              ><mat-panel-description
+                >{{ dashboardSpaces.length }} espaços</mat-panel-description
+              ></mat-expansion-panel-header
+            >
+            <div class="space-list">
+              <p *ngIf="loadingDashboard" role="status">
+                Carregando dimensionamento…
+              </p>
+              <div class="material-list-item space-list-item" *ngFor="let s of dashboardSpaces">
+                <div class="space-item-copy">
+                  <div class="space-title-row">
+                    <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ spaceTypeLabel(s.type) }})</span></strong>
+                    <div class="space-item-summary">
+                      <span>{{ s.assigned }} / {{ s.needed }} fiscais</span>
+                      <b [class.good]="s.status === 'COMPLETE'">
+                        {{ spaceAllocationStatusLabel(s.status) }}
+                      </b>
+                    </div>
+                  </div>
+                  <span class="space-assignee-row" *ngFor="let p of participantsAtSpace(s)">
+                    <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + formatBrazilianTime(p.arrivalTime) : "" }}</small>
+                    <button mat-button type="button" *ngIf="user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="unassignOnPointerDown($event, p)" (click)="unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
+                  </span>
+                </div>
+              </div>
+              <p *ngIf="!loadingDashboard && !dashboardSpaces.length">
+                Cadastre os espaços para visualizar o dimensionamento.
+              </p>
+            </div></mat-expansion-panel
+          >
+          <mat-expansion-panel
+            class="event-panel"
+            id="crud-functions"
+            [expanded]="expandedPanels.functions"
+            (expandedChange)="expandedPanels.functions = $event"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">badge</mat-icon>Funções da equipe</mat-panel-title
+              ><mat-panel-description
+                >{{
+                  selected.functions?.length || 0
+                }}
+                funções</mat-panel-description
+              ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addFunction()"><mat-icon>add</mat-icon></button></div></mat-expansion-panel-header
+            >
+            <ul class="participant-list function-list">
+              <li class="material-list-item function-list-item" *ngFor="let fn of sortedTeamFunctions">
+                <form
+                  class="function-edit-form"
+                  *ngIf="editingFunctionId === fn.id"
+                  (ngSubmit)="saveFunction(fn)"
+                >
+                  <label
+                    >Nome da função<input
+                      name="edit-function-name-{{ fn.id }}"
+                      [(ngModel)]="editingFunctionName"
+                      required /></label
+                  ><label
+                    >Valor do pagamento (R$)<input
+                      name="edit-function-pay-{{ fn.id }}"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      [(ngModel)]="editingFunctionPay"
+                      placeholder="Sem valor definido" /></label
+                  ><button mat-button class="save-action" type="submit">Salvar</button
+                  ><button
+                    mat-button
+                    class="cancel-action"
+                    type="button"
+                    (click)="cancelEditFunction()"
+                  >
+                    Cancelar
+                  </button>
+                </form>
+                <ng-container *ngIf="editingFunctionId !== fn.id"
+                  ><div class="function-item-copy">
+                    <strong>{{ fn.name }}</strong>
+                    <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
+                    <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
+                      <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
+                      {{ fn.payAmount | currency: "BRL" }}
+                    </small>
+                    <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor não informado</small>
+                  </div>
+                  <div
+                    class="participant-actions"
+                    *ngIf="canManageSelectedEvent"
+                  >
+                    <button
+                      mat-icon-button
+                      type="button"
+                      aria-label="Editar função e valor"
+                      matTooltip="Editar função e valor"
+                      (click)="editFunction(fn)"
+                    >
+                      <mat-icon>edit</mat-icon></button
+                    ><button
+                      mat-icon-button
+                      type="button"
+                      class="danger-icon"
+                      aria-label="Ativar ou desativar função"
+                      matTooltip="Ativar ou desativar função"
+                      (click)="deleteFunction(fn)"
+                    >
+                      <mat-icon>{{
+                        fn.active ? "block" : "check_circle"
+                      }}</mat-icon>
+                    </button>
+                  </div></ng-container
+                >
+              </li>
+            </ul></mat-expansion-panel
+          >
+          <mat-expansion-panel
+            class="event-panel"
+            id="crud-checklist"
+            [expanded]="expandedPanels.checklist"
+            (expandedChange)="expandedPanels.checklist = $event"
+            ><mat-expansion-panel-header
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist</mat-panel-title
+              ><mat-panel-description
+                >{{ dashboard?.checklist?.checked || 0 }} de
+                {{ dashboard?.checklist?.total || 0 }}
+                conferidos</mat-panel-description
+              ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar item ao checklist" matTooltip="Adicionar item ao checklist" matTooltipPosition="above" (click)="$event.stopPropagation(); addItem()"><mat-icon>playlist_add</mat-icon></button></div></mat-expansion-panel-header
+            >
+            <ul class="checklist checklist-list">
+              <li class="material-list-item checklist-list-item" *ngFor="let i of selected.checklist">
+                <form
+                  class="checklist-edit"
+                  *ngIf="editingChecklistId === i.id"
+                  (ngSubmit)="saveChecklistItem(i)"
+                >
+                  <label
+                    >Descrição<input
+                      name="edit-check-desc-{{ i.id }}"
+                      [(ngModel)]="editingChecklistDescription"
+                      required /></label
+                  ><label
+                    >Quantidade<input
+                      name="edit-check-qty-{{ i.id }}"
+                      type="number"
+                      min="1"
+                      [(ngModel)]="editingChecklistQuantity"
+                      required /></label
+                  ><button mat-button class="save-action" type="submit">Salvar</button
+                  ><button
+                    mat-button
+                    class="cancel-action"
+                    type="button"
+                    (click)="cancelChecklistEdit()"
+                  >
+                    Cancelar
+                  </button>
+                </form>
+                <ng-container *ngIf="editingChecklistId !== i.id"
+                  ><label
+                    ><input
+                      type="checkbox"
+                      [checked]="i.checked"
+                      (change)="toggleItem(i)"
+                    />{{ i.description }}
+                    <small>× {{ i.quantity }}</small></label
+                  >
+                  <div
+                    class="participant-actions"
+                    *ngIf="canManageSelectedEvent"
+                  >
+                    <button
+                      mat-icon-button
+                      type="button"
+                      aria-label="Editar item"
+                      matTooltip="Editar item"
+                      matTooltipPosition="above"
+                      (click)="editChecklistItem(i)"
+                    >
+                      <mat-icon>edit</mat-icon></button
+                    ><button
+                      mat-icon-button
+                      type="button"
+                      class="danger-icon"
+                      aria-label="Excluir item"
+                      matTooltip="Excluir item"
+                      matTooltipPosition="above"
+                      (click)="deleteChecklistItem(i)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </div></ng-container
+                >
+              </li>
+            </ul>
+            </mat-expansion-panel
+          >
+        </section>
+        <section
+          class="scale-export"
+          *ngIf="activeSection === 'operations' && selected"
+          aria-label="Escala do evento"
+        >
+          <h1>{{ selected.name }}</h1>
+          <p>
+            <strong>Data de realização:</strong>
+            {{
+              selected.date ? (selected.date | date: "dd/MM/yyyy" : "+0000") : "A definir"
+            }}
+          </p>
+          <p>
+            <strong>Coordenador responsável:</strong>
+            {{
+              selected.coordinator?.name ||
+                (user?.role === "COORDENADOR" ? user?.name : "Não informado")
+            }}
+          </p>
+          <h2>Escala de participantes</h2>
+          <section class="scale-venue" *ngFor="let venue of scaleVenues">
+            <div class="scale-building" *ngFor="let building of venue.buildings">
+              <table class="scale-table">
+                <thead>
+                  <tr class="scale-group-row">
+                    <th colspan="3">Unidade: <span class="hierarchy-name">{{ venue.name }}</span></th>
+                  </tr>
+                  <tr class="scale-group-row">
+                    <th colspan="3">Prédio: <span class="hierarchy-name">{{ building.name }}</span></th>
+                  </tr>
+                  <tr class="scale-column-row">
+                    <th scope="col">Andar</th>
+                    <th scope="col">Ambiente</th>
+                    <th scope="col">Participante</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <ng-container *ngFor="let floor of building.floors">
+                    <tr *ngFor="let space of floor.spaces">
+                      <td class="hierarchy-name">{{ floor.name }}</td>
+                      <td class="hierarchy-name">{{ scaleSpaceLabel(space) }}</td>
+                      <td>{{ space.participants.length ? space.participants.join(" | ") : "Sem participante alocado" }}</td>
+                    </tr>
+                    <tr *ngIf="!floor.spaces.length" class="scale-empty-row">
+                      <td>{{ floor.name }}</td>
+                      <td colspan="2">Nenhum ambiente cadastrado neste andar.</td>
+                    </tr>
+                  </ng-container>
+                  <tr *ngIf="!building.floors.length" class="scale-empty-row">
+                    <td colspan="3">Nenhum andar cadastrado neste prédio.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+        <p class="error" *ngIf="error">{{ error }}</p>
+      </section>
+    </div>
+  </main>`,
+})
 export class AppComponent {
- private http=inject(HttpClient); private api='http://localhost:3000/api/v1'; token=localStorage.getItem('token')||''; email='';password='';setupName='';setupMode=false;error='';user:any=null;events:any[]=[];selected:any=null;dashboard:any=null;personal:any=null;showCreate=false;eventName='';organizer='';date='';newItem='';quantity=1;
- constructor(){const u=localStorage.getItem('user');if(this.token&&u){this.user=JSON.parse(u);this.load()}}
- headers(){return new HttpHeaders({Authorization:`Bearer ${this.token}`})}
- login(){this.error='';this.http.post<any>(`${this.api}/auth/login`,{email:this.email,password:this.password}).subscribe({next:r=>{this.token=r.accessToken;this.user=r.user;localStorage.setItem('token',this.token);localStorage.setItem('user',JSON.stringify(this.user));this.load()},error:()=>this.error='E-mail ou senha inválidos.'})}
- setup(){this.error='';this.http.post<any>(`${this.api}/auth/register`,{name:this.setupName,email:this.email,password:this.password}).subscribe({next:()=>{this.setupMode=false;this.error='Conta criada. Entre com seu e-mail e senha.';this.password=''},error:(e)=>this.error=e.error?.message||'Não foi possível configurar o primeiro acesso.'})}
- logout(){localStorage.clear();this.token='';this.user=null;this.events=[];this.selected=null}
- load(){this.http.get<any[]>(`${this.api}/events`,{headers:this.headers()}).subscribe({next:r=>this.events=r,error:()=>this.error='Não foi possível carregar os eventos.'});if(this.user?.role==='PARTICIPANTE')this.http.get<any>(`${this.api}/dashboard/me`,{headers:this.headers()}).subscribe({next:r=>this.personal=r})}
- createEvent(){this.http.post<any>(`${this.api}/events`,{name:this.eventName,organizer:this.organizer,date:this.date||undefined},{headers:this.headers()}).subscribe({next:()=>{this.showCreate=false;this.eventName='';this.load()},error:()=>this.error='Não foi possível criar o evento.'})}
- select(e:any){this.selected=e;this.http.get<any>(`${this.api}/events/${e.id}/dashboard`,{headers:this.headers()}).subscribe({next:r=>this.dashboard=r,error:()=>this.error='Não foi possível abrir o painel do evento.'})}
- toggleItem(i:any){this.http.post<any>(`${this.api}/events/${this.selected.id}/checklist/${i.id}/toggle`,{},{headers:this.headers()}).subscribe({next:()=>{i.checked=!i.checked;this.select(this.selected)}})}
- addItem(){if(!this.newItem.trim())return;this.http.post<any>(`${this.api}/events/${this.selected.id}/checklist`,{description:this.newItem,quantity:this.quantity},{headers:this.headers()}).subscribe({next:()=>{this.newItem='';this.quantity=1;this.load();this.select(this.selected)}})}
+  private http = inject(HttpClient);
+  private changeDetector = inject(ChangeDetectorRef);
+  private api = "http://localhost:3000/api/v1";
+  token = localStorage.getItem("token") || "";
+  email = "";
+  masterLoginEmail = "";
+  masterCredentialEmail = "";
+  masterCredentialName = "";
+  masterCurrentPassword = "";
+  password = "";
+  showLoginPassword = false;
+  showNewPassword = false;
+  showConfirmPassword = false;
+  error = "";
+  mobileMenuOpen = false;
+  user: any = null;
+  events: any[] = [];
+  paymentSaving: Record<string, boolean> = {};
+  selected: any = null;
+  dashboard: any = null;
+  personal: any = null;
+  coordinatorAbsences: any[] = [];
+  profile: any = null;
+  masterCoordinators: any[] = [];
+  masterLogs: any[] = [];
+  masterFees: Record<string, number | null> = {};
+  coordinatorSubscription: any = null;
+  subscriptionBlocked: boolean | null = null;
+  profileDraft: any = { name: "", phone: "", pixKey: "", pixKeyType: "" };
+  showPixOnboarding = false;
+  forcePasswordChange = false;
+  newPassword = "";
+  confirmPassword = "";
+  savingMailbag = false;
+  editingMailbagCheckId: string | null = null;
+  mailbagCheckDraft: any = {};
+  showCreate = false;
+  editingEventId: string | null = null;
+  eventName = "";
+  organizer = "";
+  date = "";
+  scheduleDetails: any = {
+    description: "",
+    morning: {
+      examType: "",
+      coordinatorArrival: "",
+      teamArrival: "",
+      venueCheck: "",
+      gatesOpen: "",
+      gatesClose: "",
+      examStart: "",
+      exitWithoutQuestionBooklet: "",
+      exitWithQuestionBooklet: "",
+      examEndWithoutExtraTime: "",
+      examEndWithExtraTime: "",
+    },
+    afternoon: {
+      examType: "",
+      coordinatorArrival: "",
+      teamArrival: "",
+      venueCheck: "",
+      gatesOpen: "",
+      gatesClose: "",
+      examStart: "",
+      exitWithoutQuestionBooklet: "",
+      exitWithQuestionBooklet: "",
+      examEndWithoutExtraTime: "",
+      examEndWithExtraTime: "",
+    },
+  };
+  entryTime = "";
+  exitNormal = "";
+  exitExtra = "";
+  teamArrival = "";
+  teamDeparture = "";
+  venueContact = "";
+  venueWhatsapp = "";
+  paymentDate = "";
+  onlineTraining = false;
+  trainingLink = "";
+  newItem = "";
+  quantity = 1;
+  showParticipantForm = false;
+  showVenueForm = false;
+  participantName = "";
+  participantEmail = "";
+  participantSpaceId = "";
+  participantFunctionId = "";
+  participantArrivalTime = "";
+  newFunctionName = "";
+  newFunctionPay: number | null = null;
+  venueName = "";
+  venueAddress = "";
+  venueNotes = "";
+  floorNames: Record<string, string> = {};
+  spaceNames: Record<string, string> = {};
+  spaceTypes: Record<string, string> = {};
+  spaceStaff: Record<string, number> = {};
+  editingParticipantId: string | null = null;
+  participantPanelExpanded: Record<string, boolean> = {};
+  editingParticipantName = "";
+  editingParticipantEmail = "";
+  editingParticipantPhone = "";
+  editingParticipantPixKey = "";
+  editingParticipantPixKeyType = "";
+  editingParticipantSpaceId = "";
+  editingParticipantFunctionId = "";
+  editingParticipantFloorId = "";
+  editingParticipantArrivalTime = "";
+  editingVenueId: string | null = null;
+  editingVenueName = "";
+  editingVenueAddress = "";
+  editingVenueNotes = "";
+  editingBuildingId: string | null = null;
+  editingBuildingName = "";
+  editingFloorId: string | null = null;
+  editingFloorName = "";
+  editingFloorCode = "";
+  editingSpaceId: string | null = null;
+  editingSpaceName = "";
+  editingSpaceType = "SALA";
+  editingSpaceStaff = 0;
+  editingSpaceParticipantId = "";
+  editingFunctionId: string | null = null;
+  editingFunctionName = "";
+  editingFunctionPay: number | null = null;
+  editingChecklistId: string | null = null;
+  editingChecklistDescription = "";
+  editingChecklistQuantity = 1;
+  assignmentDrafts: Record<string, any> = {};
+  unassigningAssignmentId: string | null = null;
+  selectedAssignmentUserId: string | null = null;
+  activeSection:
+    | "dashboard"
+    | "events"
+    | "operations"
+    | "profile"
+    | "payments"
+    | "admin" = "dashboard";
+  loadingEvents = false;
+  loadingDashboard = false;
+  pendingCrudSection:
+    | "structure"
+    | "participants"
+    | "functions"
+    | "checklist"
+    | null = null;
+  expandedPanels = {
+    structure: false,
+    participants: false,
+    functions: false,
+    checklist: false,
+  };
+
+  constructor() {
+    const savedUser = localStorage.getItem("user");
+    if (this.token && savedUser) {
+      try {
+        this.user = JSON.parse(savedUser);
+        this.forcePasswordChange = !!this.user?.mustChangePassword;
+        if (this.user?.role === "MASTER") this.activeSection = "admin";
+        this.load();
+      } catch {
+        this.logout();
+      }
+    } else if (this.token) {
+      this.logout();
+    }
+  }
+  private get todayKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+  private sortEventsByDate(events: any[]) {
+    return [...events].sort((first, second) => {
+      const firstDate = first?.date ? String(first.date).slice(0, 10) : "9999-12-31";
+      const secondDate = second?.date ? String(second.date).slice(0, 10) : "9999-12-31";
+      return (
+        firstDate.localeCompare(secondDate) ||
+        String(first?.name || "").localeCompare(String(second?.name || ""), "pt-BR", {
+          sensitivity: "base",
+        })
+      );
+    });
+  }
+  eventShiftTimes(
+    schedule: any,
+    shiftName: "morning" | "afternoon",
+  ) {
+    const shift = this.normalizeEventScheduleDetails(schedule)[shiftName];
+    return [
+      { label: "Chegada dos Coordenadores", time: shift?.coordinatorArrival },
+      { label: "Chegada da Equipe", time: shift?.teamArrival },
+      { label: "Conferência e Organização Final do Local", time: shift?.venueCheck },
+      { label: "Abertura dos Portões", time: shift?.gatesOpen },
+      { label: "Fechamento dos Portões", time: shift?.gatesClose },
+      { label: "Início da Prova", time: shift?.examStart },
+      {
+        label: "Saída sem o Caderno de Questões",
+        time: shift?.exitWithoutQuestionBooklet,
+      },
+      {
+        label: "Saída com o Caderno de Questões",
+        time: shift?.exitWithQuestionBooklet,
+      },
+      {
+        label: "Término sem Tempo Adicional",
+        time: shift?.examEndWithoutExtraTime,
+      },
+      {
+        label: "Término com Tempo Adicional",
+        time: shift?.examEndWithExtraTime,
+      },
+    ].filter((row) => !!row.time);
+  }
+  formatBrazilianTime(time: string | null | undefined): string {
+    if (!time) return "";
+    return time.replace(/^(\d{1,2}):(\d{2})(?::\d{2})?$/, "$1h$2");
+  }
+  formatBrazilianDateTime(value: string | Date): string {
+    const date = value instanceof Date ? value : new Date(value);
+    const time = date.toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    return `${date.toLocaleDateString("pt-BR")} às ${this.formatBrazilianTime(time)}`;
+  }
+  get personalEvents() {
+    return this.sortEventsByDate(this.personal?.events || []);
+  }
+  get canOpenOperations() {
+    return (
+      this.user?.role === "COORDENADOR" ||
+      this.events.some((e) =>
+        (e.assistants || []).some((a: any) => a.userId === this.user?.id),
+      )
+    );
+  }
+  get coordinatorAccessRestricted() {
+    return this.user?.role === "COORDENADOR" && this.subscriptionBlocked === true;
+  }
+  get activeFunctions() {
+    return (this.selected?.functions || []).filter((f: any) => f.active);
+  }
+  get sortedTeamFunctions() {
+    return [...(this.selected?.functions || [])].sort((first: any, second: any) =>
+      String(first?.name || "").localeCompare(
+        String(second?.name || ""),
+        "pt-BR",
+        { sensitivity: "base" },
+      ),
+    );
+  }
+  get upcomingEvents() {
+    return this.events.filter(
+      (e) => e.date && String(e.date).slice(0, 10) >= this.todayKey,
+    );
+  }
+  get completedEvents() {
+    return this.events.filter(
+      (e) => e.date && String(e.date).slice(0, 10) < this.todayKey,
+    );
+  }
+  get eventsWithoutDate() {
+    return this.events.filter((e) => !e.date);
+  }
+  get paymentEvents() {
+    return this.user?.role === "COORDENADOR"
+      ? this.events.filter((event) => Array.isArray(event.participations))
+      : [];
+  }
+  participantPaymentAmount(participant: any): number | null {
+    const rawAmount = participant?.assignments?.[0]?.function?.payAmount;
+    if (rawAmount === null || rawAmount === undefined || rawAmount === "")
+      return null;
+    const amount = Number(rawAmount);
+    return Number.isFinite(amount) && amount >= 0 ? amount : null;
+  }
+  paymentSummary(event: any) {
+    const participants = event?.participations || [];
+    let due = 0;
+    let paid = 0;
+    let paidCount = 0;
+    let pendingCount = 0;
+    let unknownCount = 0;
+    for (const participant of participants) {
+      const amount = this.participantPaymentAmount(participant);
+      if (amount === null) unknownCount++;
+      else {
+        due += amount;
+        if (participant.paymentDone) paid += amount;
+      }
+      if (participant.paymentDone) paidCount++;
+      else pendingCount++;
+    }
+    return { due, paid, open: Math.max(due - paid, 0), paidCount, pendingCount, unknownCount };
+  }
+  get paymentTotals() {
+    const totals = this.paymentEvents.reduce(
+      (total, event) => {
+        const summary = this.paymentSummary(event);
+        total.due += summary.due;
+        total.paid += summary.paid;
+        total.paidCount += summary.paidCount;
+        total.pendingCount += summary.pendingCount;
+        total.unknownCount += summary.unknownCount;
+        return total;
+      },
+      { due: 0, paid: 0, open: 0, paidCount: 0, pendingCount: 0, unknownCount: 0 },
+    );
+    totals.open = Math.max(totals.due - totals.paid, 0);
+    return totals;
+  }
+  floorSpaces(floor: any) {
+    return floor?.spaces?.length
+      ? floor.spaces
+      : [
+          ...(floor?.sectors || []).flatMap(
+            (sector: any) => sector.spaces || [],
+          ),
+        ];
+  }
+  get availableSpaces() {
+    return (this.selected?.venues || []).flatMap((venue: any) =>
+      (venue.buildings || []).flatMap((building: any) =>
+        (building.floors || []).flatMap((floor: any) =>
+          this.floorSpaces(floor).map((space: any) => ({
+            id: space.id,
+            name: space.name,
+            type: space.type,
+            floor: floor.name,
+            floorCode: floor.code,
+            building: building.name,
+            venue: venue.name,
+          })),
+        ),
+      ),
+    );
+  }
+  get availableFloors(): any[] {
+    const floors = (this.selected?.venues || []).flatMap((venue: any) => [
+      ...(venue.floors || []).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+      ...(venue.buildings || []).flatMap((building: any) =>
+        (building.floors || []).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+      ),
+    ]);
+    return [...new Map(floors.map((floor: any) => [floor.id, floor])).values()];
+  }
+  get scaleVenues() {
+    return (this.selected?.venues || []).map((venue: any) => ({
+      ...venue,
+      buildings: (venue.buildings || []).map((building: any) => ({
+        ...building,
+        floors: (building.floors || []).map((floor: any) => ({
+          ...floor,
+          spaces: this.floorSpaces(floor).map((space: any) => ({
+            ...space,
+            participants: (this.selected?.participations || [])
+              .filter((p: any) =>
+                (p.assignments || []).some(
+                  (a: any) =>
+                    a.spaceId === space.id || a.space?.id === space.id,
+                ),
+              )
+              .map((p: any) => p.user?.name || "Participante"),
+          })),
+        })),
+      })),
+    }));
+  }
+  scaleSpaceLabel(space: any) {
+    const name = String(space?.name || "").trim();
+    return name ? name.toLocaleUpperCase("pt-BR") : "AMBIENTE";
+  }
+  get canManageSelectedEvent() {
+    return (
+      this.user?.role === "COORDENADOR" ||
+      (this.selected?.assistants || []).some(
+        (a: any) => a.userId === this.user?.id,
+      )
+    );
+  }
+  get dashboardSpaces() {
+    const reported = this.dashboard?.spaces;
+    if (reported?.length) {
+      const spacesById = new Map<string, any>(
+        this.availableSpaces.map(
+          (space: any): [string, any] => [space.id, space],
+        ),
+      );
+      return reported.map((space: any) => {
+        const hierarchy = spacesById.get(space.id);
+        return {
+          ...space,
+          building:
+            hierarchy?.building ||
+            space.building?.name ||
+            space.building ||
+            "Prédio não informado",
+          floor:
+            hierarchy?.floor ||
+            space.floor?.name ||
+            space.floor ||
+            "Andar não informado",
+        };
+      });
+    }
+    return this.availableSpaces.map((entry: any) => {
+      const space = this.selected.venues
+        .flatMap((v: any) =>
+          v.buildings.flatMap((b: any) =>
+            b.floors.flatMap((f: any) => this.floorSpaces(f)),
+          ),
+        )
+        .find((s: any) => s.id === entry.id);
+      const assigned = new Set(
+        (this.selected.participations || [])
+          .filter((p: any) =>
+            (p.assignments || []).some(
+              (a: any) => a.spaceId === entry.id || a.space?.id === entry.id,
+            ),
+          )
+          .map((p: any) => p.id),
+      ).size;
+      const needed = space?.requiredStaff || 0;
+      return {
+        ...entry,
+        type: space?.type || entry.type || "SALA",
+        needed,
+        assigned,
+        status:
+          assigned >= needed ? "COMPLETE" : assigned ? "PARTIAL" : "EMPTY",
+      };
+    });
+  }
+  headers() {
+    return new HttpHeaders({ Authorization: `Bearer ${this.token}` });
+  }
+  private escapePopupHtml(value: any) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+  private async formPopup(
+    title: string,
+    fields: any[],
+  ): Promise<Record<string, string> | null> {
+    const html = `<div class="swal-form-fields">${fields
+      .map((field) => {
+        const label = this.escapePopupHtml(field.label);
+        const id = `popup-${field.name}`;
+        if (field.type === "select") {
+          const placeholder = field.placeholder
+            ? `<option value="" ${field.required ? "disabled" : ""} ${field.value ? "" : "selected"}>${this.escapePopupHtml(field.placeholder)}</option>`
+            : "";
+          const options = (field.options || [])
+            .map(
+              (option: any) =>
+                `<option value="${this.escapePopupHtml(option.value)}" ${String(field.value || "") === String(option.value) ? "selected" : ""}>${this.escapePopupHtml(option.label)}</option>`,
+            )
+            .join("");
+          return `<label class="swal-form-label" for="${id}">${label}</label><select id="${id}" class="swal2-select" ${field.required ? "required" : ""}>${placeholder}${options}</select>`;
+        }
+        return `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" placeholder="${this.escapePopupHtml(field.placeholder || "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
+      })
+      .join("")}</div>`;
+    const result = await Swal.fire<Record<string, string>>({
+      title,
+      html,
+      customClass: {
+        popup: "swal-form-popup",
+        confirmButton: "save-action",
+        cancelButton: "cancel-action",
+      },
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: "Salvar",
+      cancelButtonText: "Cancelar",
+      didOpen: () =>
+        document
+          .querySelector<HTMLInputElement>(
+            ".swal2-popup .swal2-input, .swal2-popup .swal2-select",
+          )
+          ?.focus(),
+      preConfirm: () => {
+        const values: Record<string, string> = {};
+        for (const field of fields) {
+          const element = document.getElementById(`popup-${field.name}`) as
+            | HTMLInputElement
+            | HTMLSelectElement
+            | null;
+          const value = String(element?.value || "").trim();
+          if (field.required && !value) {
+            Swal.showValidationMessage(
+              `Preencha o campo ${field.label.toLowerCase()}.`,
+            );
+            return false;
+          }
+          if (
+            field.type === "number" &&
+            value !== "" &&
+            (!Number.isFinite(Number(value)) ||
+              Number(value) < Number(field.min ?? 0))
+          ) {
+            Swal.showValidationMessage(
+              `${field.label} deve ser no mínimo ${field.min ?? 0}.`,
+            );
+            return false;
+          }
+          values[field.name] = value;
+        }
+        return values;
+      },
+    });
+    return result.isConfirmed ? result.value || null : null;
+  }
+  navigate(
+    section: "dashboard" | "events" | "operations" | "profile" | "payments" | "admin",
+  ) {
+    this.mobileMenuOpen = false;
+    if (this.user?.role === "MASTER" && ["events", "operations", "payments"].includes(section)) section = "admin";
+    if (this.coordinatorAccessRestricted && section !== "profile") section = "profile";
+    if (section === "operations" && !this.canOpenOperations)
+      section = "dashboard";
+    if (section === "payments" && this.user?.role !== "COORDENADOR")
+      section = "dashboard";
+    if (section === "admin" && this.user?.role !== "MASTER") section = "dashboard";
+    this.activeSection = section;
+    this.error = "";
+    if (section === "profile") {
+      this.loadOwnProfile();
+      if (this.user?.role === "COORDENADOR") this.loadCoordinatorSubscription();
+    }
+    if (section !== "operations") {
+      this.pendingCrudSection = null;
+      localStorage.removeItem("selectedEventId");
+      this.selected = null;
+      this.dashboard = null;
+      this.loadingDashboard = false;
+    }
+    if (section === "admin") this.loadMasterData();
+  }
+  navigateToCrud(
+    section: "structure" | "participants" | "functions" | "checklist",
+  ) {
+    this.mobileMenuOpen = false;
+    this.activeSection = "operations";
+    this.error = "";
+    this.pendingCrudSection = section;
+    this.expandedPanels[section] = true;
+    if (this.selected) this.scrollToCrud(section);
+  }
+  crudLabel(section: string | null) {
+    return (
+      (
+        {
+          structure: "a estrutura de locais e espaços",
+          participants: "o cadastro de participantes",
+          functions: "o cadastro de funções",
+          checklist: "o checklist",
+        } as Record<string, string>
+      )[section || ""] || "o cadastro"
+    );
+  }
+  scrollToCrud(section: string) {
+    setTimeout(() => {
+      document
+        .getElementById(`crud-${section}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      this.pendingCrudSection = null;
+    }, 120);
+  }
+  private normalizeEventScheduleDetails(details: any = null) {
+    const legacyTime = (shift: "morning" | "afternoon", activityName: string) =>
+      details?.activities?.find(
+        (activity: any) =>
+          String(activity?.activity || "").toLocaleLowerCase("pt-BR") ===
+          activityName.toLocaleLowerCase("pt-BR"),
+      )?.[shift] || "";
+    const normalizeShift = (shift: "morning" | "afternoon") => {
+      const previous = details?.[shift] || {};
+      return {
+        examType: previous.examType || "",
+        coordinatorArrival:
+          previous.coordinatorArrival ||
+          legacyTime(shift, "Chegada dos Coordenadores"),
+        teamArrival:
+          previous.teamArrival ||
+          legacyTime(shift, "Chegada da Equipe de Aplicação"),
+        venueCheck:
+          previous.venueCheck ||
+          legacyTime(shift, "Conferência e Organização Final do Local"),
+        gatesOpen:
+          previous.gatesOpen || legacyTime(shift, "Abertura dos Portões"),
+        gatesClose:
+          previous.gatesClose || legacyTime(shift, "Fechamento dos Portões"),
+        examStart:
+          previous.examStart ||
+          previous.startTime ||
+          legacyTime(shift, "Início da Prova"),
+        exitWithoutQuestionBooklet:
+          previous.exitWithoutQuestionBooklet ||
+          legacyTime(shift, "Saída SEM o Caderno de Questões"),
+        exitWithQuestionBooklet:
+          previous.exitWithQuestionBooklet ||
+          legacyTime(shift, "Saída COM o Caderno de Questões"),
+        examEndWithoutExtraTime:
+          previous.examEndWithoutExtraTime ||
+          previous.endTime ||
+          legacyTime(shift, "Término da Prova SEM Tempo Adicional"),
+        examEndWithExtraTime:
+          previous.examEndWithExtraTime ||
+          legacyTime(shift, "Término da Prova COM Tempo Adicional"),
+      };
+    };
+    return {
+      description: details?.description || "",
+      morning: normalizeShift("morning"),
+      afternoon: normalizeShift("afternoon"),
+    };
+  }
+  private createSeplagScheduleDetails() {
+    return this.normalizeEventScheduleDetails({
+      morning: {
+        examType: "Prova Objetiva",
+        coordinatorArrival: "04:15",
+        teamArrival: "04:30",
+        venueCheck: "06:00",
+        gatesOpen: "06:30",
+        gatesClose: "07:30",
+        examStart: "08:00",
+        exitWithoutQuestionBooklet: "10:00",
+        exitWithQuestionBooklet: "11:30",
+        examEndWithoutExtraTime: "12:00",
+        examEndWithExtraTime: "13:00",
+      },
+      afternoon: {
+        examType: "Prova Objetiva e Discursiva",
+        coordinatorArrival: "",
+        teamArrival: "",
+        venueCheck: "12:30",
+        gatesOpen: "13:00",
+        gatesClose: "14:00",
+        examStart: "14:30",
+        exitWithoutQuestionBooklet: "16:30",
+        exitWithQuestionBooklet: "18:30",
+        examEndWithoutExtraTime: "19:00",
+        examEndWithExtraTime: "20:00",
+      },
+    });
+  }
+  beginCreateEvent() {
+    this.cancelEventEdit();
+    this.eventName =
+      "Provimento nos cargos efetivos de Especialista em Políticas Públicas e Gestão Governamental e Analista de Planejamento e Orçamento";
+    this.organizer = "SEPLAG/RJ";
+    this.date = "2026-11-29";
+    this.scheduleDetails = this.createSeplagScheduleDetails();
+    this.activeSection = "events";
+    this.showCreate = true;
+  }
+  login() {
+    this.error = "";
+    this.http
+      .post<any>(`${this.api}/auth/login`, {
+        email: this.email,
+        password: this.password,
+      })
+      .subscribe({
+        next: (r) => {
+          this.token = r.accessToken;
+          this.user = r.user;
+          this.masterLoginEmail = r.user.role === "MASTER" ? r.user.email : "";
+          this.forcePasswordChange = !!r.user.mustChangePassword;
+          localStorage.setItem("token", this.token);
+          localStorage.setItem("user", JSON.stringify(this.user));
+          this.activeSection = r.user.role === "MASTER" ? "admin" : "dashboard";
+          if (!this.forcePasswordChange) this.load();
+        },
+        error: () => (this.error = "E-mail ou senha inválidos."),
+      });
+  }
+  changeTemporaryPassword() {
+    if (this.newPassword.length < 8) {
+      this.error = "A senha deve ter ao menos 8 caracteres.";
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      this.error = "As senhas não conferem.";
+      return;
+    }
+    this.http
+      .post<any>(
+        `${this.api}/auth/change-password`,
+        { password: this.newPassword },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          this.token = r.accessToken;
+          this.user = r.user;
+          localStorage.setItem("token", this.token);
+          localStorage.setItem("user", JSON.stringify(this.user));
+          this.forcePasswordChange = false;
+          this.error = "";
+          this.newPassword = "";
+          this.confirmPassword = "";
+          this.load();
+        },
+        error: (e) =>
+          (this.error =
+            e.error?.message || "Não foi possível salvar a nova senha."),
+      });
+  }
+  completeMasterSetup() {
+    const email = this.masterLoginEmail.trim().toLowerCase();
+    if (!email || email === String(this.user?.email || "").toLowerCase()) {
+      this.error = "Informe um e-mail de acesso diferente do e-mail inicial.";
+      return;
+    }
+    if (this.newPassword.length < 12) {
+      this.error = "A senha master deve ter ao menos 12 caracteres.";
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      this.error = "As senhas não conferem.";
+      return;
+    }
+    this.http.post<any>(`${this.api}/auth/master-setup`, { email, password: this.newPassword }, { headers: this.headers() }).subscribe({
+      next: (r) => {
+        this.token = r.accessToken;
+        this.user = r.user;
+        localStorage.setItem("token", this.token);
+        localStorage.setItem("user", JSON.stringify(this.user));
+        this.forcePasswordChange = false;
+        this.error = "";
+        this.email = r.user.email;
+        this.masterLoginEmail = r.user.email;
+        this.password = "";
+        this.newPassword = "";
+        this.confirmPassword = "";
+        this.activeSection = "admin";
+        this.load();
+      },
+      error: (e) => (this.error = e.error?.message || "Não foi possível atualizar as credenciais master."),
+    });
+  }
+  toggleMobileMenu() {
+    this.mobileMenuOpen = !this.mobileMenuOpen;
+  }
+  logout() {
+    this.mobileMenuOpen = false;
+    this.forcePasswordChange = false;
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("selectedEventId");
+    this.token = "";
+    this.user = null;
+    this.events = [];
+    this.selected = null;
+    this.dashboard = null;
+    this.loadingDashboard = false;
+  }
+  load() {
+    if (!this.token || !this.user) return;
+    if (this.user.role === "MASTER") {
+      this.loadMasterData();
+      this.loadOwnProfile();
+      return;
+    }
+    if (this.user.role === "COORDENADOR") this.subscriptionBlocked = null;
+    this.loadingEvents = true;
+    this.http
+      .get<any[]>(`${this.api}/events`, { headers: this.headers() })
+      .subscribe({
+        next: (r) => {
+          this.events = this.sortEventsByDate(Array.isArray(r) ? r : []);
+          if (this.selected)
+            this.selected =
+              this.events.find((e) => e.id === this.selected.id) ||
+              this.selected;
+          else {
+            const savedEventId = localStorage.getItem("selectedEventId");
+            if (savedEventId) {
+              const event = this.events.find((e) => e.id === savedEventId);
+              if (event) this.openEvent(event);
+              else localStorage.removeItem("selectedEventId");
+            }
+          }
+          this.loadingEvents = false;
+          if (
+            this.activeSection === "operations" &&
+            this.selected &&
+            this.user?.role === "COORDENADOR"
+          )
+            this.loadNotifications();
+        },
+        error: (e) => {
+          this.loadingEvents = false;
+          if (e.status === 401) {
+            this.logout();
+            this.error = "Sua sessão expirou. Entre novamente.";
+          } else if (e.status === 403 && String(e.error?.message || "").includes("Defina o e-mail de acesso")) {
+            this.logout();
+            this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
+          } else if (e.status === 403 && String(e.error?.message || "").includes("Mensalidade pendente")) {
+            this.subscriptionBlocked = true;
+            this.activeSection = "profile";
+            this.selected = null;
+            localStorage.removeItem("selectedEventId");
+            this.error = "A mensalidade está pendente. Consulte o valor e o status em Meu perfil.";
+          } else
+            this.error =
+              "Não foi possível carregar os eventos. Tente atualizar a página.";
+        },
+      });
+    if (this.user?.role === "COORDENADOR")
+      this.http
+        .get<
+          any[]
+        >(`${this.api}/dashboard/absences`, { headers: this.headers() })
+        .subscribe({
+          next: (r) =>
+            (this.coordinatorAbsences = [...r].sort((first, second) => {
+              const firstDate = first?.date ? String(first.date).slice(0, 10) : "9999-12-31";
+              const secondDate = second?.date ? String(second.date).slice(0, 10) : "9999-12-31";
+              return firstDate.localeCompare(secondDate) || String(first?.event || "").localeCompare(String(second?.event || ""), "pt-BR", { sensitivity: "base" });
+            })),
+          error: () => (this.coordinatorAbsences = []),
+        });
+    if (this.user?.role === "PARTICIPANTE")
+      this.http
+        .get<any>(`${this.api}/dashboard/me`, { headers: this.headers() })
+        .subscribe({
+          next: (r) => (this.personal = r),
+          error: () => (this.personal = null),
+        });
+    this.loadOwnProfile();
+    if (this.user?.role === "COORDENADOR") this.loadCoordinatorSubscription();
+  }
+
+  loadCoordinatorSubscription() {
+    this.http.get<any>(`${this.api}/privacy/subscription`, { headers: this.headers() }).subscribe({
+      next: (value) => {
+        this.coordinatorSubscription = value;
+        const paidUntil = value.paidUntil ? new Date(value.paidUntil).getTime() : 0;
+        this.subscriptionBlocked = !value.vipAccess && (Number(value.monthlyFee || 0) <= 0 || paidUntil <= Date.now());
+        if (this.subscriptionBlocked) {
+          this.activeSection = "profile";
+          this.selected = null;
+          localStorage.removeItem("selectedEventId");
+        }
+      },
+      error: () => (this.coordinatorSubscription = null),
+    });
+  }
+  loadOwnProfile() {
+    this.http.get<any>(`${this.api}/users/me`, { headers: this.headers() }).subscribe({
+      next: (r) => {
+        this.profile = r;
+        this.profileDraft = { name: r.name, phone: this.phoneDigits(r.phone), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "" };
+        if (this.user?.role === "MASTER") {
+          this.masterCredentialEmail = r.email;
+          this.masterCredentialName = r.name;
+        }
+        this.showPixOnboarding = this.user?.role === "PARTICIPANTE" && !r.pixKey;
+      },
+      error: () => (this.profile = null),
+    });
+  }
+  loadMasterData() {
+    this.http.get<any[]>(`${this.api}/master/coordinators`, { headers: this.headers() }).subscribe({
+      next: (rows) => {
+        this.masterCoordinators = rows || [];
+        this.masterFees = Object.fromEntries(this.masterCoordinators.map((row) => [row.id, row.monthlyFee == null ? 0 : Number(row.monthlyFee)]));
+      },
+      error: (e) => this.showError(e, "Não foi possível carregar os coordenadores."),
+    });
+    this.http.get<any[]>(`${this.api}/master/logs`, { headers: this.headers() }).subscribe({
+      next: (rows) => (this.masterLogs = rows || []),
+      error: () => (this.masterLogs = []),
+    });
+  }
+  async createCoordinator() {
+    const values = await this.formPopup("Cadastrar coordenador", [
+      { name: "name", label: "Nome completo", required: true },
+      { name: "email", label: "E-mail de acesso", type: "email", required: true },
+      { name: "monthlyFee", label: "Mensalidade (R$; informe 0 para plano VIP)", type: "number", min: 0, step: 0.01, required: true },
+    ]);
+    if (!values) return;
+    this.http.post<any>(`${this.api}/master/coordinators`, { ...values, monthlyFee: Number(values.monthlyFee) }, { headers: this.headers() }).subscribe({
+      next: (result) => {
+        this.loadMasterData();
+        if (result.credentialsSent) this.successAlert("Coordenador cadastrado", `A senha provisória foi enviada para ${result.coordinator.email}. No primeiro acesso, ele deverá criar uma senha pessoal. ${result.coordinator.vipAccess ? "Plano VIP gratuito ativado." : "A primeira cobrança mensal está pendente e o acesso será liberado após a confirmação do pagamento."}`);
+        else void Swal.fire({ icon: "warning", title: "Conta criada; e-mail não enviado", text: result.message || "Verifique o SMTP e use “Enviar senha provisória” no cadastro do coordenador para tentar novamente.", confirmButtonText: "OK" });
+      },
+      error: (e) => this.showError(e, "Não foi possível cadastrar o coordenador."),
+    });
+  }
+  resetCoordinatorCredentials(coordinator: any) {
+    void Swal.fire({ icon: "warning", title: "Enviar nova senha provisória?", text: `A senha atual de ${coordinator.name} será substituída se o envio do e-mail for concluído.`, showCancelButton: true, confirmButtonText: "Enviar senha", cancelButtonText: "Cancelar" }).then((confirmation) => {
+      if (!confirmation.isConfirmed) return;
+    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/credentials/reset`, {}, { headers: this.headers() }).subscribe({
+      next: (result) => result.sent
+        ? this.successAlert("Senha provisória enviada", `A nova senha foi enviada para ${coordinator.email}. No próximo acesso, o coordenador deverá criar uma senha pessoal.`)
+        : this.showError(null, result.message || "Não foi possível enviar a senha provisória."),
+      error: (e) => this.showError(e, "Não foi possível redefinir o acesso do coordenador."),
+    });
+    });
+  }
+  saveCoordinatorFee(coordinator: any) {
+    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { monthlyFee: this.masterFees[coordinator.id] }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível salvar a mensalidade.") });
+  }
+  toggleCoordinator(coordinator: any) {
+    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { active: !coordinator.active }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível alterar o acesso.") });
+  }
+  toggleCoordinatorVip(coordinator: any) {
+    const vipAccess = !coordinator.vipAccess;
+    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { vipAccess }, { headers: this.headers() }).subscribe({
+      next: () => this.loadMasterData(),
+      error: (e) => this.showError(e, "Não foi possível alterar o plano VIP."),
+    });
+  }
+  createCoordinatorInvoice(coordinator: any) {
+    const now = new Date();
+    const periodStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices`, { periodStart, amount: this.masterFees[coordinator.id] ?? coordinator.monthlyFee }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível gerar a cobrança.") });
+  }
+  setInvoicePaid(coordinator: any, invoice: any, paid: boolean) {
+    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices/${invoice.id}/paid`, { paid }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível atualizar o pagamento.") });
+  }
+  async deleteCoordinator(coordinator: any) {
+    const result = await Swal.fire({ icon: "warning", title: "Excluir todos os dados?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318", preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
+    if (!result.isConfirmed) return;
+    this.http.delete<any>(`${this.api}/master/coordinators/${coordinator.id}`, { headers: this.headers() }).subscribe({ next: () => { this.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos."); this.loadMasterData(); }, error: (e) => this.showError(e, "Não foi possível excluir os dados.") });
+  }
+  async requestCoordinatorDeletion() {
+    const isCoordinator = this.user?.role === "COORDENADOR";
+    const result = await Swal.fire({ icon: "warning", title: isCoordinator ? "Solicitar exclusão da conta?" : "Solicitar exclusão dos seus dados?", text: isCoordinator ? "A solicitação será enviada ao administrador master para análise e processamento." : "A solicitação ficará visível ao coordenador dos seus eventos para processamento.", showCancelButton: true, confirmButtonText: "Enviar solicitação", cancelButtonText: "Cancelar" });
+    if (!result.isConfirmed) return;
+    this.http.post<any>(`${this.api}/privacy/deletion-request`, {}, { headers: this.headers() }).subscribe({ next: (response) => { if (this.profile) this.profile.deletionRequestedAt = response.requestedAt; this.successAlert("Solicitação enviada", isCoordinator ? "O administrador master recebeu o pedido de exclusão dos dados." : "O pedido está visível ao coordenador dos seus eventos."); }, error: (e) => this.showError(e, "Não foi possível enviar a solicitação.") });
+  }
+  phoneDigits(value: string | null | undefined): string {
+    return String(value || "").replace(/\D/g, "");
+  }
+  formatBrazilianPhone(value: string | null | undefined): string {
+    const digits = this.phoneDigits(value);
+    if (!digits) return "";
+    if (digits.length <= 2)
+      return `(${digits}${digits.length === 2 ? ")" : ""}`;
+    if (digits.length <= 11)
+      return `(${digits.slice(0, 2)})${digits.slice(2)}`;
+    return digits;
+  }
+  saveProfile(onboarding = false) {
+    this.http
+      .patch<any>(
+        `${this.api}/users/me`,
+        { ...this.profileDraft, phone: this.phoneDigits(this.profileDraft.phone) },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          this.profile = r;
+          this.profileDraft = {
+            name: r.name,
+            phone: this.phoneDigits(r.phone),
+            pixKey: r.pixKey || "",
+            pixKeyType: r.pixKeyType || "",
+          };
+          this.user = { ...this.user, name: r.name };
+          localStorage.setItem("user", JSON.stringify(this.user));
+          this.showPixOnboarding = false;
+          this.successAlert("Perfil salvo", "Seus dados foram atualizados.");
+        },
+        error: (e) => this.showError(e, "Não foi possível salvar o perfil."),
+      });
+  }
+  updateMasterCredentials() {
+    const email = this.masterCredentialEmail.trim().toLowerCase();
+    const name = this.masterCredentialName.trim();
+    if (name.length < 2) { this.showError(null, "Informe seu nome."); return; }
+    if (!this.masterCurrentPassword) { this.showError(null, "Informe sua senha atual para confirmar a alteração."); return; }
+    const passwordChanged = !!this.newPassword;
+    if (passwordChanged && this.newPassword.length < 12) { this.showError(null, "A nova senha deve ter pelo menos 12 caracteres."); return; }
+    if (passwordChanged && this.newPassword !== this.confirmPassword) { this.showError(null, "As novas senhas não conferem."); return; }
+    if (!passwordChanged && this.confirmPassword) { this.showError(null, "Informe a nova senha antes de confirmá-la."); return; }
+    this.http.patch<any>(`${this.api}/master/credentials`, { name, currentPassword: this.masterCurrentPassword, email, ...(passwordChanged ? { password: this.newPassword } : {}) }, { headers: this.headers() }).subscribe({
+      next: (result) => {
+        this.token = result.accessToken;
+        this.user = result.user;
+        this.profile = { ...this.profile, name: result.user.name, email: result.user.email };
+        this.masterCredentialEmail = result.user.email;
+        this.masterCredentialName = result.user.name;
+        this.email = result.user.email;
+        this.masterCurrentPassword = "";
+        this.newPassword = "";
+        this.confirmPassword = "";
+        localStorage.setItem("token", this.token);
+        localStorage.setItem("user", JSON.stringify(this.user));
+        this.loadOwnProfile();
+        this.successAlert("Perfil atualizado", passwordChanged ? "As alterações do perfil master foram salvas, incluindo a nova senha." : "O nome e/ou e-mail de acesso master foram atualizados.");
+      },
+      error: (e) => this.showError(e, "Não foi possível atualizar as credenciais master."),
+    });
+  }
+  async copyPix() {
+    if (!this.profile?.pixKey) return;
+    try {
+      await navigator.clipboard.writeText(this.profile.pixKey);
+      this.successAlert(
+        "Chave copiada",
+        "A chave Pix foi copiada para a área de transferência.",
+      );
+    } catch {
+      this.showError(
+        null,
+        "Não foi possível copiar a chave Pix neste navegador.",
+      );
+    }
+  }
+  saveEvent() {
+    const editing = !!this.editingEventId;
+    const payload = {
+      name: this.eventName,
+      organizer: this.organizer,
+      date: this.date || undefined,
+      scheduleDetails: {
+        ...this.scheduleDetails,
+        morning: { ...this.scheduleDetails.morning },
+        afternoon: { ...this.scheduleDetails.afternoon },
+      },
+      entryTime: this.entryTime || undefined,
+      exitNormal: this.exitNormal || undefined,
+      exitExtra: this.exitExtra || undefined,
+      teamArrival: this.teamArrival || undefined,
+      teamDeparture: this.teamDeparture || undefined,
+      venueContact: this.venueContact || undefined,
+      venueWhatsapp: this.venueWhatsapp || undefined,
+      paymentDate: this.paymentDate || undefined,
+      onlineTraining: this.onlineTraining,
+      trainingLink: this.trainingLink || undefined,
+    };
+    const request = this.editingEventId
+      ? this.http.put<any>(
+          `${this.api}/events/${this.editingEventId}`,
+          payload,
+          { headers: this.headers() },
+        )
+      : this.http.post<any>(`${this.api}/events`, payload, {
+          headers: this.headers(),
+        });
+    request.subscribe({
+      next: (event) => {
+        if (!editing) this.events = this.sortEventsByDate([event, ...this.events]);
+        this.cancelEventEdit();
+        if (this.selected?.id === event.id) this.refreshSelectedEvent();
+        else this.load();
+        this.successAlert(
+          editing ? "Evento atualizado" : "Evento cadastrado",
+          `“${event.name}” foi salvo com sucesso.`,
+        );
+      },
+      error: (e) => this.showError(e, "Não foi possível salvar o evento."),
+    });
+  }
+  editEvent(event: any) {
+    this.editingEventId = event.id;
+    this.eventName = event.name;
+    this.organizer = event.organizer || "";
+    this.date = event.date
+      ? new Date(event.date).toISOString().slice(0, 10)
+      : "";
+    this.scheduleDetails = this.normalizeEventScheduleDetails(
+      event.scheduleDetails,
+    );
+    this.entryTime = event.entryTime || "";
+    this.exitNormal = event.exitNormal || "";
+    this.exitExtra = event.exitExtra || "";
+    this.teamArrival = event.teamArrival || "";
+    this.teamDeparture = event.teamDeparture || "";
+    this.venueContact = event.venueContact || "";
+    this.venueWhatsapp = event.venueWhatsapp || "";
+    this.paymentDate = event.paymentDate
+      ? new Date(event.paymentDate).toISOString().slice(0, 10)
+      : "";
+    this.onlineTraining = !!event.onlineTraining;
+    this.trainingLink = event.trainingLink || "";
+    this.showCreate = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  cancelEventEdit() {
+    this.showCreate = false;
+    this.editingEventId = null;
+    this.eventName = "";
+    this.organizer = "";
+    this.date = "";
+    this.scheduleDetails = this.normalizeEventScheduleDetails();
+    this.entryTime = "";
+    this.exitNormal = "";
+    this.exitExtra = "";
+    this.teamArrival = "";
+    this.teamDeparture = "";
+    this.venueContact = "";
+    this.venueWhatsapp = "";
+    this.paymentDate = "";
+    this.onlineTraining = false;
+    this.trainingLink = "";
+  }
+  async deleteEvent(event: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir evento?",
+      text: `${event.name} e todos os dados relacionados serão removidos.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir evento",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(`${this.api}/events/${event.id}`, { headers: this.headers() })
+      .subscribe({
+        next: () => {
+          if (this.selected?.id === event.id) {
+            this.selected = null;
+            this.dashboard = null;
+          }
+          this.load();
+          this.successAlert("Evento excluído", `${event.name} foi removido.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o evento."),
+      });
+  }
+  openEvent(event: any) {
+    this.selected = event;
+    this.activeSection = "operations";
+    if (this.pendingCrudSection) this.scrollToCrud(this.pendingCrudSection);
+    this.dashboard = null;
+    this.loadingDashboard = true;
+    localStorage.setItem("selectedEventId", event.id);
+    this.loadMailbags();
+    if (this.user?.role === "COORDENADOR") this.loadNotifications();
+    this.http
+      .get<any>(`${this.api}/events/${event.id}/dashboard`, {
+        headers: this.headers(),
+      })
+      .subscribe({
+        next: (r) => {
+          this.dashboard = r;
+          this.loadingDashboard = false;
+        },
+        error: (e) => {
+          this.loadingDashboard = false;
+          this.showError(e, "Não foi possível abrir o painel do evento.");
+        },
+      });
+  }
+  refreshSelectedEvent() {
+    const eventId = this.selected?.id;
+    if (!eventId) {
+      this.load();
+      return;
+    }
+    this.http
+      .get<any[]>(`${this.api}/events`, { headers: this.headers() })
+      .subscribe({
+        next: (events) => {
+          this.events = this.sortEventsByDate(Array.isArray(events) ? events : []);
+          const updatedEvent = this.events.find((event) => event.id === eventId);
+          if (updatedEvent) this.openEvent(updatedEvent);
+          else {
+            this.selected = null;
+            this.dashboard = null;
+            localStorage.removeItem("selectedEventId");
+          }
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar os dados do evento."),
+      });
+  }
+  closeOperation() {
+    this.pendingCrudSection = null;
+    this.selected = null;
+    this.dashboard = null;
+    this.loadingDashboard = false;
+    localStorage.removeItem("selectedEventId");
+  }
+  participantAssignmentLabel(participant: any) {
+    if (this.isAssistant(participant))
+      return this.assistantFloorLabel(this.assistantFor(participant));
+    const assignment = participant.assignments?.[0];
+    if (!assignment) return "Sem ambiente associado";
+    const spaceId = assignment.spaceId || assignment.space?.id;
+    for (const venue of this.selected?.venues || [])
+      for (const building of venue.buildings || [])
+        for (const floor of building.floors || [])
+          for (const space of this.floorSpaces(floor))
+            if (space.id === spaceId)
+              return `${venue.name} · ${building.name} · ${floor.name} · ${space.name}`;
+    const space = assignment.space;
+    return space?.floor
+      ? `${space.floor.venue?.name || ""} · ${space.floor.building?.name || "Prédio A"} · ${space.floor.name} · ${space.name}`
+      : space?.name || "Ambiente associado";
+  }
+  participantsAtSpace(space: any) {
+    return (this.selected?.participations || [])
+      .filter((p: any) =>
+        (p.assignments || []).some(
+          (a: any) => a.spaceId === space.id || a.space?.id === space.id,
+        ),
+      )
+      .map((p: any) => {
+        const a = p.assignments.find(
+          (x: any) => x.spaceId === space.id || x.space?.id === space.id,
+        );
+        return {
+          assignmentId: a?.id,
+          participationId: p.id,
+          userId: p.userId,
+          user: p.user,
+          name: p.user?.name || "Participante",
+          function: a?.function?.name || "Função não informada",
+          arrivalTime: a?.arrivalTime,
+        };
+      });
+  }
+  unassignedParticipants() {
+    return (this.selected?.participations || []).filter(
+      (p: any) => !(p.assignments || []).length && !this.isAssistant(p),
+    );
+  }
+  spaceParticipantsLabel(space: any) {
+    return this.participantsAtSpace(space)
+      .map((participant: any) => participant.name)
+      .join(", ");
+  }
+  participantSpaceIdFor(participant: any) {
+    const assignment = participant.assignments?.[0];
+    return assignment?.spaceId || assignment?.space?.id || "";
+  }
+  spaceAssignedCount(space: any) {
+    return new Set(
+      (this.selected?.participations || [])
+        .filter((participant: any) =>
+          (participant.assignments || []).some(
+            (assignment: any) =>
+              assignment.spaceId === space.id ||
+              assignment.space?.id === space.id,
+          ),
+        )
+        .map((participant: any) => participant.id || participant.userId),
+    ).size;
+  }
+  buildingAllocationSummary(building: any) {
+    const spaces = (building.floors || []).flatMap((floor: any) =>
+      this.floorSpaces(floor),
+    );
+    const needed = spaces.reduce(
+      (total: number, space: any) => total + Number(space.requiredStaff || 0),
+      0,
+    );
+    const assigned = spaces.reduce(
+      (total: number, space: any) => total + this.spaceAssignedCount(space),
+      0,
+    );
+    return `${assigned}/${needed} participantes alocados`;
+  }
+  fullLocationCode(...parts: any[]) {
+    return parts
+      .map((part) => part?.code)
+      .filter(Boolean)
+      .join("-");
+  }
+  spaceTypeLabel(type: string) {
+    return (
+      (
+        {
+          SALA: "Sala de aplicação",
+          CORREDOR: "Corredor",
+          BANHEIRO: "Banheiro",
+          SALA_COORDENACAO: "Sala de coordenação",
+          SALA_APOIO: "Sala de apoio / fiscalização",
+        } as Record<string, string>
+      )[type] || type
+    );
+  }
+  spaceAllocationStatusLabel(status: string) {
+    return (
+      (
+        {
+          EMPTY: "Sem alocação",
+          PARTIAL: "Parcial",
+          COMPLETE: "Completo",
+        } as Record<string, string>
+      )[status] || status
+    );
+  }
+  editParticipant(participant: any) {
+    const assignment = participant.assignments?.[0];
+    this.participantPanelExpanded[participant.userId] = true;
+    this.editingParticipantId = participant.userId;
+    this.editingParticipantName = participant.user?.name || "";
+    this.editingParticipantEmail = participant.user?.email || "";
+    this.editingParticipantPhone = participant.user?.phone || "";
+    this.editingParticipantPixKey = participant.user?.pixKey || "";
+    this.editingParticipantPixKeyType = participant.user?.pixKeyType || "";
+    this.editingParticipantSpaceId = this.participantSpaceIdFor(participant);
+    this.editingParticipantFunctionId =
+      assignment?.functionId || assignment?.function?.id || "";
+    this.editingParticipantFloorId = this.assistantFor(participant)?.floor?.id || "";
+    this.editingParticipantArrivalTime = assignment?.arrivalTime || "";
+  }
+  async copyPixKey(participant: any) {
+    const pixKey = String(participant.user?.pixKey || "").trim();
+    if (!pixKey) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(pixKey);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = pixKey;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        const copied = document.execCommand("copy");
+        input.remove();
+        if (!copied) throw new Error("Clipboard indisponível");
+      }
+      void Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: "success",
+        title: "Chave Pix copiada",
+        showConfirmButton: false,
+        timer: 1800,
+        timerProgressBar: true,
+      });
+    } catch {
+      this.showError(null, "Não foi possível copiar a chave Pix.");
+    }
+  }
+  cancelEditParticipant() {
+    this.editingParticipantId = null;
+    this.editingParticipantName = "";
+    this.editingParticipantEmail = "";
+    this.editingParticipantPhone = "";
+    this.editingParticipantPixKey = "";
+    this.editingParticipantPixKeyType = "";
+    this.editingParticipantSpaceId = "";
+    this.editingParticipantFunctionId = "";
+    this.editingParticipantFloorId = "";
+    this.editingParticipantArrivalTime = "";
+  }
+  saveParticipant(participant: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/participants/${participant.userId}`,
+        {
+          name: this.editingParticipantName.trim(),
+          email: this.editingParticipantEmail.trim(),
+          phone: this.editingParticipantPhone.trim(),
+          pixKey: this.editingParticipantPixKey.trim(),
+          pixKeyType: this.editingParticipantPixKeyType,
+          spaceId: this.editingParticipantSpaceId,
+          functionId: this.editingParticipantFunctionId,
+          arrivalTime: this.editingParticipantArrivalTime || "",
+          floorId: this.editingParticipantFloorId,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          participant.user = r.user;
+          participant.assignments = r.participation.assignments;
+          this.cancelEditParticipant();
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Participante atualizado",
+            `${r.user.name} e seus dados foram atualizados.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível atualizar o participante."),
+      });
+  }
+  async deleteParticipant(participant: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Remover participante?",
+      text: `${participant.user?.name || "Participante"} será removido deste evento e suas alocações serão apagadas. A conta continuará ativa.`,
+      showCancelButton: true,
+      confirmButtonText: "Remover do evento",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(
+        `${this.api}/events/${this.selected.id}/participants/${participant.userId}`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.selected.participations = this.selected.participations.filter(
+            (p: any) => p.userId !== participant.userId,
+          );
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Participante removido",
+            `${participant.user?.name || "Participante"} foi removido deste evento.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível remover o participante."),
+      });
+  }
+  async deleteParticipantData(participant: any) {
+    const confirmation = await Swal.fire({ icon: "warning", title: "Excluir dados solicitados?", text: `${participant.user?.name || "Participante"} solicitou a exclusão dos dados pessoais. Eles serão removidos dos eventos sob sua coordenação.`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318" });
+    if (!confirmation.isConfirmed) return;
+    this.http.delete<any>(`${this.api}/privacy/participants/${participant.userId}`, { headers: this.headers() }).subscribe({ next: () => { this.refreshSelectedEvent(); this.successAlert("Dados removidos", "Os dados foram removidos dos eventos sob sua coordenação."); }, error: (e) => this.showError(e, "Não foi possível processar o pedido de exclusão.") });
+  }
+  async addParticipant() {
+    const payload = await this.formPopup("Cadastrar participante", [
+      { name: "name", label: "Nome completo", required: true },
+      { name: "email", label: "E-mail", type: "email", required: true },
+      {
+        name: "functionId",
+        label: "Função",
+        type: "select",
+        placeholder: "Fiscal de sala (padrão)",
+        options: this.activeFunctions.map((fn: any) => ({
+          value: fn.id,
+          label: fn.name,
+        })),
+      },
+      {
+        name: "spaceId",
+        label: "Unidade, prédio, andar e ambiente",
+        type: "select",
+        placeholder: "Selecione o espaço",
+        required: true,
+        options: this.availableSpaces.map((space: any) => ({
+          value: space.id,
+          label: `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`,
+        })),
+      },
+    ]);
+    if (!payload) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/participants`,
+        {
+          ...payload,
+          functionId: payload.functionId || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          const row = { ...r.participation, user: r.user };
+          this.selected.participations = [
+            ...(this.selected.participations || []).filter(
+              (p: any) => p.userId !== r.user.id,
+            ),
+            row,
+          ];
+          this.refreshSelectedEvent();
+          if (r.createdAccount && !r.credentialsSent)
+            void Swal.fire({
+              icon: "warning",
+              title: "Cadastro salvo; e-mail não enviado",
+              text: "A conta foi criada, mas a senha provisória não foi enviada. Verifique o serviço de e-mail e use “Redefinir senha” no participante para tentar novamente.",
+              confirmButtonText: "OK",
+            });
+          else
+            this.successAlert(
+              r.createdAccount
+                ? "Participante cadastrado"
+                : "Participante vinculado",
+              `${r.user.name} foi adicionado à escala.`,
+            );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível cadastrar o participante."),
+      });
+  }
+  async addVenue() {
+    const values = await this.formPopup("Cadastrar unidade", [
+      { name: "name", label: "Nome da unidade", required: true, uppercase: true },
+      { name: "address", label: "Endereço" },
+      { name: "notes", label: "Observações" },
+    ]);
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/venues`,
+        {
+          name: values.name,
+          address: values.address || undefined,
+          notes: values.notes || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          this.selected.venues = [
+            ...(this.selected.venues || []),
+            { ...r, buildings: [], floors: [] },
+          ];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Unidade cadastrada",
+            `${r.name} foi adicionada ao evento.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível cadastrar a unidade."),
+      });
+  }
+  editVenue(venue: any) {
+    this.editingVenueId = venue.id;
+    this.editingVenueName = venue.name;
+    this.editingVenueAddress = venue.address || "";
+    this.editingVenueNotes = venue.notes || "";
+  }
+  cancelEditVenue() {
+    this.editingVenueId = null;
+    this.editingVenueName = "";
+    this.editingVenueAddress = "";
+    this.editingVenueNotes = "";
+  }
+  saveVenue(venue: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/venues/${venue.id}`,
+        {
+          name: this.editingVenueName.trim(),
+          address: this.editingVenueAddress.trim() || undefined,
+          notes: this.editingVenueNotes.trim() || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(venue, r);
+          this.cancelEditVenue();
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Unidade / prédio atualizada",
+            `${r.name} foi salva.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar o local."),
+      });
+  }
+  async deleteVenue(venue: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir unidade / prédio?",
+      text: `${venue.name}, seus andares, setores e ambientes serão removidos. Alocações desses espaços também serão apagadas.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir unidade / prédio",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(`${this.api}/events/${this.selected.id}/venues/${venue.id}`, {
+        headers: this.headers(),
+      })
+      .subscribe({
+        next: () => {
+          this.selected.venues = this.selected.venues.filter(
+            (v: any) => v.id !== venue.id,
+          );
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Unidade / prédio excluída",
+            `${venue.name} foi removida.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o local."),
+      });
+  }
+  async addBuilding(venue: any) {
+    const values = await this.formPopup(`Adicionar prédio em ${venue.name}`, [
+      {
+        name: "name",
+        label: "Nome do prédio",
+        placeholder: "Ex.: Prédio A",
+        required: true,
+        uppercase: true,
+      },
+    ]);
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings`,
+        { name: values.name },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          venue.buildings = [...(venue.buildings || []), { ...r, floors: [] }];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Prédio cadastrado",
+            `${r.name} foi adicionado a ${venue.name}.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível cadastrar o prédio."),
+      });
+  }
+  editBuilding(building: any) {
+    this.editingBuildingId = building.id;
+    this.editingBuildingName = building.name;
+  }
+  cancelEditBuilding() {
+    this.editingBuildingId = null;
+    this.editingBuildingName = "";
+  }
+  saveBuilding(venue: any, building: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings/${building.id}`,
+        { name: this.editingBuildingName.trim() },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(building, r);
+          this.cancelEditBuilding();
+          this.refreshSelectedEvent();
+          this.successAlert("Prédio atualizado", `${r.name} foi salvo.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar o prédio."),
+      });
+  }
+  async deleteBuilding(venue: any, building: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir prédio?",
+      text: `${building.name}, seus andares, setores e ambientes serão removidos, junto com as alocações correspondentes.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir prédio",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(
+        `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings/${building.id}`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          venue.buildings = venue.buildings.filter(
+            (item: any) => item.id !== building.id,
+          );
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Prédio excluído",
+            `${building.name} foi removido.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o prédio."),
+      });
+  }
+  async addFloor(building: any) {
+    const values = await this.formPopup(
+      `Adicionar andar / pavimento em ${building.name}`,
+      [
+        {
+          name: "name",
+          label: "Nome do andar / pavimento",
+          placeholder: "Ex.: 1º andar",
+          required: true,
+          uppercase: true,
+        },
+        { name: "code", label: "Código do pavimento", placeholder: "Ex.: A01" },
+      ],
+    );
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors`,
+        { name: values.name, code: values.code || undefined },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          building.floors = [...(building.floors || []), { ...r, spaces: [] }];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Andar / pavimento cadastrado",
+            `${r.name} foi adicionado a ${building.name}.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível cadastrar o andar / pavimento."),
+      });
+  }
+  editFloor(floor: any) {
+    this.editingFloorId = floor.id;
+    this.editingFloorName = floor.name;
+    this.editingFloorCode = floor.code || "";
+  }
+  cancelEditFloor() {
+    this.editingFloorId = null;
+    this.editingFloorName = "";
+    this.editingFloorCode = "";
+  }
+  saveFloor(building: any, floor: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors/${floor.id}`,
+        {
+          name: this.editingFloorName.trim(),
+          code: this.editingFloorCode.trim() || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(floor, r);
+          this.cancelEditFloor();
+          this.refreshSelectedEvent();
+          this.successAlert("Andar atualizado", `${r.name} foi salvo.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar o andar."),
+      });
+  }
+  async deleteFloor(building: any, floor: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir andar / pavimento?",
+      text: `${floor.name}, seus setores e ambientes serão removidos. Alocações desses espaços também serão apagadas.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir andar / pavimento",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(
+        `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors/${floor.id}`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          building.floors = building.floors.filter(
+            (f: any) => f.id !== floor.id,
+          );
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Andar / pavimento excluído",
+            `${floor.name} foi removido.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o andar."),
+      });
+  }
+  async addSpace(floor: any) {
+    const values = await this.formPopup(`Adicionar ambiente em ${floor.name}`, [
+      {
+        name: "name",
+        label: "Nome do ambiente",
+        placeholder: "Ex.: Sala 101",
+        required: true,
+        uppercase: true,
+      },
+      {
+        name: "type",
+        label: "Tipo de ambiente",
+        type: "select",
+        required: true,
+        options: [
+          { value: "SALA", label: "Sala de aplicação" },
+          { value: "CORREDOR", label: "Corredor" },
+          { value: "BANHEIRO", label: "Banheiro" },
+          { value: "SALA_COORDENACAO", label: "Sala de coordenação" },
+          { value: "SALA_APOIO", label: "Sala de apoio / fiscalização" },
+        ],
+      },
+      {
+        name: "requiredStaff",
+        label: "Participantes necessários",
+        type: "number",
+        min: 0,
+        step: 1,
+      },
+      {
+        name: "participationId",
+        label: "Participante para alocar agora (opcional)",
+        type: "select",
+        placeholder: "Não alocar agora",
+        options: (this.selected.participations || [])
+          .filter((p: any) => !(p.assignments || []).length && !this.isAssistant(p))
+          .map((p: any) => ({
+            value: p.id,
+            label: p.user?.name || "Participante",
+          })),
+      },
+    ]);
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces`,
+        {
+          name: values.name,
+          type: values.type,
+          requiredStaff:
+            values.requiredStaff === "" ? 0 : Number(values.requiredStaff),
+          participationId: values.participationId || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          floor.spaces = [...(floor.spaces || []), r];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Ambiente cadastrado",
+            `${r.name} foi adicionado a ${floor.name}.${values.participationId ? " A alocação do participante também foi criada." : ""}`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível cadastrar o ambiente."),
+      });
+  }
+  editSpace(space: any) {
+    this.editingSpaceId = space.id;
+    this.editingSpaceName = space.name;
+    this.editingSpaceType = space.type;
+    this.editingSpaceStaff = space.requiredStaff;
+    this.editingSpaceParticipantId = "";
+  }
+  cancelEditSpace() {
+    this.editingSpaceId = null;
+    this.editingSpaceName = "";
+    this.editingSpaceStaff = 0;
+    this.editingSpaceParticipantId = "";
+  }
+  saveSpace(floor: any, space: any) {
+    const payload = {
+      name: this.editingSpaceName.trim(),
+      type: this.editingSpaceType,
+      requiredStaff: Number(this.editingSpaceStaff),
+      participationId: this.editingSpaceParticipantId || undefined,
+    };
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces/${space.id}`,
+        payload,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(space, r);
+          this.cancelEditSpace();
+          this.refreshSelectedEvent();
+          this.successAlert("Espaço atualizado", `${r.name} foi salvo.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar o espaço."),
+      });
+  }
+  async deleteSpace(floor: any, space: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir ambiente?",
+      text: `${space.name} será removido e as alocações deste espaço serão apagadas.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir ambiente",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(
+        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces/${space.id}`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          floor.spaces = floor.spaces.filter((s: any) => s.id !== space.id);
+          this.refreshSelectedEvent();
+          this.successAlert("Ambiente excluído", `${space.name} foi removido.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o ambiente."),
+      });
+  }
+  loadNotifications() {
+    this.http
+      .get<
+        any[]
+      >(`${this.api}/events/${this.selected.id}/notifications`, { headers: this.headers() })
+      .subscribe({
+        next: (rows) => {
+          for (const p of this.selected?.participations || []) {
+            p.credentialsDeliveryFailed = rows.some(
+              (n: any) =>
+                n.userId === p.userId &&
+                n.type === "CREDENTIALS" &&
+                n.status === "FAILED",
+            );
+            p.paymentNotificationFailed = rows.some(
+              (n: any) =>
+                n.userId === p.userId &&
+                n.type === "PAYMENT" &&
+                n.status === "FAILED",
+            );
+          }
+        },
+        error: () => {},
+      });
+  }
+  retryCredentials(p: any) {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/participants/${p.userId}/credentials/retry`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          if (r.sent) {
+            p.credentialsDeliveryFailed = false;
+            this.successAlert(
+              "Senha provisória enviada",
+              "A nova senha provisória foi enviada ao e-mail cadastrado. No próximo acesso, o participante deverá criar uma nova senha pessoal.",
+            );
+          } else this.showError(null, r.message || "Falha no envio.");
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível reenviar as credenciais."),
+      });
+  }
+  loadMailbags() {
+    if (!this.selected) return;
+    this.http
+      .get<
+        any[]
+      >(`${this.api}/events/${this.selected.id}/mailbags`, { headers: this.headers() })
+      .subscribe({
+        next: (bags) => {
+          this.selected.mailbags = bags.map((b) => {
+            const open = b.checks.find((c: any) => c.stage === "ABERTURA");
+            return {
+              ...b,
+              closeDraft: {
+                sealId: open?.sealId || "",
+                sealStatus: open?.sealStatus || "INTEGRO",
+                observation: "",
+                occurrence: "",
+                photoData: "",
+                visualConfirmed: false,
+              },
+            };
+          });
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível carregar os malotes."),
+      });
+  }
+  hasClosingCheck(bag: any) {
+    return (bag.checks || []).some((c: any) => c.stage === "FECHAMENTO");
+  }
+  getMailbagCheck(bag: any, stage: string) {
+    return (bag.checks || []).find((check: any) => check.stage === stage);
+  }
+  startEventOperation() {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/open`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(this.selected, r);
+          this.refreshSelectedEvent();
+          this.successAlert("Evento iniciado", "A operação foi aberta.");
+        },
+        error: (e) => this.showError(e, "Não foi possível iniciar o evento."),
+      });
+  }
+  readBagPhoto(event: any, target: any) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    if (file.size > 7 * 1024 * 1024) {
+      this.showError(null, "A foto deve ter no máximo 7 MB.");
+      event.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => (target.photoData = String(reader.result || ""));
+    reader.onerror = () => this.showError(null, "Não foi possível ler a foto.");
+    reader.readAsDataURL(file);
+  }
+  editMailbagCheck(check: any) {
+    this.editingMailbagCheckId = check.id;
+    this.mailbagCheckDraft = {
+      sealId: check.sealId || "",
+      sealStatus: check.sealStatus || "INTEGRO",
+      observation: check.observation || "",
+      occurrence: check.occurrence || "",
+      photoData: check.photoData || "",
+      visualConfirmed: !!check.visualConfirmed,
+    };
+  }
+  cancelEditMailbagCheck() {
+    this.editingMailbagCheckId = null;
+    this.mailbagCheckDraft = {};
+  }
+  viewMailbagCheck(bag: any, check: any) {
+    const stage =
+      check.stage === "ABERTURA"
+        ? "Recebimento das provas"
+        : "Envio do malote ao correio";
+    const values = [
+      `<p><strong>Malote:</strong> ${this.escapePopupHtml(bag.labelId)}</p>`,
+      `<p><strong>Lacre:</strong> ${this.escapePopupHtml(check.sealId)}</p>`,
+      `<p><strong>Estado:</strong> ${this.escapePopupHtml(check.sealStatus)}</p>`,
+      check.observation
+        ? `<p><strong>Observação:</strong> ${this.escapePopupHtml(check.observation)}</p>`
+        : "",
+      check.occurrence
+        ? `<p><strong>Ocorrência:</strong> ${this.escapePopupHtml(check.occurrence)}</p>`
+        : "",
+      `<p><strong>Conferência visual:</strong> ${check.visualConfirmed ? "Confirmada" : "Não confirmada"}</p>`,
+      `<p><strong>Registrado em:</strong> ${this.escapePopupHtml(this.formatBrazilianDateTime(check.createdAt))}</p>`,
+      check.updatedAt
+        ? `<p><strong>Atualizado em:</strong> ${this.escapePopupHtml(this.formatBrazilianDateTime(check.updatedAt))}</p>`
+        : "",
+    ].join("");
+    Swal.fire({
+      title: `${stage} do malote`,
+      html: values,
+      imageUrl: check.photoData || undefined,
+      imageAlt: `Foto do processo: ${stage.toLowerCase()}`,
+      imageWidth: 640,
+      confirmButtonText: "Fechar",
+    });
+  }
+  saveMailbagCheck(bag: any, check: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/mailbags/${bag.id}/checks/${check.id}`,
+        this.mailbagCheckDraft,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.cancelEditMailbagCheck();
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Conferência atualizada",
+            "Os dados e a visualização do malote foram atualizados.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível editar a conferência do malote."),
+      });
+  }
+  async openMailbagReceiptPopup() {
+    if (this.savingMailbag) return;
+    const result = await Swal.fire({
+      title: "Recebimento do malote de provas",
+      html: `
+        <div class="swal-mailbag-form">
+          <label for="receipt-label">Etiqueta do malote</label>
+          <input id="receipt-label" class="swal2-input" placeholder="Ex.: PROVAS-001">
+          <label for="receipt-seal">Número do lacre</label>
+          <input id="receipt-seal" class="swal2-input" placeholder="Número do lacre">
+          <label for="receipt-status">Estado do lacre</label>
+          <select id="receipt-status" class="swal2-select">
+            <option value="INTEGRO">Íntegro</option>
+            <option value="VIOLADO">Violado</option>
+            <option value="AUSENTE">Ausente</option>
+          </select>
+          <label for="receipt-observation">Observações</label>
+          <input id="receipt-observation" class="swal2-input" placeholder="Opcional">
+          <label for="receipt-photo">Foto da etiqueta e do lacre</label>
+          <input id="receipt-photo" class="swal2-file" type="file" accept="image/*">
+          <label class="swal-mailbag-confirm" for="receipt-visual">
+            <input id="receipt-visual" type="checkbox">
+            Confirmei visualmente a etiqueta e o lacre
+          </label>
+        </div>`,
+      customClass: { popup: "swal-form-popup" },
+      showCancelButton: true,
+      confirmButtonText: "Registrar recebimento",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#147a4b",
+      focusConfirm: false,
+      preConfirm: async () => {
+        const popup = Swal.getPopup();
+        const value = (selector: string) =>
+          popup?.querySelector<HTMLInputElement | HTMLSelectElement>(selector)?.value.trim() || "";
+        const labelId = value("#receipt-label");
+        const sealId = value("#receipt-seal");
+        const sealStatus = value("#receipt-status");
+        const observation = value("#receipt-observation");
+        const photo = popup?.querySelector<HTMLInputElement>("#receipt-photo")?.files?.[0];
+        const visualConfirmed = !!popup?.querySelector<HTMLInputElement>("#receipt-visual")?.checked;
+        if (!labelId || !sealId) {
+          Swal.showValidationMessage("Informe a etiqueta do malote e o número do lacre.");
+          return false;
+        }
+        if (!photo) {
+          Swal.showValidationMessage("Anexe uma foto da etiqueta e do lacre.");
+          return false;
+        }
+        if (!photo.type.startsWith("image/")) {
+          Swal.showValidationMessage("Selecione um arquivo de imagem válido.");
+          return false;
+        }
+        if (photo.size > 7 * 1024 * 1024) {
+          Swal.showValidationMessage("A foto deve ter no máximo 7 MB.");
+          return false;
+        }
+        if (!visualConfirmed) {
+          Swal.showValidationMessage("Confirme visualmente a etiqueta e o lacre.");
+          return false;
+        }
+        try {
+          const photoData = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Não foi possível ler a foto."));
+            reader.readAsDataURL(photo);
+          });
+          return { labelId, sealId, sealStatus, observation, photoData, visualConfirmed };
+        } catch {
+          Swal.showValidationMessage("Não foi possível ler a foto selecionada. Tente novamente.");
+          return false;
+        }
+      },
+    });
+    if (result.isConfirmed && result.value) this.registerOpeningBag(result.value);
+  }
+  registerOpeningBag(draft: any) {
+    if (this.savingMailbag) return;
+    this.savingMailbag = true;
+    void Swal.fire({
+      title: "Registrando recebimento",
+      text: "Aguarde enquanto salvamos a conferência do malote.",
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      didOpen: () => Swal.showLoading(),
+    });
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/mailbags`,
+        draft,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.savingMailbag = false;
+          Swal.close();
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Malote registrado",
+            "O recebimento das provas foi registrado.",
+          );
+        },
+        error: (e) => {
+          this.savingMailbag = false;
+          Swal.close();
+          this.showError(e, "Não foi possível registrar o recebimento do malote.");
+        },
+      });
+  }
+  saveClosingCheck(bag: any) {
+    this.http
+      .post(
+        `${this.api}/events/${this.selected.id}/mailbags/${bag.id}/close-check`,
+        bag.closeDraft,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Envio ao correio registrado",
+            "A conferência do malote para envio foi salva.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível registrar o envio ao correio."),
+      });
+  }
+  finishEventOperation() {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/close`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(this.selected, r);
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Evento encerrado",
+            "Todos os malotes foram conferidos ou tiveram ocorrência registrada.",
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível encerrar o evento."),
+      });
+  }
+  async reopenEventOperation() {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Reabrir operação?",
+      text: "O evento voltará para Não iniciado. Os malotes e as conferências serão preservados.",
+      showCancelButton: true,
+      confirmButtonText: "Reabrir operação",
+      cancelButtonText: "Cancelar",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/reopen`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (event) => {
+          Object.assign(this.selected, event);
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Operação reaberta",
+            "O status voltou para Não iniciado e o histórico foi preservado.",
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível reabrir a operação."),
+      });
+  }
+  retryPaymentNotification(p: any) {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/participants/${p.userId}/payment-notification/retry`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          if (r.sent) {
+            p.paymentNotificationFailed = false;
+            this.successAlert(
+              "E-mail enviado",
+              "A confirmação de pagamento foi reenviada.",
+            );
+          } else
+            this.showError(
+              null,
+              r.message || "Não foi possível enviar o e-mail.",
+            );
+        },
+        error: (e) => this.showError(e, "Não foi possível reenviar o e-mail."),
+      });
+  }
+  async addFunction() {
+    const result = await Swal.fire({
+      title: "Adicionar função da equipe",
+      html: '<div class="swal-form-fields"><label class="swal-form-label" for="new-function-name">Nome da função</label><input id="new-function-name" class="swal2-input" placeholder="Ex.: Fiscal de sala"><label class="swal-form-label" for="new-function-pay">Valor do pagamento (R$)</label><input id="new-function-pay" class="swal2-input" type="number" min="0" step="0.01" placeholder="Opcional"></div>',
+      customClass: { popup: "swal-form-popup" },
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: "Adicionar",
+      cancelButtonText: "Cancelar",
+      didOpen: () => document.getElementById("new-function-name")?.focus(),
+      preConfirm: () => {
+        const name = String(
+          (document.getElementById("new-function-name") as HTMLInputElement)
+            ?.value || "",
+        ).trim();
+        const rawPay = String(
+          (document.getElementById("new-function-pay") as HTMLInputElement)
+            ?.value || "",
+        ).trim();
+        if (!name) {
+          Swal.showValidationMessage("Informe o nome da função.");
+          return false;
+        }
+        if (
+          rawPay !== "" &&
+          (!Number.isFinite(Number(rawPay)) || Number(rawPay) < 0)
+        ) {
+          Swal.showValidationMessage("O valor deve ser zero ou maior.");
+          return false;
+        }
+        return { name, payAmount: rawPay === "" ? undefined : Number(rawPay) };
+      },
+    });
+    if (!result.isConfirmed || !result.value) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/functions`,
+        result.value,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (fn) => {
+          this.selected.functions = [...(this.selected.functions || []), fn];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Função cadastrada",
+            `${fn.name} foi adicionada ao catálogo do evento.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível cadastrar a função."),
+      });
+  }
+  editFunction(fn: any) {
+    this.editingFunctionId = fn.id;
+    this.editingFunctionName = fn.name;
+    this.editingFunctionPay =
+      fn.payAmount === null || fn.payAmount === undefined
+        ? null
+        : Number(fn.payAmount);
+  }
+  cancelEditFunction() {
+    this.editingFunctionId = null;
+    this.editingFunctionName = "";
+    this.editingFunctionPay = null;
+  }
+  private showSavedFunction(updatedFunction: any) {
+    if (this.selected) {
+      this.selected.functions = (this.selected.functions || []).map(
+        (current: any) =>
+          current.id === updatedFunction.id ? { ...updatedFunction } : current,
+      );
+    }
+    this.cancelEditFunction();
+    this.changeDetector.detectChanges();
+    this.load();
+  }
+  saveFunction(fn: any) {
+    if (!this.editingFunctionName.trim()) return;
+    const payAmount =
+      this.editingFunctionPay === null || this.editingFunctionPay === undefined
+        ? null
+        : Number(this.editingFunctionPay);
+    if (payAmount !== null && (!Number.isFinite(payAmount) || payAmount < 0)) {
+      this.showError(null, "O valor do pagamento deve ser zero ou maior.");
+      return;
+    }
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
+        { name: this.editingFunctionName.trim(), payAmount, active: fn.active },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          this.showSavedFunction(r);
+          this.successAlert("Função atualizada", `${r.name} e o valor do pagamento foram salvos.`);
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar a função."),
+      });
+  }
+  async deleteFunction(fn: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir função?",
+      text: `A função ${fn.name} será desativada. As escalas já registradas serão preservadas.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
+        { name: fn.name, payAmount: fn.payAmount, active: !fn.active },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          this.showSavedFunction(r);
+          this.successAlert(
+            fn.active ? "Função ativada" : "Função desativada",
+            `${fn.name} foi atualizada.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir a função."),
+      });
+  }
+  isAssistant(p: any) {
+    return (this.selected?.assistants || []).some(
+      (a: any) => a.userId === p.userId,
+    );
+  }
+  assistantFor(participant: any) {
+    return (this.selected?.assistants || []).find(
+      (assistant: any) => assistant.userId === participant.userId,
+    );
+  }
+  assistantFloorLabel(assistant: any) {
+    const floor = assistant?.floor;
+    if (floor) return `${floor.venue} · ${floor.name}`;
+    const selectedFloor = this.availableFloors.find(
+      (entry: any) => entry.id === assistant?.floorId,
+    );
+    return selectedFloor?.name || "Andar não definido";
+  }
+  async toggleAssistant(p: any) {
+    const wasAssistant = this.isAssistant(p);
+    let floorId: string | undefined;
+    if (!wasAssistant) {
+      const values = await this.formPopup(
+        `Definir andar de atuação para ${p.user?.name || "assistente"}`,
+        [{ name: "floorId", label: "Andar de atuação", type: "select", placeholder: "Selecione o andar", required: true, options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
+      );
+      if (!values) return;
+      floorId = values.floorId;
+    }
+    const req = wasAssistant
+      ? this.http.delete(
+          `${this.api}/events/${this.selected.id}/assistants/${p.userId}`,
+          { headers: this.headers() },
+        )
+      : this.http.post(
+          `${this.api}/events/${this.selected.id}/assistants`,
+          { userId: p.userId, floorId },
+          { headers: this.headers() },
+        );
+    req.subscribe({
+      next: () => {
+        this.refreshSelectedEvent();
+        this.successAlert(
+          wasAssistant ? "Assistente removido" : "Assistente designado",
+          `${p.user?.name || "Participante"} foi atualizado.`,
+        );
+      },
+      error: (e) =>
+        this.showError(e, "Não foi possível atualizar a designação."),
+    });
+  }
+  async editAssistantFloor(assistant: any) {
+    const values = await this.formPopup(
+      `Alterar andar de atuação de ${assistant.user?.name || "assistente"}`,
+      [{ name: "floorId", label: "Andar de atuação", type: "select", placeholder: "Selecione o andar", required: true, value: assistant.floor?.id || assistant.floorId || "", options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
+    );
+    if (!values) return;
+    this.http.put<any>(`${this.api}/events/${this.selected.id}/assistants/${assistant.userId}/floor`, { floorId: values.floorId }, { headers: this.headers() }).subscribe({
+      next: (saved) => {
+        const current = this.selected?.assistants?.find((entry: any) => entry.userId === assistant.userId);
+        if (current) {
+          current.floorId = saved.floorId;
+          current.floor = saved.floor ? { id: saved.floor.id, name: saved.floor.name, venue: saved.floor.venue?.name, building: saved.floor.building?.name || "Prédio A" } : null;
+        }
+        this.refreshSelectedEvent();
+        this.successAlert("Andar atualizado", "O andar de atuação do assistente foi salvo.");
+      },
+      error: (e) => this.showError(e, "Não foi possível atualizar o andar de atuação."),
+    });
+  }
+  beginAssignment(p: any) {
+    this.selectedAssignmentUserId = p.userId;
+    this.assignmentDrafts[p.userId] = {
+      spaceId: this.participantSpaceIdFor(p) || "",
+      functionId: this.activeFunctions[0]?.id || "",
+      arrivalTime: "",
+    };
+  }
+  async addAssignment(p: any) {
+    if (this.isAssistant(p)) {
+      this.showError(null, "Assistente da coordenação atua somente na unidade e no andar, sem alocação em ambiente.");
+      return;
+    }
+    if (p.assignments?.length) {
+      this.editParticipant(p);
+      return;
+    }
+    const values = await this.formPopup(
+      `Definir alocação para ${p.user?.name || "participante"}`,
+      [
+        {
+          name: "spaceId",
+          label: "Unidade, prédio, andar e ambiente",
+          type: "select",
+          placeholder: "Selecione o espaço",
+          required: true,
+          options: this.availableSpaces.map((space: any) => ({
+            value: space.id,
+            label: `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`,
+          })),
+        },
+        {
+          name: "functionId",
+          label: "Função",
+          type: "select",
+          placeholder: "Selecione a função",
+          required: true,
+          options: this.activeFunctions.map((fn: any) => ({
+            value: fn.id,
+            label: fn.name,
+          })),
+        },
+      ],
+    );
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/assignments`,
+        {
+          participationId: p.id,
+          spaceId: values.spaceId,
+          functionId: values.functionId,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (assignment) => {
+          p.assignments = [assignment];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Alocação definida",
+            "O participante foi alocado em um único ambiente.",
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível definir a alocação."),
+      });
+  }
+  unassignOnPointerDown(event: PointerEvent, assignment: any) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.stopPropagation();
+    this.unassignSpaceAssignment(assignment);
+  }
+  unassignOnClick(event: MouseEvent, assignment: any) {
+    event.stopPropagation();
+    if (event.detail === 0) this.unassignSpaceAssignment(assignment);
+  }
+  unassignParticipantOnPointerDown(event: PointerEvent, participant: any) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.stopPropagation();
+    this.unassignParticipant(participant);
+  }
+  unassignParticipantOnClick(event: MouseEvent, participant: any) {
+    event.stopPropagation();
+    if (event.detail === 0) this.unassignParticipant(participant);
+  }
+  unassignSpaceAssignment(assignment: any) {
+    const assignmentId = String(assignment?.assignmentId || "");
+    const userId = String(assignment?.userId || assignment?.user?.id || "");
+    if (!this.selected?.id || (!assignmentId && !userId)) {
+      this.showError(null, "Não foi possível identificar a alocação deste ambiente. Atualize a tela e tente novamente.");
+      return;
+    }
+    if (this.unassigningAssignmentId) return;
+    this.unassigningAssignmentId = assignmentId || userId;
+    const eventId = this.selected.id;
+    const participation = this.selected.participations?.find(
+      (entry: any) => entry.id === assignment.participationId || entry.userId === userId,
+    );
+    const previousAssignments = participation?.assignments || [];
+    if (participation) {
+      participation.assignments = assignmentId
+        ? previousAssignments.filter((entry: any) => entry.id !== assignmentId)
+        : [];
+    }
+    const request = assignmentId
+      ? this.http.delete<any>(`${this.api}/events/${eventId}/assignments/${assignmentId}`, { headers: this.headers() })
+      : this.http.delete<any>(`${this.api}/events/${eventId}/participants/${userId}/assignment`, { headers: this.headers() });
+    request.subscribe({
+        next: () => {
+          this.unassigningAssignmentId = null;
+          this.refreshSelectedEvent();
+          void Swal.fire({
+            toast: true,
+            position: "top-end",
+            icon: "success",
+            title: `${assignment.name || "Participante"} desalocado`,
+            text: "A alocação foi removida e a tela foi atualizada.",
+            showConfirmButton: false,
+            timer: 2200,
+            timerProgressBar: true,
+          });
+        },
+        error: (error) => {
+          this.unassigningAssignmentId = null;
+          if (participation) participation.assignments = previousAssignments;
+          this.refreshSelectedEvent();
+          this.showError(error, "Não foi possível desalocar o participante deste ambiente.");
+        },
+      });
+  }
+  unassignParticipant(participant: any) {
+    const userId = String(participant?.userId || participant?.user?.id || "");
+    if (!this.selected?.id || !userId) {
+      this.showError(null, "Não foi possível identificar o participante desta alocação.");
+      return;
+    }
+    if (this.unassigningAssignmentId) return;
+    this.unassigningAssignmentId = userId;
+    const previousAssignments = participant.assignments || [];
+    participant.assignments = [];
+    const eventId = this.selected.id;
+    this.http
+      .delete(`${this.api}/events/${eventId}/participants/${userId}/assignment`, { headers: this.headers() })
+      .subscribe({
+        next: () => {
+          this.unassigningAssignmentId = null;
+          this.refreshSelectedEvent();
+          void Swal.fire({
+            toast: true,
+            position: "top-end",
+            icon: "success",
+            title: `${participant.user?.name || participant.name || "Participante"} desalocado`,
+            showConfirmButton: false,
+            timer: 2200,
+            timerProgressBar: true,
+          });
+        },
+        error: (e) => {
+          this.unassigningAssignmentId = null;
+          participant.assignments = previousAssignments;
+          this.refreshSelectedEvent();
+          this.showError(e, "Não foi possível remover a alocação.");
+        },
+      });
+  }
+  printScale() {
+    window.print();
+  }
+  changeAttendance(participant: any, attendance: string) {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/presence`,
+        { userId: participant.userId, attendance },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          participant.attendance = r.attendance;
+          this.openEvent(this.selected);
+          this.successAlert(
+            "Presença atualizada",
+            "O status foi salvo para este evento.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível atualizar a presença."),
+      });
+  }
+  changePayment(participant: any, paymentDone: boolean) {
+    if (!this.selected?.id) return;
+    if (paymentDone) {
+      void this.setPaymentFromReport(this.selected, participant, true);
+      return;
+    }
+    this.savePaymentStatus(this.selected.id, participant, false);
+  }
+  async setPaymentFromReport(event: any, participant: any, paymentDone: boolean) {
+    if (!paymentDone) {
+      this.savePaymentStatus(event.id, participant, false);
+      return;
+    }
+    const result = await Swal.fire<any>({
+      title: "Confirmar pagamento",
+      html: `<div class="payment-receipt-popup">
+        <p>Confirme o pagamento de <strong>${this.escapePopupHtml(participant.user?.name || "participante")}</strong>. O comprovante é opcional.</p>
+        <label for="payment-receipt-file">Comprovante (PDF ou imagem)<input id="payment-receipt-file" type="file" accept="application/pdf,image/*"></label>
+        <small id="payment-receipt-hint">${participant.paymentReceipt ? `Comprovante atual: ${this.escapePopupHtml(participant.paymentReceipt.fileName)}. Se não escolher outro, ele será mantido.` : "Comprovante não anexado. Você pode confirmar sem arquivo."}</small>
+      </div>`,
+      customClass: { popup: "swal-form-popup" },
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: "Confirmar pagamento",
+      cancelButtonText: "Cancelar",
+      didOpen: () => {
+        const input = document.getElementById("payment-receipt-file") as HTMLInputElement | null;
+        input?.addEventListener("change", () => {
+          const file = input.files?.[0];
+          const hint = document.getElementById("payment-receipt-hint");
+          if (hint && file) hint.textContent = `Arquivo selecionado: ${file.name}`;
+        });
+      },
+      preConfirm: async () => {
+        const input = document.getElementById("payment-receipt-file") as HTMLInputElement | null;
+        const file = input?.files?.[0];
+        if (!file) return {};
+        if (file.size > 6 * 1024 * 1024) {
+          Swal.showValidationMessage("O comprovante deve ter no máximo 6 MB.");
+          return false;
+        }
+        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        const imageExtension = /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(file.name);
+        const isImage = file.type.startsWith("image/") || imageExtension;
+        if (!isPdf && !isImage) {
+          Swal.showValidationMessage("Selecione um arquivo PDF ou uma imagem.");
+          return false;
+        }
+        const mimeType = isPdf
+          ? "application/pdf"
+          : file.type.startsWith("image/")
+            ? file.type
+            : "image/jpeg";
+        try {
+          const rawData = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Falha ao ler arquivo"));
+            reader.readAsDataURL(file);
+          });
+          const encodedContent = rawData.slice(rawData.indexOf(",") + 1);
+          const data = `data:${mimeType};base64,${encodedContent}`;
+          return { data, fileName: file.name, mimeType };
+        } catch {
+          Swal.showValidationMessage("Não foi possível ler o comprovante selecionado.");
+          return false;
+        }
+      },
+    });
+    if (!result.isConfirmed) return;
+    this.savePaymentStatus(event.id, participant, true, result.value || {});
+  }
+  private savePaymentStatus(
+    eventId: string,
+    participant: any,
+    paymentDone: boolean,
+    receipt: { data?: string; fileName?: string; mimeType?: string } = {},
+  ) {
+    const saveKey = `${eventId}:${participant.userId}`;
+    this.paymentSaving[saveKey] = true;
+    const body: any = { paymentDone };
+    if (receipt.data) {
+      body.paymentReceiptData = receipt.data;
+      body.paymentReceiptName = receipt.fileName;
+      body.paymentReceiptType = receipt.mimeType;
+    }
+    this.http
+      .put<any>(
+        `${this.api}/events/${eventId}/participants/${participant.userId}/payment`,
+        body,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          const notificationFailed = r.paymentDone && !r.notificationSent;
+          const updateParticipants = (participants: any[]) =>
+            (participants || []).map((current) =>
+              current.userId === participant.userId
+                ? {
+                    ...current,
+                    paymentDone: r.paymentDone,
+                    paymentNotificationFailed: notificationFailed,
+                    paymentReceipt: r.paymentReceiptAttached
+                      ? r.paymentReceipt || current.paymentReceipt
+                      : null,
+                  }
+                : current,
+            );
+          this.events = this.events.map((eventRow) =>
+            eventRow.id === eventId
+              ? { ...eventRow, participations: updateParticipants(eventRow.participations) }
+              : eventRow,
+          );
+          if (this.selected?.id === eventId) {
+            this.selected = {
+              ...this.selected,
+              participations: updateParticipants(this.selected.participations),
+            };
+          }
+          this.paymentSaving[saveKey] = false;
+          this.load();
+          if (notificationFailed)
+            void Swal.fire({
+              icon: "warning",
+              title: "Pagamento salvo; e-mail pendente",
+              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} O aviso por e-mail não foi enviado; verifique SMTP e tente novamente.`,
+              confirmButtonText: "OK",
+            });
+          else
+            this.successAlert(
+              "Pagamento atualizado",
+              `${paymentDone ? "Pagamento marcado como realizado." : "Pagamento marcado como pendente."} ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."}`,
+            );
+        },
+        error: (e) => {
+          this.paymentSaving[saveKey] = false;
+          this.showError(e, "Não foi possível atualizar o pagamento.");
+        },
+      });
+  }
+  toggleItem(item: any) {
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/checklist/${item.id}/toggle`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          item.checked = !item.checked;
+          this.openEvent(this.selected);
+        },
+      });
+  }
+  editChecklistItem(item: any) {
+    this.editingChecklistId = item.id;
+    this.editingChecklistDescription = item.description;
+    this.editingChecklistQuantity = item.quantity;
+  }
+  cancelChecklistEdit() {
+    this.editingChecklistId = null;
+    this.editingChecklistDescription = "";
+    this.editingChecklistQuantity = 1;
+  }
+  saveChecklistItem(item: any) {
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/checklist/${item.id}`,
+        {
+          description: this.editingChecklistDescription.trim(),
+          quantity: Number(this.editingChecklistQuantity),
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (r) => {
+          Object.assign(item, r);
+          this.cancelChecklistEdit();
+          this.openEvent(this.selected);
+          this.successAlert(
+            "Item atualizado",
+            "O item do checklist foi salvo.",
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível atualizar o item."),
+      });
+  }
+  async deleteChecklistItem(item: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Excluir item?",
+      text: `“${item.description}” será removido do checklist.`,
+      showCancelButton: true,
+      confirmButtonText: "Excluir item",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(`${this.api}/events/${this.selected.id}/checklist/${item.id}`, {
+        headers: this.headers(),
+      })
+      .subscribe({
+        next: () => {
+          this.selected.checklist = this.selected.checklist.filter(
+            (i: any) => i.id !== item.id,
+          );
+          this.openEvent(this.selected);
+          this.successAlert(
+            "Item excluído",
+            "O item foi removido do checklist.",
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível excluir o item."),
+      });
+  }
+  async addItem() {
+    const values = await this.formPopup("Adicionar item ao checklist", [
+      { name: "description", label: "Descrição do item", required: true },
+      {
+        name: "quantity",
+        label: "Quantidade",
+        type: "number",
+        min: 1,
+        step: 1,
+        required: true,
+      },
+    ]);
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/checklist`,
+        { description: values.description, quantity: Number(values.quantity) },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (item) => {
+          this.selected.checklist = [...(this.selected.checklist || []), item];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Item adicionado",
+            `“${item.description}” foi salvo no checklist.`,
+          );
+        },
+        error: (e) => this.showError(e, "Não foi possível adicionar o item."),
+      });
+  }
+  successAlert(title: string, text: string) {
+    void Swal.fire({
+      icon: "success",
+      title,
+      text,
+      confirmButtonText: "OK",
+      confirmButtonColor: "#147a4b",
+    });
+  }
+  showError(error: any, fallback: string) {
+    const message = error?.error?.message || fallback;
+    if (error?.status === 403 && String(message).includes("Defina o e-mail de acesso")) {
+      this.logout();
+      this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
+      return;
+    }
+    if (error?.status === 403 && String(message).includes("Defina o e-mail de acesso")) {
+      this.logout();
+      this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
+      return;
+    }
+    if (error?.status === 403 && this.user?.role === "COORDENADOR" && String(message).includes("Mensalidade pendente")) {
+      this.subscriptionBlocked = true;
+      this.activeSection = "profile";
+      this.selected = null;
+      localStorage.removeItem("selectedEventId");
+    }
+    this.error = message;
+    void Swal.fire({
+      icon: "error",
+      title: "Não foi possível concluir",
+      text: Array.isArray(message) ? message.join(", ") : message,
+      confirmButtonText: "Entendi",
+      confirmButtonColor: "#147a4b",
+    });
+  }
 }

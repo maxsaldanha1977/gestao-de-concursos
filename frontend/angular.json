@@ -1,1 +1,63 @@
-{"$schema":"./node_modules/@angular/cli/lib/config/schema.json","version":1,"newProjectRoot":"projects","projects":{"gestao-concursos":{"projectType":"application","root":"","sourceRoot":"src","architect":{"build":{"builder":"@angular-devkit/build-angular:application","options":{"outputPath":"dist/gestao-concursos","index":"src/index.html","browser":"src/main.ts","polyfills":["zone.js"],"tsConfig":"tsconfig.app.json","styles":["src/styles.css"]},"configurations":{"production":{"optimization":true,"outputHashing":"all"}}},"serve":{"builder":"@angular-devkit/build-angular:dev-server","configurations":{"production":{"buildTarget":"gestao-concursos:build:production"},"development":{"buildTarget":"gestao-concursos:build"},"defaultConfiguration":"development"}}}}}}
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "newProjectRoot": "projects",
+  "projects": {
+    "gestao-concursos": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:application",
+          "options": {
+            "outputPath": "dist/gestao-concursos",
+            "index": "src/index.html",
+            "browser": "src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "tsconfig.app.json",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "src/assets",
+                "output": "assets"
+              }
+            ],
+            "styles": ["node_modules/@angular/material/prebuilt-themes/azure-blue.css", "src/styles.css"],
+            "allowedCommonJsDependencies": ["sweetalert2"]
+          },
+          "configurations": {
+            "development": {
+              "optimization": {
+                "scripts": false,
+                "styles": false,
+                "fonts": {
+                  "inline": false
+                }
+              }
+            },
+            "production": {
+              "optimization": true,
+              "outputHashing": "all"
+            }
+          }
+        },
+        "serve": {
+          "builder": "@angular-devkit/build-angular:dev-server",
+          "options": {
+            "buildTarget": "gestao-concursos:build"
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "gestao-concursos:build:production"
+            },
+            "development": {
+              "buildTarget": "gestao-concursos:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
+    }
+  }
+}
