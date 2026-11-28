@@ -506,7 +506,7 @@ import Swal from "sweetalert2";
             "
             (click)="navigateToCrud('participants')"
           >
-            <mat-icon aria-hidden="true">groups</mat-icon> Participantes
+            <mat-icon aria-hidden="true">groups</mat-icon> Equipe
           </button>
           <button
             class="crud-nav"
@@ -550,6 +550,24 @@ import Swal from "sweetalert2";
               }}
             </p>
             <h1>
+              <mat-icon
+                *ngIf="activeSection === 'events'"
+                class="event-heading-icon"
+                aria-hidden="true"
+                >event</mat-icon
+              >
+              <mat-icon
+                *ngIf="activeSection === 'payments'"
+                class="payment-heading-icon"
+                aria-hidden="true"
+                >payments</mat-icon
+              >
+              <mat-icon
+                *ngIf="activeSection === 'operations'"
+                class="operation-heading-icon"
+                aria-hidden="true"
+                >local_shipping</mat-icon
+              >
               {{
                 activeSection === "dashboard"
                   ? "Olá, " + user?.name
@@ -561,7 +579,7 @@ import Swal from "sweetalert2";
                         ? "Pagamentos"
                         : activeSection === "admin"
                           ? "Painel master"
-                          : "Operação e checklist"
+                          : "Operação"
               }}
             </h1>
             <p>
@@ -576,7 +594,7 @@ import Swal from "sweetalert2";
                         ? "Acompanhe valores previstos e pagamentos por evento."
                         : activeSection === "admin"
                           ? "Gerencie coordenadores, mensalidades, acessos e logs do sistema."
-                          : "Escolha um evento para acompanhar espaços e checklist."
+                          : "Escolha um evento para acompanhar espaços, equipes, malotes, e checklist."
               }}
             </p>
           </div>
@@ -619,7 +637,7 @@ import Swal from "sweetalert2";
             ><b>{{ personal?.realizados || 0 }}</b>
           </article>
           <article>
-            <span>Eventos futuros</span><b>{{ personal?.futuros || 0 }}</b>
+          <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos futuros</span><b>{{ personal?.futuros || 0 }}</b>
           </article>
           <article>
             <span>Faltas</span><b>{{ personal?.faltas || 0 }}</b>
@@ -692,7 +710,7 @@ import Swal from "sweetalert2";
           <div class="section-title">
             <div>
               <p class="eyebrow">AGENDA</p>
-              <h2>Próximos eventos</h2>
+              <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Próximos eventos</h2>
             </div>
             <button class="text-button" (click)="navigate('events')">
               Ver todos →
@@ -824,7 +842,7 @@ import Swal from "sweetalert2";
               </div>
             </section>
             <mat-card-actions align="end" class="profile-actions">
-              <button mat-button class="primary save-action" type="submit">Salvar perfil</button>
+              <button mat-button class="primary save-action" type="submit">Salvar</button>
             </mat-card-actions>
           </form>
           <section *ngIf="user?.role === 'MASTER'" class="master-credentials-panel">
@@ -946,7 +964,7 @@ import Swal from "sweetalert2";
         <div class="section-title" *ngIf="activeSection === 'events'">
           <div>
             <p class="eyebrow">AGENDA</p>
-            <h2>Todos os eventos</h2>
+            <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Todos os eventos</h2>
           </div>
           <span>{{ events.length }} eventos</span>
         </div>
@@ -1046,8 +1064,10 @@ import Swal from "sweetalert2";
             *ngFor="let e of events"
             (click)="openEvent(e)"
           >
-            <span class="event-icon">✦</span>
-            <h3>{{ e.name }}</h3>
+            <div class="operation-choice-title">
+              <mat-icon class="event-icon" aria-hidden="true">event</mat-icon>
+              <h3>{{ e.name }}</h3>
+            </div>
             <span class="date">{{
               e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
             }}</span
@@ -1112,7 +1132,10 @@ import Swal from "sweetalert2";
           <div class="payment-event-list" *ngIf="paymentEvents.length; else noPaymentEvents">
             <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let event of paymentEvents">
               <mat-expansion-panel-header>
-                <mat-panel-title>{{ event.name }}</mat-panel-title>
+                <mat-panel-title class="event-panel-title">
+                  <mat-icon aria-hidden="true">event</mat-icon>
+                  {{ event.name }}
+                </mat-panel-title>
                 <mat-panel-description>
                   {{ paymentSummary(event).paid | currency: "BRL" }} pagos ·
                   {{ paymentSummary(event).pendingCount }} pendentes
@@ -1192,7 +1215,7 @@ import Swal from "sweetalert2";
           <div class="section-title">
             <div>
               <p class="eyebrow">VISÃO DO EVENTO</p>
-              <h2>{{ selected.name }}</h2>
+              <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>{{ selected.name }}</h2>
             </div>
             <div>
               <button class="secondary-action" (click)="printScale()">
@@ -1205,11 +1228,11 @@ import Swal from "sweetalert2";
           </div>
           <div class="stats">
             <article>
-              <span>Participantes necessários</span
+              <span>Equipe necessária</span
               ><b>{{ dashboard?.participantsNeeded || 0 }}</b>
             </article>
             <article>
-              <span>Alocados</span
+              <span>Equipe alocada</span
               ><b>{{ dashboard?.participantsAssigned || 0 }}</b>
             </article>
             <article>
@@ -1227,7 +1250,7 @@ import Swal from "sweetalert2";
             class="event-panel mailbag-panel"
             *ngIf="canManageSelectedEvent"
             ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">local_shipping</mat-icon>Operação e malotes</mat-panel-title
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">local_shipping</mat-icon>Malotes</mat-panel-title
               ><mat-panel-description>{{
                 selected.operationStatus === "EM_ANDAMENTO"
                   ? "Em andamento"
@@ -1237,7 +1260,7 @@ import Swal from "sweetalert2";
               }}</mat-panel-description
               ><button
                 mat-icon-button
-                class="action-icon-button add-icon-action"
+                class="action-icon-button add-icon-action mailbag-header-action"
                 type="button"
                 *ngIf="selected.operationStatus === 'EM_ANDAMENTO'"
                 aria-label="Registrar recebimento de malote"
@@ -1538,13 +1561,13 @@ import Swal from "sweetalert2";
                                     </option>
                                   </select></label
                                 ><label
-                                  >Participantes necessários<input
+                                  >Equipe necessária<input
                                     name="edit-staff-{{ space.id }}"
                                     type="number"
                                     min="0"
                                     [(ngModel)]="editingSpaceStaff" /></label
                                 ><label
-                                  >Adicionar participante (opcional)<select
+                                  >Adicionar membro à equipe (opcional)<select
                                     name="edit-space-participant-{{ space.id }}"
                                     [(ngModel)]="editingSpaceParticipantId"
                                   >
@@ -1554,13 +1577,13 @@ import Swal from "sweetalert2";
                                       disabled
                                       value=""
                                     >
-                                      Nenhum participante sem alocação
+                                      Nenhum membro da equipe sem alocação
                                     </option>
                                     <option
                                       *ngFor="let p of unassignedParticipants()"
                                       [value]="p.id"
                                     >
-                                      {{ p.user?.name || "Participante" }}
+                                      {{ p.user?.name || "Membro da equipe" }}
                                     </option>
                                   </select></label
                                 ><mat-card-actions
@@ -1589,7 +1612,7 @@ import Swal from "sweetalert2";
                                     <span>
                                       <mat-icon aria-hidden="true">groups</mat-icon>
                                       {{ spaceAssignedCount(space) }}/{{ space.requiredStaff }}
-                                      alocados
+                                      membros alocados
                                     </span>
                                   </span>
                                 </div>
@@ -1597,7 +1620,7 @@ import Swal from "sweetalert2";
                                   class="space-participants-section"
                                   *ngIf="participantsAtSpace(space).length"
                                 >
-                                  <h4 class="space-participants-heading">Participantes</h4>
+                                  <h4 class="space-participants-heading">Equipe alocada</h4>
                                   <ul class="space-participants">
                                     <li
                                       class="space-participant-row"
@@ -1787,13 +1810,13 @@ import Swal from "sweetalert2";
             [expanded]="expandedPanels.participants"
             (expandedChange)="expandedPanels.participants = $event"
             ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">groups</mat-icon>Participantes e assistentes</mat-panel-title
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">groups</mat-icon>Equipe</mat-panel-title
               ><mat-panel-description
                 >{{
                   selected.participations?.length || 0
                 }}
-                participantes</mat-panel-description
-              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar participante" matTooltip="Cadastrar participante" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
+                membros</mat-panel-description
+              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
             >
             <div class="section-title"><h3>Assistentes da coordenação</h3></div>
             <p *ngIf="!selected.assistants?.length" class="muted">
@@ -1823,7 +1846,7 @@ import Swal from "sweetalert2";
                 </div>
               </li>
             </ul>
-            <div class="section-title"><h3>Participantes cadastrados</h3></div>
+            <div class="section-title"><h3>Equipe cadastrada</h3></div>
             <div class="participant-list participant-expansion-list">
               <mat-expansion-panel
                 class="participant-entry"
@@ -1834,7 +1857,7 @@ import Swal from "sweetalert2";
                 <mat-expansion-panel-header class="participant-panel-header">
                   <mat-panel-title class="participant-panel-title">
                     <mat-icon aria-hidden="true">account_circle</mat-icon>
-                    {{ p.user?.name || "Participante" }}
+                    {{ p.user?.name || "Membro da equipe" }}
                   </mat-panel-title>
                   <div
                     class="participant-header-actions"
@@ -1856,8 +1879,8 @@ import Swal from "sweetalert2";
                       mat-icon-button
                       type="button"
                       class="action-icon-button edit-icon-action"
-                      aria-label="Editar participante"
-                      matTooltip="Editar participante"
+                      aria-label="Editar membro da equipe"
+                      matTooltip="Editar membro da equipe"
                       matTooltipPosition="above"
                       (click)="$event.stopPropagation(); editParticipant(p)"
                     >
@@ -1867,8 +1890,8 @@ import Swal from "sweetalert2";
                       mat-icon-button
                       type="button"
                       class="action-icon-button danger-icon"
-                      aria-label="Excluir participante do evento"
-                      matTooltip="Excluir participante do evento"
+                      aria-label="Remover membro da equipe do evento"
+                      matTooltip="Remover membro da equipe do evento"
                       matTooltipPosition="above"
                       (click)="$event.stopPropagation(); deleteParticipant(p)"
                     >
@@ -1879,8 +1902,8 @@ import Swal from "sweetalert2";
                       mat-icon-button
                       type="button"
                       class="action-icon-button danger-icon"
-                      aria-label="Excluir dados solicitados pelo participante"
-                      matTooltip="Excluir os dados solicitados pelo participante"
+                      aria-label="Excluir dados solicitados pelo membro da equipe"
+                      matTooltip="Excluir os dados solicitados pelo membro da equipe"
                       matTooltipPosition="above"
                       (click)="$event.stopPropagation(); deleteParticipantData(p)"
                     >
@@ -1969,7 +1992,7 @@ import Swal from "sweetalert2";
                     <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
                       Cancelar
                     </button>
-                    <button class="primary save-action" type="submit">Salvar alterações</button>
+                    <button class="primary save-action" type="submit">Salvar</button>
                   </mat-card-actions>
                 </form>
                 <div
@@ -1994,7 +2017,7 @@ import Swal from "sweetalert2";
                           type="button"
                           class="action-icon-button copy-icon-action"
                           *ngIf="p.user?.pixKey"
-                          [attr.aria-label]="'Copiar chave Pix de ' + (p.user?.name || 'participante')"
+                          [attr.aria-label]="'Copiar chave Pix de ' + (p.user?.name || 'membro da equipe')"
                           matTooltip="Copiar chave Pix"
                           matTooltipPosition="above"
                           (click)="copyPixKey(p)"
@@ -2036,7 +2059,7 @@ import Swal from "sweetalert2";
                   >
                     <mat-icon>{{ p.assignments?.length ? "edit" : "person_add" }}</mat-icon>
                     </button>
-                    <button mat-icon-button type="button" *ngIf="canManageSelectedEvent && !isAssistant(p) && p.assignments?.length" class="action-icon-button danger-icon" aria-label="Desalocar participante" matTooltip="Desalocar participante" matTooltipPosition="above" (pointerdown)="unassignParticipantOnPointerDown($event, p)" (click)="unassignParticipantOnClick($event, p)"><mat-icon>person_off</mat-icon></button>
+                    <button mat-icon-button type="button" *ngIf="canManageSelectedEvent && !isAssistant(p) && p.assignments?.length" class="action-icon-button danger-icon" aria-label="Desalocar membro da equipe" matTooltip="Desalocar membro da equipe" matTooltipPosition="above" (pointerdown)="unassignParticipantOnPointerDown($event, p)" (click)="unassignParticipantOnClick($event, p)"><mat-icon>person_off</mat-icon></button>
                   </section>
                   <div class="participant-operational-fields">
                     <label
@@ -2060,7 +2083,7 @@ import Swal from "sweetalert2";
                     <input
                       type="checkbox"
                       [checked]="p.paymentDone"
-                      [attr.aria-label]="'Pagamento de ' + (p.user?.name || 'participante')"
+                      [attr.aria-label]="'Pagamento de ' + (p.user?.name || 'membro da equipe')"
                       (change)="changePayment(p, $any($event.target).checked)"
                     />
                     <span>Pago</span></label>
@@ -2086,11 +2109,11 @@ import Swal from "sweetalert2";
                 </mat-card-actions>
               </mat-expansion-panel>
               <p *ngIf="!selected.participations?.length" class="muted">
-                Nenhum participante neste evento.
+                Nenhum membro da equipe neste evento.
               </p>
             </div>
             <section class="absent-section">
-              <h3>Participantes faltosos</h3>
+              <h3>Ausências da equipe</h3>
               <ul class="absent-list">
                 <li class="material-list-item absent-list-item" *ngFor="let p of dashboard?.absent">
                   <div class="absent-item-copy">
@@ -2105,7 +2128,7 @@ import Swal from "sweetalert2";
           >
           <mat-expansion-panel class="event-panel"
             ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Dimensionamento dos Participantes</mat-panel-title
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação da Equipe</mat-panel-title
               ><mat-panel-description
                 >{{ dashboardSpaces.length }} espaços</mat-panel-description
               ></mat-expansion-panel-header
@@ -2119,7 +2142,7 @@ import Swal from "sweetalert2";
                   <div class="space-title-row">
                     <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ spaceTypeLabel(s.type) }})</span></strong>
                     <div class="space-item-summary">
-                      <span>{{ s.assigned }} / {{ s.needed }} fiscais</span>
+                      <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
                       <b [class.good]="s.status === 'COMPLETE'">
                         {{ spaceAllocationStatusLabel(s.status) }}
                       </b>
@@ -2132,7 +2155,7 @@ import Swal from "sweetalert2";
                 </div>
               </div>
               <p *ngIf="!loadingDashboard && !dashboardSpaces.length">
-                Cadastre os espaços para visualizar o dimensionamento.
+                Cadastre os espaços para visualizar a alocação da equipe.
               </p>
             </div></mat-expansion-panel
           >
@@ -2320,7 +2343,7 @@ import Swal from "sweetalert2";
                 (user?.role === "COORDENADOR" ? user?.name : "Não informado")
             }}
           </p>
-          <h2>Escala de participantes</h2>
+          <h2>Escala da equipe</h2>
           <section class="scale-venue" *ngFor="let venue of scaleVenues">
             <div class="scale-building" *ngFor="let building of venue.buildings">
               <table class="scale-table">
@@ -2334,7 +2357,7 @@ import Swal from "sweetalert2";
                   <tr class="scale-column-row">
                     <th scope="col">Andar</th>
                     <th scope="col">Ambiente</th>
-                    <th scope="col">Participante</th>
+                    <th scope="col">Membro da equipe</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2342,7 +2365,7 @@ import Swal from "sweetalert2";
                     <tr *ngFor="let space of floor.spaces">
                       <td class="hierarchy-name">{{ floor.name }}</td>
                       <td class="hierarchy-name">{{ scaleSpaceLabel(space) }}</td>
-                      <td>{{ space.participants.length ? space.participants.join(" | ") : "Sem participante alocado" }}</td>
+                      <td>{{ space.participants.length ? space.participants.join(" | ") : "Sem membro da equipe alocado" }}</td>
                     </tr>
                     <tr *ngIf="!floor.spaces.length" class="scale-empty-row">
                       <td>{{ floor.name }}</td>
@@ -2728,7 +2751,7 @@ export class AppComponent {
                     a.spaceId === space.id || a.space?.id === space.id,
                 ),
               )
-              .map((p: any) => p.user?.name || "Participante"),
+              .map((p: any) => p.user?.name || "Membro da equipe"),
           })),
         })),
       })),
@@ -2924,7 +2947,7 @@ export class AppComponent {
       (
         {
           structure: "a estrutura de locais e espaços",
-          participants: "o cadastro de participantes",
+          participants: "o cadastro da equipe",
           functions: "o cadastro de funções",
           checklist: "o checklist",
         } as Record<string, string>
@@ -3587,7 +3610,7 @@ export class AppComponent {
           participationId: p.id,
           userId: p.userId,
           user: p.user,
-          name: p.user?.name || "Participante",
+          name: p.user?.name || "Membro da equipe",
           function: a?.function?.name || "Função não informada",
           arrivalTime: a?.arrivalTime,
         };
@@ -3632,7 +3655,7 @@ export class AppComponent {
       (total: number, space: any) => total + this.spaceAssignedCount(space),
       0,
     );
-    return `${assigned}/${needed} participantes alocados`;
+    return `${assigned}/${needed} membros da equipe alocados`;
   }
   fullLocationCode(...parts: any[]) {
     return parts
@@ -3745,19 +3768,19 @@ export class AppComponent {
           this.cancelEditParticipant();
           this.refreshSelectedEvent();
           this.successAlert(
-            "Participante atualizado",
+            "Membro da equipe atualizado",
             `${r.user.name} e seus dados foram atualizados.`,
           );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível atualizar o participante."),
+          this.showError(e, "Não foi possível atualizar o membro da equipe."),
       });
   }
   async deleteParticipant(participant: any) {
     const confirmation = await Swal.fire({
       icon: "warning",
-      title: "Remover participante?",
-      text: `${participant.user?.name || "Participante"} será removido deste evento e suas alocações serão apagadas. A conta continuará ativa.`,
+      title: "Remover membro da equipe?",
+      text: `${participant.user?.name || "Membro da equipe"} será removido deste evento e suas alocações serão apagadas. A conta continuará ativa.`,
       showCancelButton: true,
       confirmButtonText: "Remover do evento",
       cancelButtonText: "Cancelar",
@@ -3776,21 +3799,21 @@ export class AppComponent {
           );
           this.refreshSelectedEvent();
           this.successAlert(
-            "Participante removido",
-            `${participant.user?.name || "Participante"} foi removido deste evento.`,
+            "Membro da equipe removido",
+            `${participant.user?.name || "Membro da equipe"} foi removido deste evento.`,
           );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível remover o participante."),
+          this.showError(e, "Não foi possível remover o membro da equipe."),
       });
   }
   async deleteParticipantData(participant: any) {
-    const confirmation = await Swal.fire({ icon: "warning", title: "Excluir dados solicitados?", text: `${participant.user?.name || "Participante"} solicitou a exclusão dos dados pessoais. Eles serão removidos dos eventos sob sua coordenação.`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318" });
+    const confirmation = await Swal.fire({ icon: "warning", title: "Excluir dados solicitados?", text: `${participant.user?.name || "Membro da equipe"} solicitou a exclusão dos dados pessoais. Eles serão removidos dos eventos sob sua coordenação.`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318" });
     if (!confirmation.isConfirmed) return;
     this.http.delete<any>(`${this.api}/privacy/participants/${participant.userId}`, { headers: this.headers() }).subscribe({ next: () => { this.refreshSelectedEvent(); this.successAlert("Dados removidos", "Os dados foram removidos dos eventos sob sua coordenação."); }, error: (e) => this.showError(e, "Não foi possível processar o pedido de exclusão.") });
   }
   async addParticipant() {
-    const payload = await this.formPopup("Cadastrar participante", [
+    const payload = await this.formPopup("Adicionar membro à equipe", [
       { name: "name", label: "Nome completo", required: true },
       { name: "email", label: "E-mail", type: "email", required: true },
       {
@@ -3839,19 +3862,19 @@ export class AppComponent {
             void Swal.fire({
               icon: "warning",
               title: "Cadastro salvo; e-mail não enviado",
-              text: "A conta foi criada, mas a senha provisória não foi enviada. Verifique o serviço de e-mail e use “Redefinir senha” no participante para tentar novamente.",
+              text: "A conta foi criada, mas a senha provisória não foi enviada. Verifique o serviço de e-mail e use “Redefinir senha” no cadastro do membro da equipe para tentar novamente.",
               confirmButtonText: "OK",
             });
           else
             this.successAlert(
               r.createdAccount
-                ? "Participante cadastrado"
-                : "Participante vinculado",
+                ? "Membro da equipe cadastrado"
+                : "Membro da equipe vinculado",
               `${r.user.name} foi adicionado à escala.`,
             );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível cadastrar o participante."),
+          this.showError(e, "Não foi possível adicionar o membro à equipe."),
       });
   }
   async addVenue() {
@@ -4154,21 +4177,21 @@ export class AppComponent {
       },
       {
         name: "requiredStaff",
-        label: "Participantes necessários",
+        label: "Equipe necessária",
         type: "number",
         min: 0,
         step: 1,
       },
       {
         name: "participationId",
-        label: "Participante para alocar agora (opcional)",
+        label: "Membro da equipe para alocar agora (opcional)",
         type: "select",
         placeholder: "Não alocar agora",
         options: (this.selected.participations || [])
           .filter((p: any) => !(p.assignments || []).length && !this.isAssistant(p))
           .map((p: any) => ({
             value: p.id,
-            label: p.user?.name || "Participante",
+            label: p.user?.name || "Membro da equipe",
           })),
       },
     ]);
@@ -4191,7 +4214,7 @@ export class AppComponent {
           this.refreshSelectedEvent();
           this.successAlert(
             "Ambiente cadastrado",
-            `${r.name} foi adicionado a ${floor.name}.${values.participationId ? " A alocação do participante também foi criada." : ""}`,
+            `${r.name} foi adicionado a ${floor.name}.${values.participationId ? " A alocação do membro da equipe também foi criada." : ""}`,
           );
         },
         error: (e) =>
@@ -4297,7 +4320,7 @@ export class AppComponent {
             p.credentialsDeliveryFailed = false;
             this.successAlert(
               "Senha provisória enviada",
-              "A nova senha provisória foi enviada ao e-mail cadastrado. No próximo acesso, o participante deverá criar uma nova senha pessoal.",
+              "A nova senha provisória foi enviada ao e-mail cadastrado. No próximo acesso, o membro da equipe deverá criar uma nova senha pessoal.",
             );
           } else this.showError(null, r.message || "Falha no envio.");
         },
@@ -4804,7 +4827,7 @@ export class AppComponent {
         this.refreshSelectedEvent();
         this.successAlert(
           wasAssistant ? "Assistente removido" : "Assistente designado",
-          `${p.user?.name || "Participante"} foi atualizado.`,
+          `${p.user?.name || "Membro da equipe"} foi atualizado.`,
         );
       },
       error: (e) =>
@@ -4848,7 +4871,7 @@ export class AppComponent {
       return;
     }
     const values = await this.formPopup(
-      `Definir alocação para ${p.user?.name || "participante"}`,
+      `Definir alocação para ${p.user?.name || "membro da equipe"}`,
       [
         {
           name: "spaceId",
@@ -4891,7 +4914,7 @@ export class AppComponent {
           this.refreshSelectedEvent();
           this.successAlert(
             "Alocação definida",
-            "O participante foi alocado em um único ambiente.",
+            "O membro da equipe foi alocado em um único ambiente.",
           );
         },
         error: (e) => this.showError(e, "Não foi possível definir a alocação."),
@@ -4945,7 +4968,7 @@ export class AppComponent {
             toast: true,
             position: "top-end",
             icon: "success",
-            title: `${assignment.name || "Participante"} desalocado`,
+            title: `${assignment.name || "Membro da equipe"} desalocado`,
             text: "A alocação foi removida e a tela foi atualizada.",
             showConfirmButton: false,
             timer: 2200,
@@ -4956,14 +4979,14 @@ export class AppComponent {
           this.unassigningAssignmentId = null;
           if (participation) participation.assignments = previousAssignments;
           this.refreshSelectedEvent();
-          this.showError(error, "Não foi possível desalocar o participante deste ambiente.");
+          this.showError(error, "Não foi possível desalocar o membro da equipe deste ambiente.");
         },
       });
   }
   unassignParticipant(participant: any) {
     const userId = String(participant?.userId || participant?.user?.id || "");
     if (!this.selected?.id || !userId) {
-      this.showError(null, "Não foi possível identificar o participante desta alocação.");
+      this.showError(null, "Não foi possível identificar o membro da equipe desta alocação.");
       return;
     }
     if (this.unassigningAssignmentId) return;
@@ -4981,7 +5004,7 @@ export class AppComponent {
             toast: true,
             position: "top-end",
             icon: "success",
-            title: `${participant.user?.name || participant.name || "Participante"} desalocado`,
+            title: `${participant.user?.name || participant.name || "Membro da equipe"} desalocado`,
             showConfirmButton: false,
             timer: 2200,
             timerProgressBar: true,
@@ -5034,7 +5057,7 @@ export class AppComponent {
     const result = await Swal.fire<any>({
       title: "Confirmar pagamento",
       html: `<div class="payment-receipt-popup">
-        <p>Confirme o pagamento de <strong>${this.escapePopupHtml(participant.user?.name || "participante")}</strong>. O comprovante é opcional.</p>
+        <p>Confirme o pagamento de <strong>${this.escapePopupHtml(participant.user?.name || "membro da equipe")}</strong>. O comprovante é opcional.</p>
         <label for="payment-receipt-file">Comprovante (PDF ou imagem)<input id="payment-receipt-file" type="file" accept="application/pdf,image/*"></label>
         <small id="payment-receipt-hint">${participant.paymentReceipt ? `Comprovante atual: ${this.escapePopupHtml(participant.paymentReceipt.fileName)}. Se não escolher outro, ele será mantido.` : "Comprovante não anexado. Você pode confirmar sem arquivo."}</small>
       </div>`,

@@ -270,6 +270,24 @@ input:focus {
   font: 700 20px Manrope;
   margin: 6px 0;
 }
+.event-heading-icon,
+.payment-heading-icon,
+.operation-heading-icon {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  color: #147a4b;
+  font-size: 22px;
+  vertical-align: middle;
+}
+.welcome h1 .event-heading-icon,
+.welcome h1 .payment-heading-icon,
+.welcome h1 .operation-heading-icon {
+  width: 30px;
+  height: 30px;
+  font-size: 30px;
+}
 .section-title > span {
   color: #78847c;
   font-size: 13px;
@@ -497,7 +515,7 @@ input:focus {
 .event-foot button {
   border: 0;
   background: none;
-  color: #147a4b;
+  color: #000;
   font-weight: 700;
   cursor: pointer;
 }
@@ -705,6 +723,10 @@ input:focus {
 .side-nav button:hover,
 .side-nav button.active {
   background: #eaf6ef;
+  color: #000;
+}
+.side-nav button:hover mat-icon,
+.side-nav button.active mat-icon {
   color: #147a4b;
 }
 .app-layout .content {
@@ -728,18 +750,30 @@ input:focus {
   gap: 10px;
   cursor: pointer;
 }
+.operation-choice-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.operation-choice-title h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .operation-choice h3 {
-  margin: 5px 0;
+  margin: 0;
 }
 .operation-cta {
-  color: #147a4b;
+  color: #000;
   font-weight: 700;
   font-size: 13px;
 }
 .text-button {
   border: 0;
   background: none;
-  color: #147a4b;
+  color: #000;
   font-weight: 700;
   cursor: pointer;
   padding: 8px;
@@ -784,11 +818,14 @@ input:focus {
 .secondary-action {
   border: 1px solid #b9d9c6;
   background: #f5fbf7;
-  color: #147a4b;
+  color: #000 !important;
   border-radius: 9px;
   padding: 11px 16px;
   font-weight: 700;
   cursor: pointer;
+}
+.secondary-action:not(.danger-icon) mat-icon {
+  color: #147a4b;
 }
 .entry-form {
   margin: 18px 0 26px;
@@ -2122,7 +2159,7 @@ input:focus {
   color: #53635a;
 }
 .side-nav button.crud-nav.active {
-  color: #126b42;
+  color: #000;
   background: #e7f5ec;
 }
 .crud-instruction {
@@ -2250,6 +2287,7 @@ input:focus {
   flex: 0 0 auto;
   align-items: center;
   margin-left: auto;
+  margin-right: 12px;
   position: relative;
   z-index: 1;
 }
@@ -2258,6 +2296,9 @@ input:focus {
 }
 .event-panel.mailbag-panel {
   background: #f8faf8;
+}
+.mailbag-header-action {
+  margin-right: 12px;
 }
 .event-panel .location-panel {
   margin: 0;
@@ -3090,7 +3131,7 @@ canvas {
   border: 1px solid #b9d9c6;
   border-radius: 9px;
   background: #f5fbf7;
-  color: #147a4b;
+  color: #000;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -3195,5 +3236,5 @@ canvas {
   background: transparent !important;
 }
 .shell button.primary:not(.save-action) {
-  color: #147a4b !important;
+  color: #000 !important;
 }
