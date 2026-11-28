@@ -809,7 +809,7 @@ import Swal from "sweetalert2";
               <div class="form-grid">
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="profileDraft.name" required /></label>
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="profile.email" disabled /></label>
-                <label><span class="profile-field-label"><mat-icon aria-hidden="true">call</mat-icon>Telefone</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
+                <label><span class="profile-field-label"><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>Telefone</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
               </div>
               <p class="muted profile-role">Perfil: {{ profile.role }}</p>
             </section>
@@ -1008,6 +1008,36 @@ import Swal from "sweetalert2";
                   <strong>{{ e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "A definir" }}</strong>
                 </div>
               </div>
+              <ul
+                class="assistant-list event-team-list"
+                *ngIf="e.coordinator?.name || e.assistants?.length"
+                aria-label="Equipe de coordenação"
+              >
+                <li *ngIf="e.coordinator?.name">
+                  <div class="assistant-card-header">
+                    <strong class="assistant-card-name">
+                      <mat-icon aria-hidden="true">account_circle</mat-icon>
+                      {{ e.coordinator.name }}
+                    </strong>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    <span>Coordenador responsável</span>
+                  </div>
+                </li>
+                <li *ngFor="let assistant of e.assistants">
+                  <div class="assistant-card-header">
+                    <strong class="assistant-card-name">
+                      <mat-icon aria-hidden="true">account_circle</mat-icon>
+                      {{ assistant.user?.name || "Assistente" }}
+                    </strong>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">location_on</mat-icon>
+                    <span>Alocação: {{ assistant.floor ? assistant.floor.venue + " · " + assistant.floor.name : "Andar não definido" }}</span>
+                  </div>
+                </li>
+              </ul>
               <div class="event-shift-details" *ngIf="e.scheduleDetails as schedule">
                 <article *ngIf="schedule.morning as morning">
                   <h4>Manhã</h4>
@@ -1228,18 +1258,23 @@ import Swal from "sweetalert2";
           </div>
           <div class="stats">
             <article>
-              <span>Equipe necessária</span
+              <span class="stats-label"
+                ><mat-icon aria-hidden="true">person_add</mat-icon>Equipe necessária</span
               ><b>{{ dashboard?.participantsNeeded || 0 }}</b>
             </article>
             <article>
-              <span>Equipe alocada</span
+              <span class="stats-label"
+                ><mat-icon aria-hidden="true">groups</mat-icon>Equipe alocada</span
               ><b>{{ dashboard?.participantsAssigned || 0 }}</b>
             </article>
             <article>
-              <span>Espaços</span><b>{{ dashboardSpaces.length }}</b>
+              <span class="stats-label"
+                ><mat-icon aria-hidden="true">meeting_room</mat-icon>Espaços</span
+              ><b>{{ dashboardSpaces.length }}</b>
             </article>
             <article>
-              <span>Checklist concluído</span
+              <span class="stats-label"
+                ><mat-icon aria-hidden="true">checklist</mat-icon>Checklist concluído</span
               ><b
                 >{{ dashboard?.checklist?.checked || 0 }} /
                 {{ dashboard?.checklist?.total || 0 }}</b
@@ -1818,35 +1853,50 @@ import Swal from "sweetalert2";
                 membros</mat-panel-description
               ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
             >
-            <div class="section-title"><h3>Assistentes da coordenação</h3></div>
-            <p *ngIf="!selected.assistants?.length" class="muted">
-              Nenhum assistente designado.
-            </p>
-            <ul class="assistant-list">
-              <li *ngFor="let a of selected.assistants">
-                <div class="assistant-card-header">
-                  <strong class="assistant-card-name">
-                    <mat-icon aria-hidden="true">account_circle</mat-icon>
-                    {{ a.user?.name || "Assistente" }}
-                  </strong>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    class="action-icon-button edit-icon-action"
-                    aria-label="Alterar alocação do assistente"
-                    matTooltip="Alterar alocação"
-                    (click)="editAssistantFloor(a)"
-                  >
-                    <mat-icon>edit_location_alt</mat-icon>
-                  </button>
-                </div>
-                <div class="assistant-card-allocation">
-                  <mat-icon aria-hidden="true">location_on</mat-icon>
-                  <span>Alocação: {{ assistantFloorLabel(a) }}</span>
-                </div>
-              </li>
-            </ul>
-            <div class="section-title"><h3>Equipe cadastrada</h3></div>
+            <div class="team-allocation-section">
+              <mat-expansion-panel class="event-panel"
+                ><mat-expansion-panel-header
+                  ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação</mat-panel-title
+                  ><mat-panel-description
+                    >{{ dashboardSpaces.length }} espaços</mat-panel-description
+                  ></mat-expansion-panel-header
+                >
+                <div class="space-list">
+                  <p *ngIf="loadingDashboard" role="status">
+                    Carregando dimensionamento…
+                  </p>
+                  <div class="material-list-item space-list-item" *ngFor="let s of dashboardSpaces">
+                    <div class="space-item-copy">
+                      <div class="space-title-row">
+                        <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ spaceTypeLabel(s.type) }})</span></strong>
+                        <div class="space-item-summary">
+                          <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
+                          <b [class.good]="s.status === 'COMPLETE'">
+                            {{ spaceAllocationStatusLabel(s.status) }}
+                          </b>
+                        </div>
+                      </div>
+                      <span class="space-assignee-row" *ngFor="let p of participantsAtSpace(s)">
+                        <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + formatBrazilianTime(p.arrivalTime) : "" }}</small>
+                        <button mat-button type="button" *ngIf="user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="unassignOnPointerDown($event, p)" (click)="unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
+                      </span>
+                    </div>
+                  </div>
+                  <p *ngIf="!loadingDashboard && !dashboardSpaces.length">
+                    Cadastre os espaços para visualizar a alocação da equipe.
+                  </p>
+                </div></mat-expansion-panel
+              >
+            </div>
+            <mat-expansion-panel class="event-panel team-participant-list-panel">
+              <mat-expansion-panel-header>
+                <mat-panel-title class="event-panel-title">
+                  <mat-icon aria-hidden="true">groups</mat-icon>Listagem
+                </mat-panel-title>
+                <mat-panel-description>
+                  {{ selected.participations?.length || 0 }} membros
+                </mat-panel-description>
+              </mat-expansion-panel-header>
             <div class="participant-list participant-expansion-list">
               <mat-expansion-panel
                 class="participant-entry"
@@ -2005,7 +2055,7 @@ import Swal from "sweetalert2";
                       <strong>{{ p.user?.email || "Não informado" }}</strong>
                     </div>
                     <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
-                      <span><mat-icon aria-hidden="true">call</mat-icon>Telefone</span>
+                      <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>Telefone</span>
                       <strong>{{ p.user?.phone ? formatBrazilianPhone(p.user.phone) : "Não informado" }}</strong>
                     </div>
                     <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
@@ -2083,8 +2133,9 @@ import Swal from "sweetalert2";
                     <input
                       type="checkbox"
                       [checked]="p.paymentDone"
+                      [disabled]="p.attendance !== 'PRESENTE' && !p.paymentDone"
                       [attr.aria-label]="'Pagamento de ' + (p.user?.name || 'membro da equipe')"
-                      (change)="changePayment(p, $any($event.target).checked)"
+                      (change)="changePayment(p, $any($event.target).checked, $any($event.target))"
                     />
                     <span>Pago</span></label>
                   </div>
@@ -2112,8 +2163,9 @@ import Swal from "sweetalert2";
                 Nenhum membro da equipe neste evento.
               </p>
             </div>
+            </mat-expansion-panel>
             <section class="absent-section">
-              <h3>Ausências da equipe</h3>
+              <h4>Ausências</h4>
               <ul class="absent-list">
                 <li class="material-list-item absent-list-item" *ngFor="let p of dashboard?.absent">
                   <div class="absent-item-copy">
@@ -2125,39 +2177,6 @@ import Swal from "sweetalert2";
               </ul>
               <p *ngIf="!dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
             </section></mat-expansion-panel
-          >
-          <mat-expansion-panel class="event-panel"
-            ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação da Equipe</mat-panel-title
-              ><mat-panel-description
-                >{{ dashboardSpaces.length }} espaços</mat-panel-description
-              ></mat-expansion-panel-header
-            >
-            <div class="space-list">
-              <p *ngIf="loadingDashboard" role="status">
-                Carregando dimensionamento…
-              </p>
-              <div class="material-list-item space-list-item" *ngFor="let s of dashboardSpaces">
-                <div class="space-item-copy">
-                  <div class="space-title-row">
-                    <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ spaceTypeLabel(s.type) }})</span></strong>
-                    <div class="space-item-summary">
-                      <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
-                      <b [class.good]="s.status === 'COMPLETE'">
-                        {{ spaceAllocationStatusLabel(s.status) }}
-                      </b>
-                    </div>
-                  </div>
-                  <span class="space-assignee-row" *ngFor="let p of participantsAtSpace(s)">
-                    <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + formatBrazilianTime(p.arrivalTime) : "" }}</small>
-                    <button mat-button type="button" *ngIf="user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="unassignOnPointerDown($event, p)" (click)="unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
-                  </span>
-                </div>
-              </div>
-              <p *ngIf="!loadingDashboard && !dashboardSpaces.length">
-                Cadastre os espaços para visualizar a alocação da equipe.
-              </p>
-            </div></mat-expansion-panel
           >
           <mat-expansion-panel
             class="event-panel"
@@ -5041,8 +5060,15 @@ export class AppComponent {
           this.showError(e, "Não foi possível atualizar a presença."),
       });
   }
-  changePayment(participant: any, paymentDone: boolean) {
+  changePayment(
+    participant: any,
+    paymentDone: boolean,
+    input: HTMLInputElement,
+  ) {
+    const previousPaymentStatus = !!participant.paymentDone;
+    input.checked = previousPaymentStatus;
     if (!this.selected?.id) return;
+    if (paymentDone === previousPaymentStatus) return;
     if (paymentDone) {
       void this.setPaymentFromReport(this.selected, participant, true);
       return;

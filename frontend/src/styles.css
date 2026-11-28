@@ -49,6 +49,9 @@ input {
   width: 44px;
   height: 44px;
   flex: 0 0 auto;
+  filter:
+    drop-shadow(0 5px 8px rgb(20 122 75 / 22%))
+    drop-shadow(0 1px 2px rgb(27 55 39 / 18%));
 }
 .event-icon {
   background: #dff4e8;
@@ -1680,6 +1683,19 @@ input:focus {
 .absent-section h3 {
   margin: 0 0 10px;
 }
+.team-allocation-section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-top: 16px;
+}
+.team-allocation-section > .event-panel {
+  margin: 0;
+  background-color: #fff;
+}
+.team-allocation-section > .event-panel .mat-expansion-panel-body {
+  background-color: #fff;
+}
 .absent-item-copy small {
   color: #758078;
 }
@@ -1972,6 +1988,12 @@ input:focus {
   font-size: 16px;
   line-height: 16px;
 }
+.whatsapp-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: #25a85a;
+}
 .profile-field-label .profile-field-help {
   flex: 0 0 16px;
   margin-left: 2px;
@@ -2100,6 +2122,9 @@ input:focus {
   gap: 10px;
   list-style: none;
   padding: 0;
+}
+.event-team-list {
+  margin: 0;
 }
 .assistant-list li {
   display: flex;
@@ -2260,6 +2285,14 @@ input:focus {
 .event-panel .mat-expansion-panel-header {
   min-height: 64px;
   padding: 0 20px;
+}
+.team-participant-list-panel,
+.team-participant-list-panel .mat-expansion-panel,
+.team-participant-list-panel .mat-expansion-panel-header,
+.team-participant-list-panel .mat-expansion-panel-content,
+.team-participant-list-panel .mat-expansion-panel-content-wrapper,
+.team-participant-list-panel .mat-expansion-panel-body {
+  background-color: #fff;
 }
 .event-panel .mat-expansion-panel-header-title {
   font: 700 15px Manrope;
