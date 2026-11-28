@@ -497,7 +497,7 @@ import Swal from "sweetalert2";
             "
             (click)="navigateToCrud('mailbags')"
           >
-            <mat-icon aria-hidden="true">local_shipping</mat-icon> Malotes
+            <mat-icon aria-hidden="true">markunread_mailbox</mat-icon> Malotes
           </button>
           <button
             class="crud-nav"
@@ -568,6 +568,12 @@ import Swal from "sweetalert2";
                 class="operation-heading-icon"
                 aria-hidden="true"
                 >local_shipping</mat-icon
+              >
+              <mat-icon
+                *ngIf="activeSection === 'profile'"
+                class="profile-heading-icon"
+                aria-hidden="true"
+                >person</mat-icon
               >
               {{
                 activeSection === "dashboard"
@@ -1298,7 +1304,7 @@ import Swal from "sweetalert2";
             (expandedChange)="expandedPanels.mailbags = $event"
             *ngIf="canManageSelectedEvent"
             ><mat-expansion-panel-header
-              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">local_shipping</mat-icon>Malotes</mat-panel-title
+              ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title
               ><mat-panel-description>{{
                 selected.operationStatus === "EM_ANDAMENTO"
                   ? "Em andamento"

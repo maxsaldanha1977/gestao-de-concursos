@@ -275,7 +275,8 @@ input:focus {
 }
 .event-heading-icon,
 .payment-heading-icon,
-.operation-heading-icon {
+.operation-heading-icon,
+.profile-heading-icon {
   display: inline-block;
   width: 22px;
   height: 22px;
@@ -286,7 +287,8 @@ input:focus {
 }
 .welcome h1 .event-heading-icon,
 .welcome h1 .payment-heading-icon,
-.welcome h1 .operation-heading-icon {
+.welcome h1 .operation-heading-icon,
+.welcome h1 .profile-heading-icon {
   width: 30px;
   height: 30px;
   font-size: 30px;
