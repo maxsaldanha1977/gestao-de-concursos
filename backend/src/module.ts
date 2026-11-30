@@ -19,6 +19,11 @@ import {
   OnModuleInit,
   NotFoundException,
   ConflictException,
+  Logger,
+  ServiceUnavailableException,
+  OnModuleDestroy,
+  Query,
+  Res,
 } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { tap } from "rxjs/operators";
@@ -26,7 +31,13 @@ import { JwtModule, JwtService } from "@nestjs/jwt";
 import { PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import * as nodemailer from "nodemailer";
-import { randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { Type } from "class-transformer";
 import {
   IsEmail,
@@ -35,6 +46,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  isEmail,
   Min,
   MinLength,
   ValidateNested,
@@ -104,6 +116,43 @@ class Db extends PrismaClient implements OnModuleInit {
     });
   }
 }
+const defaultCoordinatorFunctionNames = [
+  "Fiscal de Sala",
+  "Chefe de Sala",
+  "Fiscal Volante",
+  "Fiscal de Banheiro",
+  "Fiscal Aplicador",
+];
+async function getCoordinatorFunctions(db: Db, coordinatorId: string) {
+  let functions = await db.coordinatorFunction.findMany({
+    where: { coordinatorId },
+    orderBy: { name: "asc" },
+  });
+  if (!functions.length) {
+    await db.coordinatorFunction.createMany({
+      data: defaultCoordinatorFunctionNames.map((name) => ({
+        coordinatorId,
+        name,
+      })),
+      skipDuplicates: true,
+    });
+    functions = await db.coordinatorFunction.findMany({
+      where: { coordinatorId },
+      orderBy: { name: "asc" },
+    });
+  }
+  return functions;
+}
+function parseFunctionPayAmount(value: any): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0)
+    throw new BadRequestException(
+      "O valor do pagamento deve ser zero ou maior.",
+    );
+  return amount;
+}
 class LoginDto {
   @IsEmail() email!: string;
   @MinLength(8) password!: string;
@@ -126,16 +175,33 @@ class CreateCoordinatorDto {
   @IsString() @MinLength(2) name!: string;
   @Type(() => Number) @IsNumber() @Min(0) monthlyFee!: number;
 }
-class EventParticipantDto {
+class CoordinatorParticipantDto {
   @IsEmail() email!: string;
-  @IsString() name!: string;
+  @IsString() @MinLength(2) name!: string;
+  @IsOptional() @IsString() cpf?: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsOptional() @IsString() pixKey?: string;
+  @IsOptional() @IsString() pixKeyType?: string;
+}
+class ParticipantFormSubmissionDto {
+  @IsEmail() coordinatorEmail!: string;
+  @IsString() @MinLength(2) name!: string;
+  @IsEmail() email!: string;
+  @IsString() cpf!: string;
+  @IsString() phone!: string;
+  @IsOptional() @IsString() pixKey?: string;
+  @IsOptional() @IsString() pixKeyType?: string;
+  @IsOptional() @IsString() responseId?: string;
+}
+class AssignEventParticipantDto {
+  @IsString() userId!: string;
   @IsString() spaceId!: string;
   @IsOptional() @IsString() functionId?: string;
-  @IsOptional() @IsString() password?: string;
 }
 class UpdateEventParticipantDto {
   @IsEmail() email!: string;
   @IsString() name!: string;
+  @IsOptional() @IsString() cpf?: string;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() pixKey?: string;
   @IsOptional() @IsString() pixKeyType?: string;
@@ -186,11 +252,263 @@ class EventDto {
   @Type(() => EventScheduleDetailsDto)
   scheduleDetails?: EventScheduleDetailsDto;
 }
+function timeInMinutes(value: unknown): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || ""));
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+}
+function eventTimeRanges(event: any): Array<[number, number]> {
+  const schedule = event.scheduleDetails as Record<string, any> | null;
+  const ranges = ["morning", "afternoon"].flatMap((shiftName) => {
+    const shift = schedule?.[shiftName];
+    if (!shift) return [];
+    const start =
+      timeInMinutes(shift.teamArrival) ??
+      timeInMinutes(shift.coordinatorArrival) ??
+      timeInMinutes(shift.venueCheck) ??
+      timeInMinutes(shift.gatesOpen) ??
+      timeInMinutes(shift.examStart);
+    const end =
+      timeInMinutes(shift.examEndWithExtraTime) ??
+      timeInMinutes(shift.examEndWithoutExtraTime) ??
+      timeInMinutes(shift.exitWithQuestionBooklet) ??
+      timeInMinutes(shift.exitWithoutQuestionBooklet);
+    if (start === null && end === null) return [];
+    const normalizedStart = start ?? 0;
+    let normalizedEnd = end ?? 24 * 60;
+    if (normalizedEnd <= normalizedStart) normalizedEnd += 24 * 60;
+    return [[normalizedStart, normalizedEnd] as [number, number]];
+  });
+  if (ranges.length) return ranges;
+  const start =
+    timeInMinutes(event.teamArrival) ?? timeInMinutes(event.entryTime);
+  const end =
+    timeInMinutes(event.teamDeparture) ??
+    timeInMinutes(event.exitExtra) ??
+    timeInMinutes(event.exitNormal);
+  if (start === null && end === null) return [[0, 24 * 60]];
+  const normalizedStart = start ?? 0;
+  let normalizedEnd = end ?? 24 * 60;
+  if (normalizedEnd <= normalizedStart) normalizedEnd += 24 * 60;
+  return [[normalizedStart, normalizedEnd]];
+}
+function eventsOverlap(first: any, second: any): boolean {
+  if (!first.date || !second.date) return false;
+  if (
+    first.date.toISOString().slice(0, 10) !==
+    second.date.toISOString().slice(0, 10)
+  )
+    return false;
+  return eventTimeRanges(first).some(([firstStart, firstEnd]) =>
+    eventTimeRanges(second).some(
+      ([secondStart, secondEnd]) =>
+        firstStart < secondEnd && secondStart < firstEnd,
+    ),
+  );
+}
+function participantPixDetails(keyInput: unknown, typeInput: unknown) {
+  const pixKey = String(keyInput || "").trim();
+  const pixKeyType = String(typeInput || "").toUpperCase();
+  if (pixKey) {
+    const digits = pixKey.replace(/\D/g, "");
+    const valid =
+      pixKeyType === "EMAIL"
+        ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pixKey)
+        : pixKeyType === "CPF"
+          ? digits.length === 11
+          : pixKeyType === "CNPJ"
+            ? digits.length === 14
+            : pixKeyType === "TELEFONE"
+              ? digits.length >= 10 && digits.length <= 13
+              : pixKeyType === "ALEATORIA"
+                ? /^[a-f0-9-]{32,36}$/i.test(pixKey)
+                : false;
+    if (!valid)
+      throw new BadRequestException(
+        "Chave Pix inválida para o tipo selecionado",
+      );
+  } else if (pixKeyType)
+    throw new BadRequestException(
+      "Informe a chave Pix ou remova o tipo selecionado",
+    );
+  return {
+    pixKey: pixKey || null,
+    pixKeyType: pixKey ? pixKeyType : null,
+  };
+}
+function normalizeParticipantCpf(value: unknown): string | null {
+  const cpf = String(value || "").replace(/\D/g, "");
+  if (!cpf) return null;
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf))
+    throw new BadRequestException("Informe um CPF válido.");
+  for (let checkIndex = 9; checkIndex <= 10; checkIndex++) {
+    let sum = 0;
+    for (let index = 0; index < checkIndex; index++)
+      sum += Number(cpf[index]) * (checkIndex + 1 - index);
+    const remainder = (sum * 10) % 11;
+    const checkDigit = remainder === 10 ? 0 : remainder;
+    if (Number(cpf[checkIndex]) !== checkDigit)
+      throw new BadRequestException("Informe um CPF válido.");
+  }
+  return cpf;
+}
 class ProfileDto {
   @IsString() name!: string;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() pixKey?: string;
   @IsOptional() @IsString() pixKeyType?: string;
+}
+class ParticipantRegistrationLinksDto {
+  @IsString() @MinLength(12) participantRegistrationFormUrl!: string;
+  @IsString() @MinLength(12) participantRegistrationSheetUrl!: string;
+  @IsString() @MinLength(12) participantRegistrationFormEditUrl!: string;
+}
+function getParticipantRegistrationApiBaseUrl() {
+  const value = String(
+    process.env.PARTICIPANT_API_PUBLIC_BASE_URL || "",
+  ).trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const path = url.pathname.replace(/\/+$/, "");
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !path.endsWith("/api/v1")
+    )
+      return null;
+    return `${url.origin}${path}`;
+  } catch {
+    return null;
+  }
+}
+function hashParticipantFormToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+function getGoogleOAuthRedirectUrl() {
+  const apiBaseUrl = getParticipantRegistrationApiBaseUrl();
+  return apiBaseUrl ? `${apiBaseUrl}/google-forms/oauth/callback` : null;
+}
+function getGoogleFormEditDetails(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new BadRequestException("Informe o link de edição do Google Forms.");
+  }
+  const match = url.pathname.match(
+    /^\/forms\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)\/edit\/?$/,
+  );
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "docs.google.com" ||
+    url.username ||
+    url.password ||
+    !match
+  )
+    throw new BadRequestException(
+      "Use o link de edição do formulário (docs.google.com/forms/d/.../edit).",
+    );
+  return { url: url.toString(), id: match[1] };
+}
+function googleTokenEncryptionKey() {
+  return createHash("sha256")
+    .update(`${jwtSecret}:google-forms-refresh-token`)
+    .digest();
+}
+function encryptGoogleRefreshToken(token: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", googleTokenEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(token, "utf8"),
+    cipher.final(),
+  ]);
+  return [
+    "v1",
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    ciphertext.toString("base64url"),
+  ].join(".");
+}
+function decryptGoogleRefreshToken(value: string) {
+  const [version, encodedIv, encodedTag, encodedCiphertext] = value.split(".");
+  if (version !== "v1" || !encodedIv || !encodedTag || !encodedCiphertext)
+    throw new Error("Token Google salvo em formato inválido.");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    googleTokenEncryptionKey(),
+    Buffer.from(encodedIv, "base64url"),
+  );
+  decipher.setAuthTag(Buffer.from(encodedTag, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(encodedCiphertext, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+}
+function googleFormQuestionMap(form: any): Record<string, string> {
+  const questionMap: Record<string, string> = {};
+  for (const item of form.items || []) {
+    const questionId = item.questionItem?.question?.questionId;
+    const title = String(item.title || "").trim();
+    if (questionId && title) questionMap[String(questionId)] = title;
+  }
+  const requiredTitles = ["Nome completo", "E-mail", "CPF", "WhatsApp"];
+  const availableTitles = new Set(Object.values(questionMap));
+  const missing = requiredTitles.filter((title) => !availableTitles.has(title));
+  if (missing.length)
+    throw new BadRequestException(
+      `O formulário precisa conter estas perguntas: ${missing.join(", ")}.`,
+    );
+  return questionMap;
+}
+function normalizeGoogleFormPixType(value: unknown) {
+  const normalized = String(value || "").trim().toLocaleLowerCase("pt-BR");
+  const types: Record<string, string> = {
+    cpf: "CPF",
+    cnpj: "CNPJ",
+    telefone: "TELEFONE",
+    "e-mail": "EMAIL",
+    email: "EMAIL",
+    aleatória: "ALEATORIA",
+    aleatoria: "ALEATORIA",
+  };
+  return types[normalized] || String(value || "").trim().toUpperCase();
+}
+function validateGoogleResourceUrl(value: string, resource: "form" | "sheet") {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new BadRequestException("Informe um link válido do Google.");
+  }
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new BadRequestException("O link deve usar HTTPS.");
+  const validForm =
+    resource === "form" &&
+    ((url.hostname === "forms.gle" &&
+      /^\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)) ||
+      (url.hostname === "docs.google.com" &&
+        /^\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+\/(?:viewform|edit)\/?$/.test(
+          url.pathname,
+        )));
+  const validSheet =
+    resource === "sheet" &&
+    url.hostname === "docs.google.com" &&
+    /^\/spreadsheets\/d\/[A-Za-z0-9_-]+(?:\/(?:edit|view))?\/?$/.test(
+      url.pathname,
+    );
+  if (!validForm && !validSheet)
+    throw new BadRequestException(
+      resource === "form"
+        ? "Informe o link público de um formulário do Google Forms."
+        : "Informe o link de uma planilha do Google Sheets.",
+    );
+  return url.toString();
 }
 @Injectable()
 class AuthGuard implements CanActivate {
@@ -248,6 +566,48 @@ class AuthGuard implements CanActivate {
       if (e instanceof ForbiddenException) throw e;
       throw new UnauthorizedException();
     }
+  }
+}
+@Injectable()
+class ParticipantFormWebhookGuard implements CanActivate {
+  constructor(private db: Db) {}
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest();
+    const supplied = String(req.headers["x-participant-form-token"] || "");
+    if (supplied) {
+      const coordinator = await this.db.user.findFirst({
+        where: {
+          participantFormTokenHash: hashParticipantFormToken(supplied),
+          role: "COORDENADOR",
+          active: true,
+        },
+        select: { id: true },
+      });
+      if (coordinator) {
+        req.participantFormCoordinatorId = coordinator.id;
+        return true;
+      }
+    }
+    const expected = process.env.PARTICIPANT_FORM_WEBHOOK_TOKEN || "";
+    if (!expected) {
+      const configuredCoordinators = await this.db.user.count({
+        where: { participantFormTokenHash: { not: null }, role: "COORDENADOR" },
+      });
+      if (configuredCoordinators === 0)
+        throw new ServiceUnavailableException(
+          "A integração do formulário ainda não está configurada.",
+        );
+      throw new UnauthorizedException("Token de integração inválido.");
+    }
+    const expectedBytes = Buffer.from(expected);
+    const suppliedBytes = Buffer.from(supplied);
+    if (
+      expectedBytes.length !== suppliedBytes.length ||
+      !timingSafeEqual(expectedBytes, suppliedBytes)
+    )
+      throw new UnauthorizedException("Token de integração inválido.");
+    req.participantFormCoordinatorId = null;
+    return true;
   }
 }
 @Injectable()
@@ -413,6 +773,47 @@ class EventsController {
     private db: Db,
     private api: Api,
   ) {}
+  private async ensureNoScheduleConflict(
+    event: any,
+    userId: string,
+  ) {
+    if (!event.date) return;
+    const date = event.date.toISOString().slice(0, 10);
+    const start = new Date(`${date}T00:00:00.000Z`);
+    const end = new Date(`${date}T23:59:59.999Z`);
+    const existing = await this.db.participation.findMany({
+      where: {
+        userId,
+        eventId: { not: event.id },
+        assignments: { some: {} },
+        event: {
+          date: { gte: start, lte: end },
+        },
+      },
+      include: {
+        event: {
+          select: {
+            id: true,
+            name: true,
+            date: true,
+            scheduleDetails: true,
+            teamArrival: true,
+            teamDeparture: true,
+            entryTime: true,
+            exitNormal: true,
+            exitExtra: true,
+          },
+        },
+      },
+    });
+    const conflict = existing.find((participation) =>
+      eventsOverlap(event, participation.event),
+    );
+    if (conflict)
+      throw new ConflictException(
+        "Este participante já está alocado em outro evento no mesmo horário.",
+      );
+  }
   @Get() async list(@Req() r: any) {
     if (r.user.role === "MASTER")
       throw new ForbiddenException(
@@ -465,6 +866,7 @@ class EventsController {
                 id: true,
                 name: true,
                 email: true,
+                cpf: true,
                 phone: true,
                 pixKey: true,
                 pixKeyType: true,
@@ -557,6 +959,10 @@ class EventsController {
   @Post() async create(@Req() r: any, @Body() d: EventDto) {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const { date, paymentDate, scheduleDetails, ...rest } = d;
+    const coordinatorFunctions = await getCoordinatorFunctions(
+      this.db,
+      r.user.sub,
+    );
     return this.db.event.create({
       data: {
         ...rest,
@@ -567,13 +973,12 @@ class EventsController {
         paymentDate: paymentDate ? new Date(paymentDate) : undefined,
         coordinatorId: r.user.sub,
         functions: {
-          create: [
-            "Fiscal de Sala",
-            "Chefe de Sala",
-            "Fiscal Volante",
-            "Fiscal de Banheiro",
-            "Fiscal Aplicador",
-          ].map((name) => ({ name })),
+          create: coordinatorFunctions
+            .filter((jobFunction) => jobFunction.active)
+            .map((jobFunction) => ({
+              name: jobFunction.name,
+              coordinatorFunctionId: jobFunction.id,
+            })),
         },
       },
     });
@@ -862,7 +1267,7 @@ class EventsController {
     @Param("floorId") floorId: string,
     @Body() b: any,
   ) {
-    await this.api.scoped(r.user, id);
+    const event = await this.api.scoped(r.user, id);
     const floor = await this.db.floor.findFirst({
       where: { id: floorId, venue: { eventId: id } },
     });
@@ -911,6 +1316,11 @@ class EventsController {
             "O participante já possui uma alocação. Escolha outro participante ou crie o ambiente sem alocar agora.",
           );
         if (participation)
+          await this.ensureNoScheduleConflict(
+            event,
+            participation.userId,
+          );
+        if (participation)
           jobFunction =
             (await tx.jobFunction.findFirst({
               where: { eventId: id, active: true, name: "Fiscal de Sala" },
@@ -952,7 +1362,7 @@ class EventsController {
     @Param("spaceId") spaceId: string,
     @Body() b: any,
   ) {
-    await this.api.scoped(r.user, id);
+    const event = await this.api.scoped(r.user, id);
     const space = await this.db.space.findFirst({
       where: { id: spaceId, floorId, floor: { venue: { eventId: id } } },
     });
@@ -1008,6 +1418,10 @@ class EventsController {
           throw new BadRequestException(
             "O participante já possui uma alocação. Escolha outro participante.",
           );
+        await this.ensureNoScheduleConflict(
+          event,
+          participation.userId,
+        );
         let jobFunction =
           (await tx.jobFunction.findFirst({
             where: { eventId: id, active: true, name: "Fiscal de Sala" },
@@ -1048,19 +1462,48 @@ class EventsController {
     });
     return { id: spaceId };
   }
+  @Get(":id/function-catalog") async functionCatalog(
+    @Req() r: any,
+    @Param("id") id: string,
+  ) {
+    const event = await this.api.scoped(r.user, id);
+    return (await getCoordinatorFunctions(this.db, event.coordinatorId)).filter(
+      (jobFunction) => jobFunction.active,
+    );
+  }
   @Post(":id/functions") async addFunction(
     @Req() r: any,
     @Param("id") id: string,
     @Body() b: any,
   ) {
-    await this.api.scoped(r.user, id);
-    const name = String(b.name || "").trim();
-    if (!name) throw new BadRequestException("Informe o nome da função");
+    const event = await this.api.scoped(r.user, id);
+    const coordinatorFunctionId = String(b.coordinatorFunctionId || "").trim();
+    const coordinatorFunction = await this.db.coordinatorFunction.findFirst({
+      where: {
+        id: coordinatorFunctionId,
+        coordinatorId: event.coordinatorId,
+        active: true,
+      },
+    });
+    if (!coordinatorFunction)
+      throw new BadRequestException(
+        "Selecione uma função ativa do catálogo do coordenador.",
+      );
+    if (
+      await this.db.jobFunction.findFirst({
+        where: { eventId: id, coordinatorFunctionId },
+      })
+    )
+      throw new ConflictException(
+        "Esta função já foi adicionada a este evento.",
+      );
+    const payAmount = parseFunctionPayAmount(b.payAmount);
     return this.db.jobFunction.create({
       data: {
         eventId: id,
-        name,
-        payAmount: b.payAmount === undefined ? undefined : Number(b.payAmount),
+        coordinatorFunctionId,
+        name: coordinatorFunction.name,
+        payAmount,
       },
     });
   }
@@ -1075,18 +1518,11 @@ class EventsController {
       where: { id: functionId, eventId: id },
     });
     if (!fn) throw new ForbiddenException("Função não pertence ao evento");
-    const name = String(b.name || "").trim();
-    if (!name) throw new BadRequestException("Informe o nome da função");
+    const payAmount = parseFunctionPayAmount(b.payAmount);
     return this.db.jobFunction.update({
       where: { id: functionId },
       data: {
-        name,
-        payAmount:
-          b.payAmount === "" || b.payAmount === null
-            ? null
-            : b.payAmount === undefined
-              ? undefined
-              : Number(b.payAmount),
+        payAmount,
         active: typeof b.active === "boolean" ? b.active : undefined,
       },
     });
@@ -1112,26 +1548,51 @@ class EventsController {
     @Body() b: any,
   ) {
     await this.api.scoped(r.user, id);
-    const user = await this.db.user.findUnique({
-      where: { id: String(b.userId) },
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const user = await this.db.user.findFirst({
+      where: {
+        id: String(b.userId),
+        role: "PARTICIPANTE",
+        participantRosters: { some: { coordinatorId: r.user.sub } },
+      },
     });
-    if (!user || user.role !== "PARTICIPANTE")
-      throw new ForbiddenException("Participante não encontrado");
-    return this.db.participation.create({
-      data: { eventId: id, userId: user.id },
+    if (!user)
+      throw new ForbiddenException(
+        "O participante não está na sua lista de participantes",
+      );
+    return this.db.participation.upsert({
+      where: { eventId_userId: { eventId: id, userId: user.id } },
+      create: { eventId: id, userId: user.id },
+      update: {},
     });
   }
   @Post(":id/participants") async createParticipant(
     @Req() r: any,
     @Param("id") id: string,
-    @Body() d: EventParticipantDto,
+    @Body() d: AssignEventParticipantDto,
   ) {
-    await this.api.scoped(r.user, id);
+    const event = await this.api.scoped(r.user, id);
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
-    const email = d.email.trim().toLowerCase();
-    const existing = await this.db.user.findUnique({ where: { email } });
-    if (existing && existing.role !== "PARTICIPANTE")
-      throw new ForbiddenException("Este e-mail pertence a um coordenador");
+    const user = await this.db.user.findFirst({
+      where: {
+        id: d.userId,
+        role: "PARTICIPANTE",
+        participantRosters: { some: { coordinatorId: r.user.sub } },
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        cpf: true,
+        phone: true,
+        pixKey: true,
+        pixKeyType: true,
+      },
+    });
+    if (!user)
+      throw new ForbiddenException(
+        "O participante não está na sua lista de participantes",
+      );
     const space = await this.db.space.findFirst({
       where: { id: d.spaceId, floor: { venue: { eventId: id } } },
     });
@@ -1147,52 +1608,36 @@ class EventsController {
           "A função selecionada não pertence a este evento",
         );
     }
-    const temporaryPassword = !existing
-      ? randomBytes(18).toString("base64url")
-      : undefined;
-    const passwordHash = !existing
-      ? await bcrypt.hash(temporaryPassword!, 12)
-      : undefined;
+    const assistant = await this.db.eventAssistant.findUnique({
+      where: { eventId_userId: { eventId: id, userId: user.id } },
+    });
+    if (assistant)
+      throw new BadRequestException(
+        "Assistentes da coordenação não podem ser alocados em ambientes.",
+      );
+    const existingParticipation = await this.db.participation.findUnique({
+      where: { eventId_userId: { eventId: id, userId: user.id } },
+      include: { assignments: true },
+    });
+    if (existingParticipation?.assignments.length)
+      throw new ConflictException(
+        "Este participante já está alocado neste evento.",
+      );
+    await this.ensureNoScheduleConflict(event, user.id);
+    let jobFunction = selectedFunction;
+    if (!jobFunction)
+      jobFunction = await this.db.jobFunction.findFirst({
+        where: { eventId: id, name: "Fiscal de Sala", active: true },
+      });
+    if (!jobFunction)
+      jobFunction = await this.db.jobFunction.create({
+        data: { eventId: id, name: "Fiscal de sala" },
+      });
     const result = await this.db.$transaction(async (tx) => {
-      const user = existing
-        ? await tx.user.update({
-            where: { id: existing.id },
-            data: { name: d.name },
-          })
-        : await tx.user.create({
-            data: {
-              email,
-              name: d.name,
-              passwordHash: passwordHash!,
-              role: "PARTICIPANTE",
-              mustChangePassword: true,
-            },
-          });
       const participation = await tx.participation.upsert({
         where: { eventId_userId: { eventId: id, userId: user.id } },
         create: { eventId: id, userId: user.id },
         update: {},
-      });
-      const assistant = await tx.eventAssistant.findUnique({
-        where: { eventId_userId: { eventId: id, userId: user.id } },
-      });
-      if (assistant) {
-        await tx.assignment.deleteMany({
-          where: { participationId: participation.id },
-        });
-        return { user, participation, assignment: null };
-      }
-      let jobFunction = selectedFunction;
-      if (!jobFunction)
-        jobFunction = await tx.jobFunction.findFirst({
-          where: { eventId: id, name: "Fiscal de Sala", active: true },
-        });
-      if (!jobFunction)
-        jobFunction = await tx.jobFunction.create({
-          data: { eventId: id, name: "Fiscal de sala" },
-        });
-      await tx.assignment.deleteMany({
-        where: { participationId: participation.id },
       });
       const assignment = await tx.assignment.create({
         data: {
@@ -1210,51 +1655,13 @@ class EventsController {
           function: true,
         },
       });
-      return { user, participation, assignment };
+      return { participation, assignment };
     });
-    let credentialsSent = true;
-    if (!existing) {
-      const log = await this.db.notificationDelivery.create({
-        data: {
-          eventId: id,
-          userId: result.user.id,
-          type: "CREDENTIALS",
-          status: "PENDING",
-        },
-      });
-      try {
-        await sendEmail(
-          result.user.email,
-          "Acesso à Gestão de Concursos",
-          `Olá, ${result.user.name}.\n\nSeu login é ${result.user.email} e sua senha provisória é ${temporaryPassword}. No primeiro acesso, será necessário criar uma nova senha.`,
-        );
-        await this.db.notificationDelivery.update({
-          where: { id: log.id },
-          data: { status: "SENT", attempts: 1, sentAt: new Date() },
-        });
-      } catch (e: any) {
-        credentialsSent = false;
-        await this.db.notificationDelivery.update({
-          where: { id: log.id },
-          data: {
-            status: "FAILED",
-            attempts: 1,
-            lastError: String(e?.message || e).slice(0, 500),
-          },
-        });
-      }
-    }
     return {
-      createdAccount: !existing,
-      credentialsSent,
-      user: {
-        id: result.user.id,
-        name: result.user.name,
-        email: result.user.email,
-      },
+      user,
       participation: {
         ...result.participation,
-        assignments: result.assignment ? [result.assignment] : [],
+        assignments: [result.assignment],
       },
     };
   }
@@ -1430,11 +1837,11 @@ class EventsController {
     @Param("userId") userId: string,
     @Body() d: UpdateEventParticipantDto,
   ) {
-    await this.api.scoped(r.user, id);
+    const event = await this.api.scoped(r.user, id);
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const participation = await this.db.participation.findUnique({
       where: { eventId_userId: { eventId: id, userId } },
-      include: { assignments: true },
+      include: { assignments: true, user: { select: { cpf: true } } },
     });
     if (!participation)
       throw new ForbiddenException(
@@ -1444,6 +1851,15 @@ class EventsController {
     const duplicate = await this.db.user.findUnique({ where: { email } });
     if (duplicate && duplicate.id !== userId)
       throw new BadRequestException("Este e-mail já está sendo usado");
+    const cpf =
+      d.cpf === undefined
+        ? participation.user.cpf
+        : normalizeParticipantCpf(d.cpf);
+    const duplicateCpf = cpf
+      ? await this.db.user.findUnique({ where: { cpf } })
+      : null;
+    if (duplicateCpf && duplicateCpf.id !== userId)
+      throw new ConflictException("Este CPF já está cadastrado.");
     const assistant = await this.db.eventAssistant.findUnique({
       where: { eventId_userId: { eventId: id, userId } },
     });
@@ -1461,30 +1877,9 @@ class EventsController {
       throw new BadRequestException(
         "Selecione um espaço e uma função ativa deste evento",
       );
-    const pixKey = String(d.pixKey || "").trim();
-    const pixType = String(d.pixKeyType || "").toUpperCase();
-    if (pixKey) {
-      const digits = pixKey.replace(/\D/g, "");
-      const valid =
-        pixType === "EMAIL"
-          ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pixKey)
-          : pixType === "CPF"
-            ? digits.length === 11
-            : pixType === "CNPJ"
-              ? digits.length === 14
-              : pixType === "TELEFONE"
-                ? digits.length >= 10 && digits.length <= 13
-                : pixType === "ALEATORIA"
-                  ? /^[a-f0-9-]{32,36}$/i.test(pixKey)
-                  : false;
-      if (!valid)
-        throw new BadRequestException(
-          "Chave Pix inválida para o tipo selecionado",
-        );
-    } else if (pixType)
-      throw new BadRequestException(
-        "Informe a chave Pix ou remova o tipo selecionado",
-      );
+    if (!assistant)
+      await this.ensureNoScheduleConflict(event, userId);
+    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     if (assistant) {
       const floor = await this.db.floor.findFirst({
         where: { id: String(d.floorId || ""), venue: { eventId: id } },
@@ -1498,9 +1893,9 @@ class EventsController {
         data: {
           name: d.name.trim(),
           email,
+          cpf,
           phone: String(d.phone || "").replace(/\D/g, "") || null,
-          pixKey: pixKey || null,
-          pixKeyType: pixKey ? pixType : null,
+          ...pix,
         },
       });
       await this.db.$transaction(async (tx) => {
@@ -1517,6 +1912,7 @@ class EventsController {
           id: user.id,
           name: user.name,
           email: user.email,
+          cpf: user.cpf,
           phone: user.phone,
           pixKey: user.pixKey,
           pixKeyType: user.pixKeyType,
@@ -1530,9 +1926,9 @@ class EventsController {
         data: {
           name: d.name.trim(),
           email,
+          cpf,
           phone: String(d.phone || "").replace(/\D/g, "") || null,
-          pixKey: pixKey || null,
-          pixKeyType: pixKey ? pixType : null,
+          ...pix,
         },
       });
       let assignment;
@@ -1661,7 +2057,7 @@ class EventsController {
     @Param("id") id: string,
     @Body() b: any,
   ) {
-    await this.api.scoped(r.user, id);
+    const event = await this.api.scoped(r.user, id);
     const participation = await this.db.participation.findFirst({
       where: { id: String(b.participationId), eventId: id },
       include: { assignments: true },
@@ -1691,6 +2087,10 @@ class EventsController {
       throw new BadRequestException(
         "Cada participante pode ter somente uma alocação por evento. Edite a alocação existente.",
       );
+    await this.ensureNoScheduleConflict(
+      event,
+      participation.userId,
+    );
     return this.db.assignment.create({
       data: {
         participationId: participation.id,
@@ -2308,6 +2708,1028 @@ Gestão de Concursos`,
     });
   }
 }
+@Controller("participants")
+@UseGuards(AuthGuard)
+class ParticipantsController {
+  constructor(private db: Db) {}
+  @Get() async list(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const roster = await this.db.coordinatorParticipant.findMany({
+      where: { coordinatorId: r.user.sub },
+      include: {
+        participant: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            pixKey: true,
+            pixKeyType: true,
+            participations: {
+              where: { event: { coordinatorId: r.user.sub } },
+              select: {
+                paymentDone: true,
+                event: {
+                  select: { id: true, name: true, date: true },
+                },
+              },
+              orderBy: { event: { date: "desc" } },
+            },
+          },
+        },
+      },
+      orderBy: { participant: { name: "asc" } },
+    });
+    return roster.map((entry) => entry.participant);
+  }
+  @Get("registration-requests") async registrationRequests(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const requests = await this.db.participantRegistrationRequest.findMany({
+      where: {
+        coordinatorId: r.user.sub,
+        OR: [
+          { status: "PENDING" },
+          {
+            status: "APPROVED",
+            createdAccount: true,
+            credentialEmailError: { not: null },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        cpf: true,
+        phone: true,
+        status: true,
+        createdAccount: true,
+        coordinatorNotificationError: true,
+        credentialEmailError: true,
+        createdAt: true,
+        participant: {
+          select: { name: true, email: true, cpf: true, phone: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return requests.map(({ participant, ...request }) => ({
+      ...request,
+      name: request.name || participant?.name || "Participante",
+      email: request.email || participant?.email || "",
+      cpf: request.cpf || participant?.cpf || "",
+      phone: request.phone || participant?.phone || null,
+    }));
+  }
+  @Post() async create(
+    @Req() r: any,
+    @Body() d: CoordinatorParticipantDto,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const email = d.email.trim().toLowerCase();
+    const name = d.name.trim();
+    if (!name) throw new BadRequestException("Informe o nome do participante");
+    const cpf = normalizeParticipantCpf(d.cpf);
+    const phone = String(d.phone || "").replace(/\D/g, "") || null;
+    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
+    const existing = await this.db.user.findUnique({ where: { email } });
+    if (existing && existing.role !== "PARTICIPANTE")
+      throw new ConflictException("Este e-mail pertence a um coordenador");
+    const duplicateCpf = cpf
+      ? await this.db.user.findUnique({ where: { cpf } })
+      : null;
+    if (duplicateCpf && duplicateCpf.id !== existing?.id)
+      throw new ConflictException("Este CPF já está cadastrado.");
+    const temporaryPassword = existing
+      ? undefined
+      : randomBytes(18).toString("base64url");
+    const passwordHash = temporaryPassword
+      ? await bcrypt.hash(temporaryPassword, 12)
+      : undefined;
+    const participant = await this.db.$transaction(async (tx) => {
+      const user = existing
+        ? await tx.user.update({
+            where: { id: existing.id },
+            data: { name, cpf: cpf || existing.cpf, phone, ...pix },
+          })
+        : await tx.user.create({
+            data: {
+              email,
+              name,
+              cpf,
+              phone,
+              ...pix,
+              passwordHash: passwordHash!,
+              role: "PARTICIPANTE",
+              mustChangePassword: true,
+            },
+          });
+      await tx.coordinatorParticipant.upsert({
+        where: {
+          coordinatorId_participantId: {
+            coordinatorId: r.user.sub,
+            participantId: user.id,
+          },
+        },
+        create: { coordinatorId: r.user.sub, participantId: user.id },
+        update: {},
+      });
+      return user;
+    });
+    let credentialsSent = true;
+    if (temporaryPassword) {
+      try {
+        await sendEmail(
+          participant.email,
+          "Acesso à Gestão de Concursos",
+          `Olá, ${participant.name}.\n\nSeu login é ${participant.email} e sua senha provisória é ${temporaryPassword}. No primeiro acesso, será necessário criar uma nova senha.`,
+        );
+      } catch {
+        credentialsSent = false;
+      }
+    }
+    return {
+      participant: {
+        id: participant.id,
+        name: participant.name,
+        email: participant.email,
+        cpf: participant.cpf,
+        phone: participant.phone,
+        pixKey: participant.pixKey,
+        pixKeyType: participant.pixKeyType,
+      },
+      createdAccount: !existing,
+      credentialsSent,
+    };
+  }
+  @Put(":participantId") async update(
+    @Req() r: any,
+    @Param("participantId") participantId: string,
+    @Body() d: CoordinatorParticipantDto,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const rosterEntry = await this.db.coordinatorParticipant.findUnique({
+      where: {
+        coordinatorId_participantId: {
+          coordinatorId: r.user.sub,
+          participantId,
+        },
+      },
+    });
+    if (!rosterEntry)
+      throw new NotFoundException("Participante não está na sua lista");
+    const currentParticipant = await this.db.user.findUniqueOrThrow({
+      where: { id: participantId },
+      select: { cpf: true },
+    });
+    const email = d.email.trim().toLowerCase();
+    const name = d.name.trim();
+    if (!name) throw new BadRequestException("Informe o nome do participante");
+    const cpf =
+      d.cpf === undefined
+        ? currentParticipant.cpf
+        : normalizeParticipantCpf(d.cpf);
+    const duplicate = await this.db.user.findUnique({ where: { email } });
+    if (duplicate && duplicate.id !== participantId)
+      throw new ConflictException("Este e-mail já está sendo usado");
+    const duplicateCpf = cpf
+      ? await this.db.user.findUnique({ where: { cpf } })
+      : null;
+    if (duplicateCpf && duplicateCpf.id !== participantId)
+      throw new ConflictException("Este CPF já está cadastrado.");
+    const phone = String(d.phone || "").replace(/\D/g, "") || null;
+    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
+    const participant = await this.db.user.update({
+      where: { id: participantId },
+      data: { name, email, cpf, phone, ...pix },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        cpf: true,
+        phone: true,
+        pixKey: true,
+        pixKeyType: true,
+      },
+    });
+    return participant;
+  }
+  @Delete(":participantId") async remove(
+    @Req() r: any,
+    @Param("participantId") participantId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const result = await this.db.coordinatorParticipant.deleteMany({
+      where: { coordinatorId: r.user.sub, participantId },
+    });
+    if (!result.count)
+      throw new NotFoundException("Participante não está na sua lista");
+    return { participantId };
+  }
+  @Post("registration-requests/:requestId/approve")
+  async approveRegistrationRequest(
+    @Req() r: any,
+    @Param("requestId") requestId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const approval = await this.db.$transaction(async (tx) => {
+      const claimed = await tx.participantRegistrationRequest.updateMany({
+        where: {
+          id: requestId,
+          coordinatorId: r.user.sub,
+          status: "PENDING",
+        },
+        data: { status: "APPROVED", reviewedAt: new Date() },
+      });
+      if (!claimed.count)
+        throw new NotFoundException("A solicitação não está mais pendente.");
+      const request =
+        await tx.participantRegistrationRequest.findUniqueOrThrow({
+          where: { id: requestId },
+        });
+      if (!request.name || !request.email || !request.cpf)
+        throw new BadRequestException(
+          "Os dados da solicitação não estão disponíveis para aprovação.",
+        );
+      const { name, email, cpf } = request;
+      const existing = await tx.user.findUnique({
+        where: { email },
+      });
+      if (existing && existing.role !== "PARTICIPANTE")
+        throw new ConflictException(
+          "O e-mail informado pertence a uma conta de coordenador.",
+        );
+      if (existing?.cpf && existing.cpf !== cpf)
+        throw new ConflictException(
+          "O CPF enviado não corresponde à conta já existente.",
+        );
+      const duplicateCpf = await tx.user.findUnique({
+        where: { cpf },
+      });
+      if (duplicateCpf && duplicateCpf.id !== existing?.id)
+        throw new ConflictException("Este CPF já está cadastrado.");
+      const createdAccount = !existing;
+      const temporaryPassword = createdAccount
+        ? randomBytes(18).toString("base64url")
+        : null;
+      const pix = participantPixDetails(
+        request.pixKey,
+        request.pixKeyType,
+      );
+      const user = existing
+        ? await tx.user.update({
+            where: { id: existing.id },
+            data: {
+              name,
+              cpf,
+              phone: request.phone,
+              ...pix,
+            },
+          })
+        : await tx.user.create({
+            data: {
+              name,
+              email,
+              cpf,
+              phone: request.phone,
+              ...pix,
+              passwordHash: await bcrypt.hash(temporaryPassword!, 12),
+              role: "PARTICIPANTE",
+              mustChangePassword: true,
+            },
+          });
+      await tx.coordinatorParticipant.upsert({
+        where: {
+          coordinatorId_participantId: {
+            coordinatorId: r.user.sub,
+            participantId: user.id,
+          },
+        },
+        create: {
+          coordinatorId: r.user.sub,
+          participantId: user.id,
+        },
+        update: {},
+      });
+      await tx.participantRegistrationRequest.update({
+        where: { id: request.id },
+        data: {
+          participantId: user.id,
+          createdAccount,
+          name: null,
+          email: null,
+          cpf: null,
+          phone: null,
+          pixKey: null,
+          pixKeyType: null,
+          coordinatorNotificationError: null,
+        },
+      });
+      return { user, createdAccount, temporaryPassword };
+    });
+
+    let credentialsSent: boolean | null = null;
+    let credentialMessage: string | null = null;
+    if (approval.temporaryPassword) {
+      credentialsSent = false;
+      try {
+        await sendEmail(
+          approval.user.email,
+          "Acesso à Gestão de Concursos",
+          `Olá, ${approval.user.name}.\n\nSeu cadastro foi aprovado. Seu login é ${approval.user.email} e sua senha provisória é ${approval.temporaryPassword}. No primeiro acesso, crie uma nova senha pessoal.`,
+        );
+        await this.db.participantRegistrationRequest.update({
+          where: { id: requestId },
+          data: { credentialEmailError: null },
+        });
+        credentialsSent = true;
+      } catch (e: any) {
+        await this.db.participantRegistrationRequest.update({
+          where: { id: requestId },
+          data: {
+            credentialEmailError: String(e?.message || e).slice(0, 500),
+          },
+        });
+        credentialMessage =
+          "O cadastro foi aprovado, mas não foi possível enviar a senha provisória. Tente reenviar o acesso.";
+      }
+    }
+    await this.db.auditLog.create({
+      data: {
+        actorId: r.user.sub,
+        action: "PARTICIPANT_REGISTRATION_APPROVED",
+        targetType: "PARTICIPANT_REGISTRATION_REQUEST",
+        targetId: requestId,
+        details: { participantId: approval.user.id },
+      },
+    });
+    return {
+      requestId,
+      participantId: approval.user.id,
+      createdAccount: approval.createdAccount,
+      credentialsSent,
+      credentialMessage,
+    };
+  }
+  @Post("registration-requests/:requestId/reject")
+  async rejectRegistrationRequest(
+    @Req() r: any,
+    @Param("requestId") requestId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const result = await this.db.participantRegistrationRequest.updateMany({
+      where: {
+        id: requestId,
+        coordinatorId: r.user.sub,
+        status: "PENDING",
+      },
+      data: {
+        status: "REJECTED",
+        reviewedAt: new Date(),
+        name: null,
+        email: null,
+        cpf: null,
+        phone: null,
+        pixKey: null,
+        pixKeyType: null,
+        coordinatorNotificationError: null,
+      },
+    });
+    if (!result.count)
+      throw new NotFoundException("A solicitação não está mais pendente.");
+    await this.db.auditLog.create({
+      data: {
+        actorId: r.user.sub,
+        action: "PARTICIPANT_REGISTRATION_REJECTED",
+        targetType: "PARTICIPANT_REGISTRATION_REQUEST",
+        targetId: requestId,
+      },
+    });
+    return { requestId, status: "REJECTED" };
+  }
+  @Post("registration-requests/:requestId/retry-notification")
+  async retryRegistrationNotification(
+    @Req() r: any,
+    @Param("requestId") requestId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const request =
+      await this.db.participantRegistrationRequest.findFirst({
+        where: {
+          id: requestId,
+          coordinatorId: r.user.sub,
+          status: "PENDING",
+        },
+        include: {
+          coordinator: { select: { name: true, email: true } },
+        },
+      });
+    if (!request)
+      throw new NotFoundException("Solicitação pendente não encontrada.");
+    try {
+      await sendEmail(
+        request.coordinator.email,
+        "Nova solicitação de cadastro de participante",
+        `Olá, ${request.coordinator.name}.\n\n${request.name || "Um participante"} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO participante só receberá acesso depois da sua aprovação.`,
+      );
+      await this.db.participantRegistrationRequest.update({
+        where: { id: requestId },
+        data: { coordinatorNotificationError: null },
+      });
+      return { sent: true };
+    } catch (e: any) {
+      await this.db.participantRegistrationRequest.update({
+        where: { id: requestId },
+        data: {
+          coordinatorNotificationError: String(e?.message || e).slice(0, 500),
+        },
+      });
+      return {
+        sent: false,
+        message:
+          "Não foi possível enviar o aviso. A solicitação continua disponível na plataforma.",
+      };
+    }
+  }
+  @Post("registration-requests/:requestId/retry-credentials")
+  async retryRegistrationCredentials(
+    @Req() r: any,
+    @Param("requestId") requestId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const request =
+      await this.db.participantRegistrationRequest.findFirst({
+        where: {
+          id: requestId,
+          coordinatorId: r.user.sub,
+          status: "APPROVED",
+          createdAccount: true,
+          participantId: { not: null },
+        },
+        include: {
+          participant: { select: { id: true, name: true, email: true } },
+        },
+      });
+    if (!request?.participant)
+      throw new NotFoundException(
+        "Não há credenciais pendentes de reenvio para esta solicitação.",
+      );
+    const password = randomBytes(18).toString("base64url");
+    try {
+      await sendEmail(
+        request.participant.email,
+        "Acesso à Gestão de Concursos",
+        `Olá, ${request.participant.name}.\n\nSeu login é ${request.participant.email} e sua nova senha provisória é ${password}. No próximo acesso, crie uma nova senha pessoal.`,
+      );
+      await this.db.user.update({
+        where: { id: request.participant.id },
+        data: {
+          passwordHash: await bcrypt.hash(password, 12),
+          mustChangePassword: true,
+        },
+      });
+      await this.db.participantRegistrationRequest.update({
+        where: { id: requestId },
+        data: { credentialEmailError: null },
+      });
+      await this.db.auditLog.create({
+        data: {
+          actorId: r.user.sub,
+          action: "PARTICIPANT_REGISTRATION_CREDENTIALS_RETRIED",
+          targetType: "PARTICIPANT_REGISTRATION_REQUEST",
+          targetId: requestId,
+        },
+      });
+      return { sent: true };
+    } catch (e: any) {
+      await this.db.participantRegistrationRequest.update({
+        where: { id: requestId },
+        data: {
+          credentialEmailError: String(e?.message || e).slice(0, 500),
+        },
+      });
+      return {
+        sent: false,
+        message:
+          "Não foi possível enviar a senha provisória. A senha atual continua válida; verifique o serviço de e-mail e tente novamente.",
+      };
+    }
+  }
+}
+@Injectable()
+class ParticipantRegistrationService {
+  constructor(private db: Db) {}
+  async acceptForCoordinator(
+    coordinatorId: string,
+    d: ParticipantFormSubmissionDto,
+  ) {
+    const coordinator = await this.db.user.findFirst({
+      where: { id: coordinatorId, role: "COORDENADOR", active: true },
+      select: { id: true, name: true, email: true },
+    });
+    if (!coordinator)
+      throw new NotFoundException("O coordenador não está ativo.");
+    const email = d.email.trim().toLowerCase();
+    if (!isEmail(email))
+      throw new BadRequestException("Informe um e-mail válido.");
+    const name = d.name.trim();
+    if (!name) throw new BadRequestException("Informe o nome completo.");
+    const cpf = normalizeParticipantCpf(d.cpf);
+    if (!cpf) throw new BadRequestException("Informe um CPF válido.");
+    const phone = String(d.phone || "").replace(/\D/g, "");
+    if (phone.length < 10 || phone.length > 13)
+      throw new BadRequestException("Informe um WhatsApp válido.");
+    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
+    const sourceResponseId = String(d.responseId || "").trim() || null;
+    if (sourceResponseId && sourceResponseId.length > 255)
+      throw new BadRequestException("Identificador de resposta inválido.");
+
+    if (sourceResponseId) {
+      const previous =
+        await this.db.participantRegistrationRequest.findUnique({
+          where: { sourceResponseId },
+          select: { id: true, coordinatorId: true, status: true },
+        });
+      if (previous) {
+        if (previous.coordinatorId !== coordinator.id)
+          throw new ConflictException(
+            "A resposta já foi associada a outro coordenador.",
+          );
+        return {
+          accepted: true,
+          duplicate: true,
+          requestId: previous.id,
+          status: previous.status,
+        };
+      }
+    }
+
+    const existing = await this.db.user.findUnique({ where: { email } });
+    if (existing && existing.role !== "PARTICIPANTE")
+      throw new ConflictException(
+        "O e-mail informado pertence a uma conta de coordenador.",
+      );
+    if (existing?.cpf && existing.cpf !== cpf)
+      throw new ConflictException(
+        "O CPF enviado não corresponde à conta já existente.",
+      );
+    const duplicateCpf = await this.db.user.findUnique({ where: { cpf } });
+    if (duplicateCpf && duplicateCpf.id !== existing?.id)
+      throw new ConflictException("Este CPF já está cadastrado.");
+    if (existing) {
+      const rosterEntry = await this.db.coordinatorParticipant.findUnique({
+        where: {
+          coordinatorId_participantId: {
+            coordinatorId: coordinator.id,
+            participantId: existing.id,
+          },
+        },
+        select: { participantId: true },
+      });
+      if (rosterEntry)
+        throw new ConflictException(
+          "Este participante já está cadastrado com o coordenador.",
+        );
+    }
+
+    const pending =
+      await this.db.participantRegistrationRequest.findFirst({
+        where: {
+          coordinatorId: coordinator.id,
+          email,
+          status: "PENDING",
+        },
+        select: { id: true },
+      });
+    if (pending)
+      return {
+        accepted: true,
+        duplicate: true,
+        requestId: pending.id,
+        status: "PENDING",
+      };
+
+    const request = await this.db.participantRegistrationRequest.create({
+      data: {
+        coordinatorId: coordinator.id,
+        sourceResponseId,
+        name,
+        email,
+        cpf,
+        phone,
+        ...pix,
+      },
+    });
+    let coordinatorNotified = true;
+    try {
+      await sendEmail(
+        coordinator.email,
+        "Nova solicitação de cadastro de participante",
+        `Olá, ${coordinator.name}.\n\n${name} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO participante só receberá acesso depois da sua aprovação.`,
+      );
+    } catch (e: any) {
+      await this.db.participantRegistrationRequest.update({
+        where: { id: request.id },
+        data: {
+          coordinatorNotificationError: String(e?.message || e).slice(0, 500),
+        },
+      });
+      coordinatorNotified = false;
+    }
+    return {
+      accepted: true,
+      duplicate: false,
+      requestId: request.id,
+      status: request.status,
+      coordinatorNotified,
+    };
+  }
+}
+@Controller("participants/google-form")
+class ParticipantRegistrationWebhookController {
+  constructor(
+    private db: Db,
+    private registrations: ParticipantRegistrationService,
+  ) {}
+  @Post("submissions")
+  @UseGuards(ParticipantFormWebhookGuard)
+  async submit(@Req() r: any, @Body() d: ParticipantFormSubmissionDto) {
+    const coordinatorEmail = d.coordinatorEmail.trim().toLowerCase();
+    const coordinator = await this.db.user.findFirst({
+      where: {
+        ...(r.participantFormCoordinatorId
+          ? { id: r.participantFormCoordinatorId }
+          : {}),
+        email: coordinatorEmail,
+        role: "COORDENADOR",
+        active: true,
+      },
+      select: { id: true },
+    });
+    if (!coordinator)
+      throw new NotFoundException(
+        "Não foi encontrado um coordenador ativo com esse e-mail.",
+      );
+    return this.registrations.acceptForCoordinator(coordinator.id, d);
+  }
+}
+async function googleApiJson(url: string, accessToken: string) {
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const text = await response.text();
+  let result: any = {};
+  if (text) {
+    try {
+      result = JSON.parse(text);
+    } catch {
+      throw new Error("O Google retornou uma resposta inválida.");
+    }
+  }
+  if (!response.ok)
+    throw new Error(
+      `Google Forms API (${response.status}): ${result.error?.message || "Não foi possível acessar o formulário."}`,
+    );
+  return result;
+}
+async function exchangeGoogleAuthorizationCode(code: string) {
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || "";
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || "";
+  const redirectUri = getGoogleOAuthRedirectUrl();
+  if (!clientId || !clientSecret || !redirectUri)
+    throw new ServiceUnavailableException(
+      "A conexão Google não está configurada pelo administrador.",
+    );
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }),
+  });
+  const result: any = await response.json();
+  if (!response.ok || !result.access_token)
+    throw new Error(
+      `O Google não concluiu a autorização: ${result.error_description || result.error || "tente novamente."}`,
+    );
+  return result;
+}
+@Controller("google-forms/oauth")
+class GoogleFormsOAuthController {
+  private readonly logger = new Logger(GoogleFormsOAuthController.name);
+  constructor(
+    private db: Db,
+    private jwt: JwtService,
+  ) {}
+  @Get("callback")
+  async callback(
+    @Query("code") code: string,
+    @Query("state") state: string,
+    @Query("error") authorizationError: string,
+    @Res() response: any,
+  ) {
+    let success = false;
+    let message = "A conexão Google não foi concluída.";
+    try {
+      if (authorizationError)
+        throw new Error("A autorização Google foi cancelada.");
+      if (!code || !state)
+        throw new BadRequestException("Resposta OAuth incompleta.");
+      const statePayload = await this.jwt.verifyAsync(state);
+      if (statePayload.purpose !== "GOOGLE_FORMS_CONNECT")
+        throw new UnauthorizedException("Estado OAuth inválido.");
+      const coordinator = await this.db.user.findFirst({
+        where: {
+          id: statePayload.sub,
+          role: "COORDENADOR",
+          active: true,
+        },
+        select: {
+          id: true,
+          participantRegistrationFormId: true,
+          participantGoogleRefreshToken: true,
+        },
+      });
+      if (!coordinator?.participantRegistrationFormId)
+        throw new BadRequestException(
+          "Salve o link de edição do formulário antes de conectar.",
+        );
+      const tokens = await exchangeGoogleAuthorizationCode(code);
+      const refreshToken =
+        String(tokens.refresh_token || "").trim() ||
+        (coordinator.participantGoogleRefreshToken
+          ? decryptGoogleRefreshToken(
+              coordinator.participantGoogleRefreshToken,
+            )
+          : "");
+      if (!refreshToken)
+        throw new Error(
+          "O Google não forneceu acesso offline. Remova o acesso do app na conta Google e tente conectar novamente.",
+        );
+      const form = await googleApiJson(
+        `https://forms.googleapis.com/v1/forms/${encodeURIComponent(coordinator.participantRegistrationFormId)}`,
+        String(tokens.access_token),
+      );
+      const questionMap = googleFormQuestionMap(form);
+      await this.db.user.update({
+        where: { id: coordinator.id },
+        data: {
+          participantGoogleRefreshToken:
+            encryptGoogleRefreshToken(refreshToken),
+          participantGoogleQuestionMap: questionMap,
+          participantGoogleLastSyncAt: new Date(),
+          participantGoogleSyncError: null,
+        },
+      });
+      success = true;
+      message = "Conta Google conectada. As respostas serão sincronizadas automaticamente.";
+    } catch (error: any) {
+      this.logger.error(
+        `Falha ao conectar Google Forms: ${String(error?.message || error).slice(0, 500)}`,
+      );
+      message =
+        String(error?.message || "").slice(0, 400) ||
+        "Não foi possível conectar. Verifique as permissões e tente novamente.";
+    }
+    const origin = JSON.stringify(
+      process.env.WEB_ORIGIN || "http://localhost:4200",
+    ).replace(/</g, "\\u003c");
+    const payload = JSON.stringify({
+      type: "google-forms-oauth",
+      success,
+      message,
+    }).replace(/</g, "\\u003c");
+    response
+      .status(success ? 200 : 400)
+      .type("html")
+      .send(
+        `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Conexão Google</title><body><p>${success ? "Conta Google conectada. Esta janela será fechada." : "Não foi possível conectar a conta Google. Volte ao sistema para ver os detalhes."}</p><script>if (window.opener) window.opener.postMessage(${payload}, ${origin}); window.close();</script></body></html>`,
+      );
+  }
+}
+@Injectable()
+class GoogleFormsSyncService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(GoogleFormsSyncService.name);
+  private timer: NodeJS.Timeout | null = null;
+  private syncing = false;
+  constructor(
+    private db: Db,
+    private registrations: ParticipantRegistrationService,
+  ) {}
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      void this.syncConnectedForms();
+    }, 60_000);
+    this.timer.unref();
+    void this.syncConnectedForms();
+  }
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+  private async refreshAccessToken(encryptedRefreshToken: string) {
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_OAUTH_CLIENT_ID || "",
+        client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || "",
+        refresh_token: decryptGoogleRefreshToken(encryptedRefreshToken),
+        grant_type: "refresh_token",
+      }),
+    });
+    const result: any = await response.json();
+    if (!response.ok || !result.access_token)
+      throw new Error(
+        `A renovação do acesso Google falhou: ${result.error_description || result.error || "reconecte a conta."}`,
+      );
+    return String(result.access_token);
+  }
+  private async syncCoordinator(coordinator: any) {
+    const questionMap = coordinator.participantGoogleQuestionMap as
+      | Record<string, string>
+      | null;
+    if (!questionMap || !coordinator.participantGoogleLastSyncAt)
+      throw new Error("Reconecte a conta Google para atualizar a configuração.");
+    const accessToken = await this.refreshAccessToken(
+      coordinator.participantGoogleRefreshToken,
+    );
+    const syncStartedAt = new Date();
+    const cursor = new Date(
+      coordinator.participantGoogleLastSyncAt.getTime() - 60_000,
+    ).toISOString();
+    let pageToken = "";
+    let responseSyncError: string | null = null;
+    do {
+      const url = new URL(
+        `https://forms.googleapis.com/v1/forms/${encodeURIComponent(coordinator.participantRegistrationFormId)}/responses`,
+      );
+      url.searchParams.set("filter", `timestamp >= ${cursor}`);
+      url.searchParams.set("pageSize", "500");
+      if (pageToken) url.searchParams.set("pageToken", pageToken);
+      const page = await googleApiJson(url.toString(), accessToken);
+      for (const response of page.responses || []) {
+        try {
+          if (!response.responseId)
+            throw new Error(
+              "Uma resposta do formulário não possui identificador.",
+            );
+          const answers: Record<string, string> = {};
+          for (const [questionId, answer] of Object.entries(
+            response.answers || {},
+          )) {
+            const title = questionMap[questionId];
+            const values = (answer as any).textAnswers?.answers || [];
+            if (title)
+              answers[title] = values
+                .map((item: any) => String(item.value || "").trim())
+                .filter(Boolean)
+                .join(", ");
+          }
+          await this.registrations.acceptForCoordinator(coordinator.id, {
+            coordinatorEmail: coordinator.email,
+            name: answers["Nome completo"] || "",
+            email: answers["E-mail"] || "",
+            cpf: answers["CPF"] || "",
+            phone: answers["WhatsApp"] || "",
+            pixKey: answers["Chave PIX"] || "",
+            pixKeyType: normalizeGoogleFormPixType(
+              answers["Tipo de chave"],
+            ),
+            responseId: `${coordinator.participantRegistrationFormId}:${response.responseId}`,
+          });
+        } catch (error: any) {
+          responseSyncError ||= String(error?.message || error).slice(0, 500);
+        }
+      }
+      pageToken = String(page.nextPageToken || "");
+    } while (pageToken);
+    await this.db.user.update({
+      where: { id: coordinator.id },
+      data: {
+        ...(responseSyncError
+          ? { participantGoogleSyncError: responseSyncError }
+          : {
+              participantGoogleLastSyncAt: syncStartedAt,
+              participantGoogleSyncError: null,
+            }),
+      },
+    });
+  }
+  async syncConnectedForms() {
+    if (this.syncing) return;
+    this.syncing = true;
+    try {
+      const coordinators = await this.db.user.findMany({
+        where: {
+          role: "COORDENADOR",
+          active: true,
+          participantGoogleRefreshToken: { not: null },
+          participantRegistrationFormId: { not: null },
+        },
+        select: {
+          id: true,
+          email: true,
+          participantRegistrationFormId: true,
+          participantGoogleRefreshToken: true,
+          participantGoogleQuestionMap: true,
+          participantGoogleLastSyncAt: true,
+        },
+      });
+      for (const coordinator of coordinators) {
+        try {
+          await this.syncCoordinator(coordinator);
+        } catch (error: any) {
+          const message = String(error?.message || error).slice(0, 500);
+          await this.db.user.update({
+            where: { id: coordinator.id },
+            data: { participantGoogleSyncError: message },
+          });
+          this.logger.error(
+            `Falha na sincronização do coordenador ${coordinator.id}: ${message}`,
+          );
+        }
+      }
+    } catch (error: any) {
+      this.logger.error(
+        `Falha ao consultar formulários conectados: ${String(error?.message || error).slice(0, 500)}`,
+      );
+    } finally {
+      this.syncing = false;
+    }
+  }
+}
+@Controller("functions")
+@UseGuards(AuthGuard)
+class CoordinatorFunctionsController {
+  constructor(private db: Db) {}
+  @Get() async list(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    return getCoordinatorFunctions(this.db, r.user.sub);
+  }
+  @Post() async create(@Req() r: any, @Body() b: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const name = String(b.name || "").trim();
+    if (!name) throw new BadRequestException("Informe o nome da função.");
+    const duplicate = await this.db.coordinatorFunction.findFirst({
+      where: {
+        coordinatorId: r.user.sub,
+        name: { equals: name, mode: "insensitive" },
+      },
+    });
+    if (duplicate)
+      throw new ConflictException("Esta função já existe no catálogo.");
+    return this.db.coordinatorFunction.create({
+      data: { coordinatorId: r.user.sub, name },
+    });
+  }
+  @Put(":functionId") async update(
+    @Req() r: any,
+    @Param("functionId") functionId: string,
+    @Body() b: any,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const fn = await this.db.coordinatorFunction.findFirst({
+      where: { id: functionId, coordinatorId: r.user.sub },
+    });
+    if (!fn) throw new NotFoundException("Função não encontrada no catálogo.");
+    const name =
+      b.name === undefined ? fn.name : String(b.name || "").trim();
+    if (!name) throw new BadRequestException("Informe o nome da função.");
+    const duplicate = await this.db.coordinatorFunction.findFirst({
+      where: {
+        coordinatorId: r.user.sub,
+        id: { not: functionId },
+        name: { equals: name, mode: "insensitive" },
+      },
+    });
+    if (duplicate)
+      throw new ConflictException("Esta função já existe no catálogo.");
+    return this.db.coordinatorFunction.update({
+      where: { id: functionId },
+      data: {
+        name,
+        active: typeof b.active === "boolean" ? b.active : undefined,
+      },
+    });
+  }
+  @Delete(":functionId") async remove(
+    @Req() r: any,
+    @Param("functionId") functionId: string,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const result = await this.db.coordinatorFunction.updateMany({
+      where: { id: functionId, coordinatorId: r.user.sub },
+      data: { active: false },
+    });
+    if (!result.count)
+      throw new NotFoundException("Função não encontrada no catálogo.");
+    return { id: functionId, active: false };
+  }
+}
 @Controller("dashboard")
 @UseGuards(AuthGuard)
 class DashboardController {
@@ -2421,7 +3843,10 @@ class DashboardController {
 @Controller("users/me")
 @UseGuards(AuthGuard)
 class ProfileController {
-  constructor(private db: Db) {}
+  constructor(
+    private db: Db,
+    private jwt: JwtService,
+  ) {}
   @Get() async read(@Req() r: any) {
     const select: any = {
       id: true,
@@ -2432,10 +3857,36 @@ class ProfileController {
     };
     if (r.user.role !== "MASTER")
       Object.assign(select, { phone: true, pixKey: true, pixKeyType: true });
-    return this.db.user.findUniqueOrThrow({
+    if (r.user.role === "COORDENADOR")
+      Object.assign(select, {
+        participantRegistrationFormUrl: true,
+        participantRegistrationSheetUrl: true,
+        participantRegistrationFormEditUrl: true,
+        participantRegistrationFormId: true,
+        participantGoogleRefreshToken: true,
+        participantGoogleLastSyncAt: true,
+        participantGoogleSyncError: true,
+      });
+    const profile = await this.db.user.findUniqueOrThrow({
       where: { id: r.user.sub },
       select,
     });
+    if (r.user.role === "COORDENADOR") {
+      const googleFormsConnected = Boolean(
+        profile.participantGoogleRefreshToken,
+      );
+      delete profile.participantGoogleRefreshToken;
+      return {
+        ...profile,
+        googleFormsConnected,
+        googleFormsOAuthAvailable: Boolean(
+          process.env.GOOGLE_OAUTH_CLIENT_ID &&
+            process.env.GOOGLE_OAUTH_CLIENT_SECRET &&
+            getGoogleOAuthRedirectUrl(),
+        ),
+      };
+    }
+    return profile;
   }
   @Patch() async update(@Req() r: any, @Body() d: ProfileDto) {
     if (
@@ -2495,6 +3946,99 @@ class ProfileController {
               deletionRequestedAt: true,
             },
     });
+  }
+  @Put("participant-registration-links")
+  async updateParticipantRegistrationLinks(
+    @Req() r: any,
+    @Body() d: ParticipantRegistrationLinksDto,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const formDetails = getGoogleFormEditDetails(
+      d.participantRegistrationFormEditUrl,
+    );
+    const previous = await this.db.user.findUniqueOrThrow({
+      where: { id: r.user.sub },
+      select: {
+        participantRegistrationFormId: true,
+        participantGoogleRefreshToken: true,
+      },
+    });
+    const formChanged =
+      previous.participantRegistrationFormId !== formDetails.id;
+    const links = await this.db.user.update({
+      where: { id: r.user.sub },
+      data: {
+        participantRegistrationFormUrl: validateGoogleResourceUrl(
+          d.participantRegistrationFormUrl,
+          "form",
+        ),
+        participantRegistrationSheetUrl: validateGoogleResourceUrl(
+          d.participantRegistrationSheetUrl,
+          "sheet",
+        ),
+        participantRegistrationFormEditUrl: formDetails.url,
+        participantRegistrationFormId: formDetails.id,
+        ...(formChanged
+          ? {
+              participantGoogleRefreshToken: null,
+              participantGoogleLastSyncAt: null,
+              participantGoogleSyncError: null,
+            }
+          : {}),
+      },
+      select: {
+        participantRegistrationFormUrl: true,
+        participantRegistrationSheetUrl: true,
+        participantRegistrationFormEditUrl: true,
+      },
+    });
+    return {
+      ...links,
+      googleFormsConnected: formChanged
+        ? false
+        : Boolean(previous.participantGoogleRefreshToken),
+    };
+  }
+  @Post("google-forms/connect")
+  async connectGoogleForms(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || "";
+    const redirectUrl = getGoogleOAuthRedirectUrl();
+    if (!clientId || !process.env.GOOGLE_OAUTH_CLIENT_SECRET || !redirectUrl)
+      throw new ServiceUnavailableException(
+        "A conexão Google ainda não foi configurada pelo administrador.",
+      );
+    const coordinator = await this.db.user.findUniqueOrThrow({
+      where: { id: r.user.sub },
+      select: { participantRegistrationFormId: true },
+    });
+    if (!coordinator.participantRegistrationFormId)
+      throw new BadRequestException(
+        "Salve primeiro o link de edição do Google Forms no perfil.",
+      );
+    const state = await this.jwt.signAsync(
+      { sub: r.user.sub, purpose: "GOOGLE_FORMS_CONNECT" },
+      { expiresIn: "10m" },
+    );
+    const authorizationUrl = new URL(
+      "https://accounts.google.com/o/oauth2/v2/auth",
+    );
+    authorizationUrl.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUrl,
+      response_type: "code",
+      scope: [
+        "openid",
+        "email",
+        "https://www.googleapis.com/auth/forms.body.readonly",
+        "https://www.googleapis.com/auth/forms.responses.readonly",
+      ].join(" "),
+      access_type: "offline",
+      prompt: "consent",
+      include_granted_scopes: "true",
+      state,
+    }).toString();
+    return { authorizationUrl: authorizationUrl.toString() };
   }
 }
 @Controller("privacy")
@@ -2565,9 +4109,17 @@ class PrivacyController {
     const participation = await this.db.participation.findFirst({
       where: { userId, eventId: { in: eventIds } },
     });
-    if (!participation)
+    const rosterEntry = await this.db.coordinatorParticipant.findUnique({
+      where: {
+        coordinatorId_participantId: {
+          coordinatorId: r.user.sub,
+          participantId: userId,
+        },
+      },
+    });
+    if (!participation && !rosterEntry)
       throw new NotFoundException(
-        "Participante não encontrado nos seus eventos",
+        "Participante não encontrado na sua lista ou nos seus eventos",
       );
     await this.db.auditLog.create({
       data: {
@@ -2585,7 +4137,15 @@ class PrivacyController {
       await tx.participation.deleteMany({
         where: { userId, eventId: { in: eventIds } },
       });
-      if ((await tx.participation.count({ where: { userId } })) === 0) {
+      await tx.coordinatorParticipant.deleteMany({
+        where: { coordinatorId: r.user.sub, participantId: userId },
+      });
+      if (
+        (await tx.participation.count({ where: { userId } })) === 0 &&
+        (await tx.coordinatorParticipant.count({
+          where: { participantId: userId },
+        })) === 0
+      ) {
         await tx.notificationDelivery.deleteMany({ where: { userId } });
         await tx.auditLog.updateMany({
           where: { OR: [{ actorId: userId }, { targetId: userId }] },
@@ -3063,6 +4623,10 @@ class AuditInterceptor {
   controllers: [
     AuthController,
     EventsController,
+    ParticipantsController,
+    ParticipantRegistrationWebhookController,
+    GoogleFormsOAuthController,
+    CoordinatorFunctionsController,
     DashboardController,
     ProfileController,
     PrivacyController,
@@ -3072,6 +4636,9 @@ class AuditInterceptor {
     Db,
     Api,
     AuthGuard,
+    ParticipantFormWebhookGuard,
+    ParticipantRegistrationService,
+    GoogleFormsSyncService,
     AuditInterceptor,
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

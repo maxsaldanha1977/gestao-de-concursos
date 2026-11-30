@@ -475,6 +475,20 @@ import Swal from "sweetalert2";
         </button>
         <button
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'participants'"
+          (click)="navigate('participants')"
+        >
+          <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+        </button>
+        <button
+          *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+          [class.active]="activeSection === 'functions'"
+          (click)="navigate('functions')"
+        >
+          <mat-icon aria-hidden="true">badge</mat-icon> Funções
+        </button>
+        <button
+          *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
           [class.active]="activeSection === 'payments'"
           (click)="navigate('payments')"
         >
@@ -541,6 +555,10 @@ import Swal from "sweetalert2";
                   ? "PAINEL DE CONTROLE"
                   : activeSection === "events"
                     ? "AGENDA"
+                    : activeSection === "participants"
+                      ? "CADASTRO PERMANENTE"
+                      : activeSection === "functions"
+                        ? "CONFIGURAÇÃO GERAL"
                     : activeSection === "profile"
                       ? (user?.role === "MASTER" ? "PERFIL MASTER" : "DADOS DA CONTA")
                   : activeSection === "payments"
@@ -564,6 +582,12 @@ import Swal from "sweetalert2";
                 >payments</mat-icon
               >
               <mat-icon
+                *ngIf="activeSection === 'functions'"
+                class="operation-heading-icon"
+                aria-hidden="true"
+                >badge</mat-icon
+              >
+              <mat-icon
                 *ngIf="activeSection === 'operations'"
                 class="operation-heading-icon"
                 aria-hidden="true"
@@ -580,6 +604,10 @@ import Swal from "sweetalert2";
                   ? "Olá, " + user?.name
                   : activeSection === "events"
                     ? "Eventos"
+                    : activeSection === "participants"
+                      ? "Equipe"
+                    : activeSection === "functions"
+                      ? "Funções"
                     : activeSection === "profile"
                       ? "Meu perfil"
                       : activeSection === "payments"
@@ -595,6 +623,10 @@ import Swal from "sweetalert2";
                   ? "Resumo e próximos eventos."
                   : activeSection === "events"
                     ? "Consulte e gerencie os concursos cadastrados."
+                    : activeSection === "participants"
+                      ? "Gerencie sua equipe e reutilize os membros em diferentes eventos."
+                    : activeSection === "functions"
+                      ? "Cadastre funções uma vez e defina o valor de cada uma separadamente em cada evento."
                     : activeSection === "profile"
                       ? (user?.role === "MASTER" ? "Atualize seu nome e suas credenciais de acesso." : "Atualize seus dados e sua chave Pix.")
                       : activeSection === "payments"
@@ -615,6 +647,17 @@ import Swal from "sweetalert2";
             matTooltipPosition="above"
           >
             <mat-icon>event</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            class="action-icon-button add-icon-action"
+            *ngIf="user?.role === 'COORDENADOR' && activeSection === 'participants'"
+            (click)="addRosterParticipant()"
+            aria-label="Adicionar participante à lista"
+            matTooltip="Adicionar participante à lista"
+            matTooltipPosition="above"
+          >
+            <mat-icon>person_add</mat-icon>
           </button>
         </div>
 
@@ -807,6 +850,381 @@ import Swal from "sweetalert2";
         </div>
 
         <section
+          class="detail"
+          *ngIf="activeSection === 'participants' && user?.role === 'COORDENADOR'"
+        >
+          <h2>Lista da equipe</h2>
+          <p class="muted">
+            Cadastre cada participante uma vez. Depois, selecione-o pela lista
+            ao alocá-lo em um evento.
+          </p>
+          <mat-expansion-panel
+            class="event-panel registration-request-panel"
+            [expanded]="registrationRequestsPanelExpanded"
+            (expandedChange)="registrationRequestsPanelExpanded = $event"
+          >
+            <mat-expansion-panel-header>
+              <mat-panel-title class="event-panel-title">
+                <mat-icon aria-hidden="true">how_to_reg</mat-icon>
+                Solicitações de cadastro
+              </mat-panel-title>
+              <mat-panel-description>
+                {{ pendingRegistrationRequestCount }} pendentes
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <p *ngIf="loadingRegistrationRequests" role="status">
+              Carregando solicitações…
+            </p>
+            <div class="registration-request-list">
+              <article
+                class="registration-request-card"
+                *ngFor="let request of registrationRequests"
+              >
+                <div class="registration-request-copy">
+                  <strong>{{ request.name }}</strong>
+                  <span>{{ request.email }}</span>
+                  <small>
+                    CPF {{ formatBrazilianCpf(request.cpf) }} · WhatsApp
+                    {{ request.phone ? formatBrazilianPhone(request.phone) : "não informado" }}
+                  </small>
+                  <small *ngIf="request.status === 'APPROVED'">
+                    Cadastro aprovado; houve falha ao enviar as credenciais.
+                  </small>
+                  <small
+                    class="registration-request-warning"
+                    *ngIf="request.coordinatorNotificationError"
+                  >
+                    O aviso por e-mail falhou; a solicitação continua disponível.
+                  </small>
+                </div>
+                <div class="participant-actions">
+                  <ng-container *ngIf="request.status === 'PENDING'">
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button add-icon-action"
+                      [attr.aria-label]="'Aprovar cadastro de ' + request.name"
+                      matTooltip="Aprovar cadastro"
+                      (click)="approveParticipantRegistration(request)"
+                    >
+                      <mat-icon>check_circle</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button danger-icon"
+                      [attr.aria-label]="'Rejeitar cadastro de ' + request.name"
+                      matTooltip="Rejeitar cadastro"
+                      (click)="rejectParticipantRegistration(request)"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="action-icon-button edit-icon-action"
+                      *ngIf="request.coordinatorNotificationError"
+                      [attr.aria-label]="'Reenviar aviso sobre ' + request.name"
+                      matTooltip="Reenviar aviso ao coordenador"
+                      (click)="retryRegistrationNotification(request)"
+                    >
+                      <mat-icon>forward_to_inbox</mat-icon>
+                    </button>
+                  </ng-container>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button edit-icon-action"
+                    *ngIf="request.status === 'APPROVED' && request.credentialEmailError"
+                    [attr.aria-label]="'Reenviar credenciais para ' + request.name"
+                    matTooltip="Reenviar credenciais"
+                    (click)="retryRegistrationCredentials(request)"
+                  >
+                    <mat-icon>forward_to_inbox</mat-icon>
+                  </button>
+                </div>
+              </article>
+            </div>
+            <p
+              *ngIf="!loadingRegistrationRequests && !registrationRequests.length"
+              class="muted"
+            >
+              Nenhuma solicitação pendente.
+            </p>
+          </mat-expansion-panel>
+          <label class="participant-roster-search">
+            Pesquisar na equipe
+            <input
+              name="participantRosterSearch"
+              type="search"
+              [(ngModel)]="participantRosterSearch"
+                  placeholder="Nome, CPF, e-mail, WhatsApp ou chave Pix"
+            />
+          </label>
+          <p *ngIf="loadingParticipantRoster" role="status">Carregando participantes…</p>
+          <div class="participant-list participant-expansion-list">
+            <mat-expansion-panel
+              class="participant-entry"
+              *ngFor="let participant of filteredParticipantRoster"
+              [expanded]="rosterPanelExpanded[participant.id] || editingRosterParticipantId === participant.id"
+              (expandedChange)="rosterPanelExpanded[participant.id] = $event"
+            >
+              <mat-expansion-panel-header class="participant-panel-header">
+                <mat-panel-title class="participant-panel-title">
+                  <mat-icon aria-hidden="true">account_circle</mat-icon>
+                  {{ participant.name }}
+                </mat-panel-title>
+                <mat-panel-description>
+                  {{ participant.participations?.length || 0 }} concursos
+                </mat-panel-description>
+                <div class="participant-header-actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button edit-icon-action"
+                    [attr.aria-label]="'Editar ' + participant.name"
+                    matTooltip="Editar cadastro"
+                    (click)="$event.stopPropagation(); editRosterParticipant(participant)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button danger-icon"
+                    [attr.aria-label]="'Remover ' + participant.name + ' da lista'"
+                    matTooltip="Remover da lista"
+                    (click)="$event.stopPropagation(); removeRosterParticipant(participant)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+              </mat-expansion-panel-header>
+              <form
+                class="participant-edit-form"
+                *ngIf="editingRosterParticipantId === participant.id"
+                (ngSubmit)="saveRosterParticipant(participant)"
+              >
+                <label
+                  >Nome<input
+                    name="edit-roster-participant-name-{{ participant.id }}"
+                    [(ngModel)]="editingRosterParticipantName"
+                    required
+                /></label>
+                <label
+                  >CPF<input
+                    name="edit-roster-participant-cpf-{{ participant.id }}"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="14"
+                    placeholder="000.000.000-00"
+                    [ngModel]="formatBrazilianCpf(editingRosterParticipantCpf)"
+                    (ngModelChange)="editingRosterParticipantCpf = cpfDigits($event)"
+                /></label>
+                <label
+                  >E-mail<input
+                    name="edit-roster-participant-email-{{ participant.id }}"
+                    type="email"
+                    [(ngModel)]="editingRosterParticipantEmail"
+                    required
+                /></label>
+                <label
+                  >WhatsApp<input
+                    name="edit-roster-participant-phone-{{ participant.id }}"
+                    type="tel"
+                    [(ngModel)]="editingRosterParticipantPhone"
+                /></label>
+                <label
+                  >Tipo de chave Pix<select
+                    name="edit-roster-participant-pix-type-{{ participant.id }}"
+                    [(ngModel)]="editingRosterParticipantPixKeyType"
+                  >
+                    <option value="">Sem chave Pix</option>
+                    <option value="CPF">CPF</option>
+                    <option value="CNPJ">CNPJ</option>
+                    <option value="EMAIL">E-mail</option>
+                    <option value="TELEFONE">Telefone</option>
+                    <option value="ALEATORIA">Aleatória</option>
+                  </select></label
+                >
+                <label
+                  >Chave Pix<input
+                    name="edit-roster-participant-pix-key-{{ participant.id }}"
+                    [(ngModel)]="editingRosterParticipantPixKey"
+                /></label>
+                <mat-card-actions class="participant-edit-actions" align="end">
+                  <button
+                    class="quiet cancel-action"
+                    type="button"
+                    (click)="cancelEditRosterParticipant()"
+                  >
+                    Cancelar
+                  </button>
+                  <button class="primary save-action" type="submit">Salvar</button>
+                </mat-card-actions>
+              </form>
+              <div class="participant-body" *ngIf="editingRosterParticipantId !== participant.id">
+                <h3>Dados de cadastro</h3>
+                <div class="participant-info-grid">
+                  <div class="participant-info-item">
+                    <span><mat-icon aria-hidden="true">badge</mat-icon>CPF</span>
+                    <strong>{{ participant.cpf ? formatBrazilianCpf(participant.cpf) : "Não informado" }}</strong>
+                  </div>
+                  <div class="participant-info-item">
+                    <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
+                    <strong>{{ participant.email || "Não informado" }}</strong>
+                  </div>
+                  <div class="participant-info-item">
+                    <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span>
+                    <strong>{{ participant.phone ? formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
+                  </div>
+                  <div class="participant-info-item">
+                    <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
+                    <strong>{{ participantPixDisplay(participant) }}</strong>
+                  </div>
+                </div>
+                <h3>Concursos e pagamentos</h3>
+                <div class="participant-list">
+                  <article
+                    class="payment-participant-row"
+                    *ngFor="let participation of participant.participations"
+                  >
+                    <div>
+                      <strong>{{ participation.event.name }}</strong>
+                      <small>
+                        {{ participation.event.date
+                          ? (participation.event.date | date: "dd/MM/yyyy" : "+0000")
+                          : "Data a definir" }}
+                      </small>
+                    </div>
+                    <strong>{{ participation.paymentDone ? "Pago" : "Pendente" }}</strong>
+                  </article>
+                </div>
+                <p
+                  *ngIf="!participant.participations?.length"
+                  class="muted"
+                >
+                  Ainda não participou de concursos vinculados a esta coordenação.
+                </p>
+              </div>
+            </mat-expansion-panel>
+          </div>
+          <p *ngIf="!loadingParticipantRoster && !participantRoster.length" class="empty">
+            Sua lista está vazia. Adicione participantes para poder alocá-los nos eventos.
+          </p>
+          <p
+            *ngIf="!loadingParticipantRoster && participantRoster.length && !filteredParticipantRoster.length"
+            class="empty"
+          >
+            Nenhum membro da equipe corresponde à pesquisa.
+          </p>
+        </section>
+
+        <section
+          class="detail"
+          *ngIf="activeSection === 'functions' && user?.role === 'COORDENADOR'"
+        >
+          <form
+            class="form-grid compact-form"
+            (ngSubmit)="createCoordinatorFunction()"
+          >
+            <label
+              >Nome da função<input
+                name="newCoordinatorFunctionName"
+                [(ngModel)]="newCoordinatorFunctionName"
+                placeholder="Ex.: Fiscal de sala"
+                required
+            /></label>
+            <button class="primary save-action" type="submit">
+              Adicionar função
+            </button>
+          </form>
+          <p *ngIf="loadingCoordinatorFunctions" role="status">
+            Carregando funções…
+          </p>
+          <div class="participant-list participant-expansion-list">
+            <mat-expansion-panel
+              class="participant-entry"
+              *ngFor="let fn of sortedCoordinatorFunctions"
+              [expanded]="coordinatorFunctionPanelExpanded[fn.id] || editingCoordinatorFunctionId === fn.id"
+              (expandedChange)="coordinatorFunctionPanelExpanded[fn.id] = $event"
+            >
+              <mat-expansion-panel-header class="participant-panel-header">
+                <mat-panel-title class="participant-panel-title">
+                  <mat-icon aria-hidden="true">badge</mat-icon>
+                  {{ fn.name }}
+                </mat-panel-title>
+                <mat-panel-description>
+                  {{ fn.active ? "Disponível para novos eventos" : "Inativa" }}
+                </mat-panel-description>
+                <div class="participant-header-actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="user?.role === 'COORDENADOR'"
+                    class="action-icon-button edit-icon-action"
+                    [attr.aria-label]="'Editar função ' + fn.name"
+                    matTooltip="Editar nome"
+                    (click)="$event.stopPropagation(); editCoordinatorFunction(fn)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button"
+                    [class.danger-icon]="fn.active"
+                    [class.assistant-icon-action]="!fn.active"
+                    [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
+                    [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
+                    (click)="$event.stopPropagation(); toggleCoordinatorFunction(fn)"
+                  >
+                    <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
+                  </button>
+                </div>
+              </mat-expansion-panel-header>
+              <form
+                class="participant-edit-form"
+                *ngIf="editingCoordinatorFunctionId === fn.id"
+                (ngSubmit)="saveCoordinatorFunction(fn)"
+              >
+                <label
+                  >Nome da função<input
+                    name="edit-coordinator-function-name-{{ fn.id }}"
+                    [(ngModel)]="editingCoordinatorFunctionName"
+                    required
+                /></label>
+                <mat-card-actions class="participant-edit-actions" align="end">
+                  <button
+                    class="quiet cancel-action"
+                    type="button"
+                    (click)="cancelEditCoordinatorFunction()"
+                  >
+                    Cancelar
+                  </button>
+                  <button class="primary save-action" type="submit">Salvar</button>
+                </mat-card-actions>
+              </form>
+              <div
+                class="participant-body"
+                *ngIf="editingCoordinatorFunctionId !== fn.id"
+              >
+                <p class="muted">
+                  O nome será usado como opção nos eventos. Os valores já
+                  configurados nos eventos não serão alterados.
+                </p>
+              </div>
+            </mat-expansion-panel>
+          </div>
+          <p
+            *ngIf="!loadingCoordinatorFunctions && !coordinatorFunctions.length"
+            class="empty"
+          >
+            Nenhuma função cadastrada. Adicione nomes para reutilizá-los nos eventos.
+          </p>
+        </section>
+
+        <section
           class="detail profile-panel"
           *ngIf="activeSection === 'profile' && profile"
         >
@@ -816,7 +1234,7 @@ import Swal from "sweetalert2";
               <div class="form-grid">
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="profileDraft.name" required /></label>
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="profile.email" disabled /></label>
-                <label><span class="profile-field-label"><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>Telefone</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
+                <label><span class="profile-field-label"><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
               </div>
               <p class="muted profile-role">Perfil: {{ profile.role }}</p>
             </section>
@@ -851,6 +1269,98 @@ import Swal from "sweetalert2";
             <mat-card-actions align="end" class="profile-actions">
               <button mat-button class="primary save-action" type="submit">Salvar</button>
             </mat-card-actions>
+          </form>
+          <form
+            class="profile-form"
+            *ngIf="user?.role === 'COORDENADOR'"
+            (ngSubmit)="saveParticipantRegistrationLinks()"
+          >
+            <section class="profile-form-section">
+              <h3><mat-icon aria-hidden="true">link</mat-icon>Solicitações de cadastro pelo Google Forms</h3>
+              <p class="muted">Conecte sua conta Google uma vez para importar automaticamente as respostas e receber solicitações de cadastro para aprovação.</p>
+              <p *ngIf="!profile?.googleFormsOAuthAvailable" class="registration-setup-warning">
+                A conexão Google ainda não está configurada pelo administrador. É necessário publicar a API em HTTPS e configurar as credenciais OAuth e o endereço público.
+              </p>
+              <p *ngIf="profile?.googleFormsSyncError" class="error" role="alert">
+                Falha na sincronização do Google Forms: {{ profile.googleFormsSyncError }}
+              </p>
+              <p *ngIf="profile?.googleFormsConnected && !profile?.googleFormsSyncError" class="muted" role="status">
+                Conta Google conectada. Última sincronização: {{ profile.participantGoogleLastSyncAt ? (profile.participantGoogleLastSyncAt | date:"dd/MM/yyyy 'às' HH'h'mm") : 'aguardando' }}.
+              </p>
+              <div class="registration-setup-actions">
+                <button
+                  mat-button
+                  class="primary save-action"
+                  type="button"
+                  [disabled]="!profile?.googleFormsOAuthAvailable || googleFormsConnecting"
+                  (click)="connectGoogleForms()"
+                >
+                  <mat-icon aria-hidden="true">account_circle</mat-icon>
+                  {{ googleFormsConnecting ? 'Conectando...' : (profile?.googleFormsConnected ? 'Reconectar conta Google' : 'Conectar conta Google') }}
+                </button>
+              </div>
+              <mat-expansion-panel class="registration-setup-guide">
+                <mat-expansion-panel-header>
+                  <mat-panel-title>
+                    <mat-icon aria-hidden="true">help_outline</mat-icon>
+                    Preparar a integração automática
+                  </mat-panel-title>
+                </mat-expansion-panel-header>
+                <div class="registration-guide-content">
+                  <p><strong>Antes de começar:</strong> o administrador deve habilitar a Google Forms API, configurar um cliente OAuth e publicar a API do sistema em HTTPS. Endereços como <code>localhost</code> não funcionam para a autorização do Google.</p>
+                  <ol>
+                    <li>
+                      <strong>Prepare e salve os links</strong>
+                      <span>Informe abaixo o link público do formulário, o link da planilha de respostas e o link de edição. O formulário deve conter perguntas com os títulos exatos: Nome completo, E-mail, CPF e WhatsApp. Tipo de chave e Chave PIX são opcionais.</span>
+                    </li>
+                    <li>
+                      <strong>Conecte sua conta Google</strong>
+                      <span>Clique em Conectar conta Google e autorize o acesso de leitura ao formulário e às respostas. A conta autorizada precisa ter acesso de edição ao formulário.</span>
+                    </li>
+                    <li>
+                      <strong>Acompanhe as solicitações</strong>
+                      <span>As respostas são verificadas automaticamente. O coordenador recebe um aviso e decide se aprova ou rejeita o cadastro; a conta e as credenciais só são enviadas após a aprovação.</span>
+                    </li>
+                  </ol>
+                  <p class="muted registration-guide-note">Ao reconectar, o sistema retoma a sincronização do formulário. Se houver erro, ele será exibido aqui para orientar a correção.</p>
+                </div>
+              </mat-expansion-panel>
+              <div class="form-grid">
+                <label>
+                  <span class="profile-field-label"><mat-icon aria-hidden="true">description</mat-icon>Link do formulário para participantes</span>
+                  <input name="participantRegistrationFormUrl" type="url" [(ngModel)]="profileDraft.participantRegistrationFormUrl" placeholder="https://docs.google.com/forms/..." required />
+                  <a *ngIf="profileDraft.participantRegistrationFormUrl" [href]="profileDraft.participantRegistrationFormUrl" target="_blank" rel="noopener noreferrer">Abrir formulário</a>
+                </label>
+                <label>
+                  <span class="profile-field-label"><mat-icon aria-hidden="true">table_view</mat-icon>Link da planilha de respostas</span>
+                  <input name="participantRegistrationSheetUrl" type="url" [(ngModel)]="profileDraft.participantRegistrationSheetUrl" placeholder="https://docs.google.com/spreadsheets/..." required />
+                  <a *ngIf="profileDraft.participantRegistrationSheetUrl" [href]="profileDraft.participantRegistrationSheetUrl" target="_blank" rel="noopener noreferrer">Abrir planilha</a>
+                </label>
+                <label>
+                  <span class="profile-field-label"><mat-icon aria-hidden="true">edit</mat-icon>Link de edição do Google Forms</span>
+                  <input name="participantRegistrationFormEditUrl" type="url" [(ngModel)]="profileDraft.participantRegistrationFormEditUrl" placeholder="https://docs.google.com/forms/d/.../edit" required />
+                  <a *ngIf="profileDraft.participantRegistrationFormEditUrl" [href]="profileDraft.participantRegistrationFormEditUrl" target="_blank" rel="noopener noreferrer">Abrir edição do formulário</a>
+                </label>
+              </div>
+              <section *ngIf="profile?.participantRegistrationFormUrl" class="registration-invite">
+                <h4><mat-icon aria-hidden="true">chat</mat-icon>Convite para enviar pelo WhatsApp</h4>
+                <p class="muted">A mensagem inclui seu nome e o link público do formulário. O WhatsApp abrirá para você escolher a pessoa e confirmar o envio.</p>
+                <textarea aria-label="Mensagem de convite para o pré-cadastro" [value]="participantRegistrationInviteMessage()" readonly rows="5"></textarea>
+                <div class="registration-invite-actions">
+                  <button mat-button class="primary save-action" type="button" (click)="shareParticipantRegistrationInvite()">
+                    <mat-icon aria-hidden="true">send</mat-icon>
+                    Abrir WhatsApp
+                  </button>
+                  <button mat-button class="secondary-action" type="button" (click)="copyParticipantRegistrationInvite()">
+                    <mat-icon aria-hidden="true">content_copy</mat-icon>
+                    Copiar mensagem
+                  </button>
+                </div>
+              </section>
+              <mat-card-actions align="end" class="profile-actions">
+                <button mat-button class="primary save-action" type="submit">Salvar links</button>
+              </mat-card-actions>
+            </section>
           </form>
           <section *ngIf="user?.role === 'MASTER'" class="master-credentials-panel">
             <h2>Credenciais de acesso</h2>
@@ -1205,22 +1715,21 @@ import Swal from "sweetalert2";
                   <div class="payment-participant-identity">
                     <strong>{{ participant.user?.name || "Participante sem nome" }}</strong>
                     <div class="payment-pix-row">
-                    <small class="payment-pix-key">
-                      <span aria-hidden="true">🔑</span>
-                      {{ participant.user?.pixKey || "Chave Pix não informada" }}
-                      <ng-container *ngIf="participant.user?.pixKeyType">· {{ participant.user.pixKeyType }}</ng-container>
-                    </small>
-                    <button
-                      mat-icon-button
-                      class="pix-copy-button"
-                      type="button"
-                      *ngIf="participant.user?.pixKey"
-                      aria-label="Copiar chave Pix"
-                      matTooltip="Copiar chave Pix"
-                      (click)="copyPixKey(participant)"
-                    >
-                      <mat-icon>content_copy</mat-icon>
-                    </button>
+                      <small class="payment-pix-key">
+                        <mat-icon aria-hidden="true">vpn_key</mat-icon>
+                        Chave Pix: {{ participantPixDisplay(participant.user) }}
+                      </small>
+                      <button
+                        mat-icon-button
+                        class="pix-copy-button"
+                        type="button"
+                        *ngIf="participant.user?.pixKey"
+                        aria-label="Copiar chave Pix"
+                        matTooltip="Copiar chave Pix"
+                        (click)="copyPixKey(participant)"
+                      >
+                        <mat-icon>content_copy</mat-icon>
+                      </button>
                     </div>
                     <small>{{ participant.assignments?.[0]?.function?.name || "Função não definida" }}</small>
                   </div>
@@ -1925,27 +2434,20 @@ import Swal from "sweetalert2";
                       (ngSubmit)="saveFunction(fn)"
                     >
                       <label
-                        >Nome da função<input
-                          name="edit-function-name-{{ fn.id }}"
-                          [(ngModel)]="editingFunctionName"
-                          required /></label
-                      ><label
-                        >Valor do pagamento (R$)<input
+                        >Valor do pagamento no evento (R$)<input
                           name="edit-function-pay-{{ fn.id }}"
                           type="number"
                           min="0"
                           step="0.01"
                           [(ngModel)]="editingFunctionPay"
                           placeholder="Sem valor definido" /></label
-                      ><button mat-button class="save-action" type="submit">Salvar</button
+                      ><button mat-button class="save-action" type="submit">Salvar valor</button
                       ><button
                         mat-button
                         class="cancel-action"
                         type="button"
                         (click)="cancelEditFunction()"
-                      >
-                        Cancelar
-                      </button>
+                      >Cancelar</button>
                     </form>
                     <ng-container *ngIf="editingFunctionId !== fn.id"
                       ><div class="function-item-copy">
@@ -1964,8 +2466,8 @@ import Swal from "sweetalert2";
                         <button
                           mat-icon-button
                           type="button"
-                          aria-label="Editar função e valor"
-                          matTooltip="Editar função e valor"
+                          aria-label="Editar valor do pagamento"
+                          matTooltip="Editar valor do pagamento"
                           (click)="editFunction(fn)"
                         >
                           <mat-icon>edit</mat-icon></button
@@ -1994,6 +2496,20 @@ import Swal from "sweetalert2";
                 <mat-panel-description>
                   {{ selected.participations?.length || 0 }} membros
                 </mat-panel-description>
+                <div class="event-panel-header-actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="user?.role === 'COORDENADOR'"
+                    class="action-icon-button edit-icon-action"
+                    aria-label="Exportar lista da equipe para assinatura"
+                    matTooltip="Exportar lista para assinatura"
+                    matTooltipPosition="above"
+                    (click)="$event.stopPropagation(); exportTeamSignatureList()"
+                  >
+                    <mat-icon>print</mat-icon>
+                  </button>
+                </div>
               </mat-expansion-panel-header>
             <div class="participant-list participant-expansion-list">
               <mat-expansion-panel
@@ -2073,13 +2589,22 @@ import Swal from "sweetalert2";
                       [(ngModel)]="editingParticipantName"
                       required /></label
                   ><label
+                    >CPF<input
+                      name="edit-participant-cpf-{{ p.userId }}"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="14"
+                      placeholder="000.000.000-00"
+                      [ngModel]="formatBrazilianCpf(editingParticipantCpf)"
+                      (ngModelChange)="editingParticipantCpf = cpfDigits($event)" /></label
+                  ><label
                     >E-mail<input
                       name="edit-participant-email-{{ p.userId }}"
                       type="email"
                       [(ngModel)]="editingParticipantEmail"
                       required /></label
                   ><label
-                    >Telefone<input
+                    >WhatsApp<input
                       name="edit-participant-phone-{{ p.userId }}"
                       type="tel"
                       [(ngModel)]="editingParticipantPhone" /></label
@@ -2149,30 +2674,17 @@ import Swal from "sweetalert2";
                 >
                   <div class="participant-info-grid">
                     <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
-                      <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
-                      <strong>{{ p.user?.email || "Não informado" }}</strong>
-                    </div>
-                    <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
-                      <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>Telefone</span>
-                      <strong>{{ p.user?.phone ? formatBrazilianPhone(p.user.phone) : "Não informado" }}</strong>
-                    </div>
-                    <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
-                      <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
-                      <div class="participant-pix-value">
-                        <strong>{{ p.user?.pixKey || "Não informada" }}</strong>
-                        <button
-                          mat-icon-button
-                          type="button"
-                          class="action-icon-button copy-icon-action"
-                          *ngIf="p.user?.pixKey"
-                          [attr.aria-label]="'Copiar chave Pix de ' + (p.user?.name || 'membro da equipe')"
-                          matTooltip="Copiar chave Pix"
-                          matTooltipPosition="above"
-                          (click)="copyPixKey(p)"
-                        >
-                          <mat-icon>content_copy</mat-icon>
-                        </button>
-                      </div>
+                      <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span>
+                      <a
+                        *ngIf="whatsappUrl(p.user?.phone) as whatsappLink"
+                        class="whatsapp-contact-link"
+                        [href]="whatsappLink"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {{ formatBrazilianPhone(p.user?.phone) }}
+                      </a>
+                      <strong *ngIf="!whatsappUrl(p.user?.phone)">Não informado</strong>
                     </div>
                     <div class="participant-info-item">
                       <span>Assistência</span>
@@ -2185,45 +2697,82 @@ import Swal from "sweetalert2";
                       <strong class="hierarchy-name">{{ isAssistant(p) ? assistantFloorLabel(assistantFor(p)) : participantAssignmentLabel(p) }}</strong>
                       <small *ngIf="!isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || "Não definida" }}</small>
                     </div>
-                    <button
-                    mat-icon-button
-                    type="button"
-                    *ngIf="canManageSelectedEvent && isAssistant(p)"
-                    class="action-icon-button edit-icon-action"
-                    aria-label="Alterar unidade e andar do assistente"
-                    matTooltip="Alterar unidade e andar"
-                    matTooltipPosition="above"
-                    (click)="editAssistantFloor(assistantFor(p))"
-                  ><mat-icon>edit_location_alt</mat-icon></button>
-                    <button
-                    mat-icon-button
-                    type="button"
-                    *ngIf="canManageSelectedEvent && !isAssistant(p)"
-                    class="action-icon-button add-icon-action"
-                    [attr.aria-label]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
-                    [matTooltip]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
-                    matTooltipPosition="above"
-                    (click)="addAssignment(p)"
-                  >
-                    <mat-icon>{{ p.assignments?.length ? "edit" : "person_add" }}</mat-icon>
-                    </button>
-                    <button mat-icon-button type="button" *ngIf="canManageSelectedEvent && !isAssistant(p) && p.assignments?.length" class="action-icon-button danger-icon" aria-label="Desalocar membro da equipe" matTooltip="Desalocar membro da equipe" matTooltipPosition="above" (pointerdown)="unassignParticipantOnPointerDown($event, p)" (click)="unassignParticipantOnClick($event, p)"><mat-icon>person_off</mat-icon></button>
+                    <div class="participant-allocation-actions" *ngIf="canManageSelectedEvent">
+                      <button
+                        mat-icon-button
+                        type="button"
+                        *ngIf="isAssistant(p)"
+                        class="action-icon-button edit-icon-action"
+                        aria-label="Alterar unidade e andar do assistente"
+                        matTooltip="Alterar unidade e andar"
+                        matTooltipPosition="above"
+                        (click)="editAssistantFloor(assistantFor(p))"
+                      >
+                        <mat-icon>edit_location_alt</mat-icon>
+                      </button>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        *ngIf="!isAssistant(p)"
+                        class="action-icon-button add-icon-action"
+                        [attr.aria-label]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                        [matTooltip]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                        matTooltipPosition="above"
+                        (click)="addAssignment(p)"
+                      >
+                        <mat-icon>{{ p.assignments?.length ? "edit" : "person_add" }}</mat-icon>
+                      </button>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        *ngIf="!isAssistant(p) && p.assignments?.length"
+                        class="action-icon-button danger-icon"
+                        aria-label="Desalocar membro da equipe"
+                        matTooltip="Desalocar membro da equipe"
+                        matTooltipPosition="above"
+                        (pointerdown)="unassignParticipantOnPointerDown($event, p)"
+                        (click)="unassignParticipantOnClick($event, p)"
+                      >
+                        <mat-icon>person_off</mat-icon>
+                      </button>
+                    </div>
                   </section>
                   <div class="participant-operational-fields">
+                    <div class="attendance-control" *ngIf="canManageSelectedEvent">
+                      <span class="attendance-label">Presença</span>
+                      <button
+                        type="button"
+                        class="attendance-toggle-button"
+                        [class.is-on]="p.attendance === 'PRESENTE'"
+                        [class.is-absent]="p.attendance === 'FALTOU'"
+                        role="switch"
+                        [attr.aria-checked]="p.attendance === 'PRESENTE'"
+                        [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"
+                        (click)="toggleAttendance(p)"
+                      >
+                        <span class="attendance-toggle-track" aria-hidden="true">
+                          <span></span>
+                        </span>
+                        <span class="attendance-toggle-label">{{
+                          p.attendance === "PRESENTE"
+                            ? "Presente"
+                            : p.attendance === "FALTOU"
+                              ? "Faltou"
+                              : "Não registrada"
+                        }}</span>
+                      </button>
+                      <button
+                        class="attendance-reset"
+                        type="button"
+                        *ngIf="p.attendance && p.attendance !== 'NAO_REGISTRADO'"
+                        [attr.aria-label]="'Limpar presença de ' + (p.user?.name || 'membro da equipe')"
+                        matTooltip="Limpar registro de presença"
+                        (click)="changeAttendance(p, 'NAO_REGISTRADO')"
+                      >
+                        <mat-icon aria-hidden="true">restart_alt</mat-icon>
+                      </button>
+                    </div>
                     <label
-                    class="participant-status"
-                    *ngIf="canManageSelectedEvent"
-                    >Presença
-                    <select
-                      name="attendance-{{ p.userId }}"
-                      [ngModel]="p.attendance"
-                      (ngModelChange)="changeAttendance(p, $event)"
-                    >
-                      <option value="NAO_REGISTRADO">Não registrada</option>
-                      <option value="PRESENTE">Presente</option>
-                      <option value="FALTOU">Faltou</option>
-                    </select></label
-                    ><label
                     class="participant-status"
                     *ngIf="canManageSelectedEvent"
                     >
@@ -2439,6 +2988,26 @@ export class AppComponent {
   mobileMenuOpen = false;
   user: any = null;
   events: any[] = [];
+  participantRoster: any[] = [];
+  participantRosterSearch = "";
+  loadingParticipantRoster = false;
+  registrationRequests: any[] = [];
+  loadingRegistrationRequests = false;
+  registrationRequestsPanelExpanded = true;
+  coordinatorFunctions: any[] = [];
+  loadingCoordinatorFunctions = false;
+  newCoordinatorFunctionName = "";
+  coordinatorFunctionPanelExpanded: Record<string, boolean> = {};
+  editingCoordinatorFunctionId: string | null = null;
+  editingCoordinatorFunctionName = "";
+  rosterPanelExpanded: Record<string, boolean> = {};
+  editingRosterParticipantId: string | null = null;
+  editingRosterParticipantName = "";
+  editingRosterParticipantCpf = "";
+  editingRosterParticipantEmail = "";
+  editingRosterParticipantPhone = "";
+  editingRosterParticipantPixKey = "";
+  editingRosterParticipantPixKeyType = "";
   paymentSaving: Record<string, boolean> = {};
   selected: any = null;
   dashboard: any = null;
@@ -2450,7 +3019,9 @@ export class AppComponent {
   masterFees: Record<string, number | null> = {};
   coordinatorSubscription: any = null;
   subscriptionBlocked: boolean | null = null;
-  profileDraft: any = { name: "", phone: "", pixKey: "", pixKeyType: "" };
+  profileDraft: any = { name: "", phone: "", pixKey: "", pixKeyType: "", participantRegistrationFormUrl: "", participantRegistrationSheetUrl: "", participantRegistrationFormEditUrl: "" };
+  googleFormsConnecting = false;
+  private googleFormsPopup: Window | null = null;
   showPixOnboarding = false;
   forcePasswordChange = false;
   newPassword = "";
@@ -2523,6 +3094,7 @@ export class AppComponent {
   editingParticipantId: string | null = null;
   participantPanelExpanded: Record<string, boolean> = {};
   editingParticipantName = "";
+  editingParticipantCpf = "";
   editingParticipantEmail = "";
   editingParticipantPhone = "";
   editingParticipantPixKey = "";
@@ -2546,7 +3118,6 @@ export class AppComponent {
   editingSpaceStaff = 0;
   editingSpaceParticipantId = "";
   editingFunctionId: string | null = null;
-  editingFunctionName = "";
   editingFunctionPay: number | null = null;
   editingChecklistId: string | null = null;
   editingChecklistDescription = "";
@@ -2560,6 +3131,8 @@ export class AppComponent {
     | "operations"
     | "profile"
     | "payments"
+    | "participants"
+    | "functions"
     | "admin" = "dashboard";
   loadingEvents = false;
   loadingDashboard = false;
@@ -2576,8 +3149,31 @@ export class AppComponent {
     mailbags: false,
     checklist: false,
   };
-
+  private handleGoogleFormsOAuthMessage = (event: MessageEvent) => {
+    if (
+      event.origin !== window.location.origin ||
+      event.source !== this.googleFormsPopup ||
+      event.data?.type !== "google-forms-oauth"
+    )
+      return;
+    this.googleFormsPopup?.close();
+    this.googleFormsPopup = null;
+    if (event.data.success) {
+      this.successAlert(
+        "Conta Google conectada",
+        event.data.message ||
+          "As respostas serão sincronizadas automaticamente.",
+      );
+      this.loadOwnProfile();
+    } else {
+      this.showError(
+        null,
+        event.data.message || "Não foi possível conectar a conta Google.",
+      );
+    }
+  };
   constructor() {
+    window.addEventListener("message", this.handleGoogleFormsOAuthMessage);
     const savedUser = localStorage.getItem("user");
     if (this.token && savedUser) {
       try {
@@ -2670,6 +3266,15 @@ export class AppComponent {
   }
   get sortedTeamFunctions() {
     return [...(this.selected?.functions || [])].sort((first: any, second: any) =>
+      String(first?.name || "").localeCompare(
+        String(second?.name || ""),
+        "pt-BR",
+        { sensitivity: "base" },
+      ),
+    );
+  }
+  get sortedCoordinatorFunctions() {
+    return [...this.coordinatorFunctions].sort((first: any, second: any) =>
       String(first?.name || "").localeCompare(
         String(second?.name || ""),
         "pt-BR",
@@ -2890,7 +3495,7 @@ export class AppComponent {
             .join("");
           return `<label class="swal-form-label" for="${id}">${label}</label><select id="${id}" class="swal2-select" ${field.required ? "required" : ""}>${placeholder}${options}</select>`;
         }
-        return `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" placeholder="${this.escapePopupHtml(field.placeholder || "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
+        return `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" ${field.inputmode ? `inputmode="${this.escapePopupHtml(field.inputmode)}"` : ""} ${Number.isInteger(field.maxlength) ? `maxlength="${field.maxlength}"` : ""} placeholder="${this.escapePopupHtml(field.placeholder || "")}" value="${this.escapePopupHtml(field.value ?? "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
       })
       .join("")}</div>`;
     const result = await Swal.fire<Record<string, string>>({
@@ -2944,12 +3549,24 @@ export class AppComponent {
     return result.isConfirmed ? result.value || null : null;
   }
   navigate(
-    section: "dashboard" | "events" | "operations" | "profile" | "payments" | "admin",
+    section:
+      | "dashboard"
+      | "events"
+      | "operations"
+      | "participants"
+      | "functions"
+      | "profile"
+      | "payments"
+      | "admin",
   ) {
     this.mobileMenuOpen = false;
-    if (this.user?.role === "MASTER" && ["events", "operations", "payments"].includes(section)) section = "admin";
+    if (this.user?.role === "MASTER" && ["events", "operations", "participants", "functions", "payments"].includes(section)) section = "admin";
     if (this.coordinatorAccessRestricted && section !== "profile") section = "profile";
     if (section === "operations" && !this.canOpenOperations)
+      section = "dashboard";
+    if (section === "participants" && this.user?.role !== "COORDENADOR")
+      section = "dashboard";
+    if (section === "functions" && this.user?.role !== "COORDENADOR")
       section = "dashboard";
     if (section === "payments" && this.user?.role !== "COORDENADOR")
       section = "dashboard";
@@ -2960,6 +3577,8 @@ export class AppComponent {
       this.loadOwnProfile();
       if (this.user?.role === "COORDENADOR") this.loadCoordinatorSubscription();
     }
+    if (section === "participants") this.loadParticipantRoster();
+    if (section === "functions") this.loadCoordinatorFunctions();
     if (section !== "operations") {
       this.pendingCrudSection = null;
       localStorage.removeItem("selectedEventId");
@@ -3186,6 +3805,7 @@ export class AppComponent {
     this.token = "";
     this.user = null;
     this.events = [];
+    this.participantRoster = [];
     this.selected = null;
     this.dashboard = null;
     this.loadingDashboard = false;
@@ -3197,13 +3817,18 @@ export class AppComponent {
       this.loadOwnProfile();
       return;
     }
-    if (this.user.role === "COORDENADOR") this.subscriptionBlocked = null;
+    if (this.user.role === "COORDENADOR") {
+      this.subscriptionBlocked = null;
+      this.loadCoordinatorFunctions();
+    }
     this.loadingEvents = true;
     this.http
       .get<any[]>(`${this.api}/events`, { headers: this.headers() })
       .subscribe({
         next: (r) => {
           this.events = this.sortEventsByDate(Array.isArray(r) ? r : []);
+          if (this.user?.role === "COORDENADOR")
+            this.loadParticipantRoster();
           if (this.selected)
             this.selected =
               this.events.find((e) => e.id === this.selected.id) ||
@@ -3287,7 +3912,7 @@ export class AppComponent {
     this.http.get<any>(`${this.api}/users/me`, { headers: this.headers() }).subscribe({
       next: (r) => {
         this.profile = r;
-        this.profileDraft = { name: r.name, phone: this.phoneDigits(r.phone), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "" };
+        this.profileDraft = { name: r.name, phone: this.phoneDigits(r.phone), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "", participantRegistrationFormUrl: r.participantRegistrationFormUrl || "", participantRegistrationSheetUrl: r.participantRegistrationSheetUrl || "", participantRegistrationFormEditUrl: r.participantRegistrationFormEditUrl || "" };
         if (this.user?.role === "MASTER") {
           this.masterCredentialEmail = r.email;
           this.masterCredentialName = r.name;
@@ -3372,6 +3997,18 @@ export class AppComponent {
   phoneDigits(value: string | null | undefined): string {
     return String(value || "").replace(/\D/g, "");
   }
+  cpfDigits(value: string | null | undefined): string {
+    return String(value || "").replace(/\D/g, "").slice(0, 11);
+  }
+  formatBrazilianCpf(value: string | null | undefined): string {
+    const digits = this.cpfDigits(value);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6)
+      return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+    if (digits.length <= 9)
+      return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+  }
   formatBrazilianPhone(value: string | null | undefined): string {
     const digits = this.phoneDigits(value);
     if (!digits) return "";
@@ -3381,21 +4018,47 @@ export class AppComponent {
       return `(${digits.slice(0, 2)})${digits.slice(2)}`;
     return digits;
   }
+  whatsappUrl(value: string | null | undefined): string | null {
+    const digits = this.phoneDigits(value);
+    const isBrazilianLocalNumber = digits.length === 10 || digits.length === 11;
+    const isBrazilianInternationalNumber =
+      (digits.length === 12 || digits.length === 13) &&
+      digits.startsWith("55");
+    if (!isBrazilianLocalNumber && !isBrazilianInternationalNumber) return null;
+    const internationalNumber = isBrazilianLocalNumber
+      ? `55${digits}`
+      : digits;
+    return `https://api.whatsapp.com/send?phone=${internationalNumber}`;
+  }
   saveProfile(onboarding = false) {
+    const registrationLinks = {
+      participantRegistrationFormUrl:
+        this.profileDraft.participantRegistrationFormUrl || "",
+      participantRegistrationSheetUrl:
+        this.profileDraft.participantRegistrationSheetUrl || "",
+      participantRegistrationFormEditUrl:
+        this.profileDraft.participantRegistrationFormEditUrl || "",
+    };
     this.http
       .patch<any>(
         `${this.api}/users/me`,
-        { ...this.profileDraft, phone: this.phoneDigits(this.profileDraft.phone) },
+        {
+          name: this.profileDraft.name,
+          phone: this.phoneDigits(this.profileDraft.phone),
+          pixKey: this.profileDraft.pixKey,
+          pixKeyType: this.profileDraft.pixKeyType,
+        },
         { headers: this.headers() },
       )
       .subscribe({
         next: (r) => {
-          this.profile = r;
+          this.profile = { ...r, ...registrationLinks };
           this.profileDraft = {
             name: r.name,
             phone: this.phoneDigits(r.phone),
             pixKey: r.pixKey || "",
             pixKeyType: r.pixKeyType || "",
+            ...registrationLinks,
           };
           this.user = { ...this.user, name: r.name };
           localStorage.setItem("user", JSON.stringify(this.user));
@@ -3404,6 +4067,127 @@ export class AppComponent {
         },
         error: (e) => this.showError(e, "Não foi possível salvar o perfil."),
       });
+  }
+  saveParticipantRegistrationLinks() {
+    this.http
+      .put<any>(
+        `${this.api}/users/me/participant-registration-links`,
+        {
+          participantRegistrationFormUrl:
+            this.profileDraft.participantRegistrationFormUrl.trim(),
+          participantRegistrationSheetUrl:
+            this.profileDraft.participantRegistrationSheetUrl.trim(),
+          participantRegistrationFormEditUrl:
+            this.profileDraft.participantRegistrationFormEditUrl.trim(),
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (links) => {
+          this.profile = { ...this.profile, ...links };
+          this.profileDraft = { ...this.profileDraft, ...links };
+          this.successAlert(
+            "Links salvos",
+            "Os links do formulário e da planilha foram atualizados. Agora conecte sua conta Google para ativar a sincronização.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível salvar os links do Google Forms."),
+      });
+  }
+  connectGoogleForms() {
+    if (this.googleFormsConnecting) return;
+    const popup = window.open(
+      "about:blank",
+      "googleFormsOAuth",
+      "popup,width=620,height=760",
+    );
+    if (!popup) {
+      this.showError(
+        null,
+        "Permita a abertura de janelas pop-up para conectar a conta Google.",
+      );
+      return;
+    }
+    this.googleFormsPopup = popup;
+    this.googleFormsConnecting = true;
+    this.http
+      .post<{ authorizationUrl: string }>(
+        `${this.api}/users/me/google-forms/connect`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: ({ authorizationUrl }) => {
+          this.googleFormsConnecting = false;
+          if (!authorizationUrl) {
+            this.googleFormsPopup?.close();
+            this.googleFormsPopup = null;
+            this.showError(null, "O servidor não retornou o endereço de autorização Google.");
+            return;
+          }
+          if (!this.googleFormsPopup || this.googleFormsPopup.closed) {
+            this.googleFormsPopup = null;
+            this.showError(null, "A janela de conexão foi fechada antes de iniciar a autorização.");
+            return;
+          }
+          this.googleFormsPopup.location.href = authorizationUrl;
+        },
+        error: (e) => {
+          this.googleFormsConnecting = false;
+          this.googleFormsPopup?.close();
+          this.googleFormsPopup = null;
+          this.showError(
+            e,
+            "Não foi possível iniciar a conexão. Salve o link de edição do formulário e confirme a configuração OAuth com o administrador.",
+          );
+        },
+      });
+  }
+  participantRegistrationInviteMessage(): string {
+    const formUrl = String(
+      this.profile?.participantRegistrationFormUrl || "",
+    ).trim();
+    if (!formUrl) return "";
+    const coordinatorName = String(this.profile?.name || "Coordenação").trim();
+    return [
+      `Olá! ${coordinatorName} convida você a fazer seu pré-cadastro como participante da equipe. Preencha este formulário:`,
+      formUrl,
+      "",
+      "Confira seus dados antes de enviar.",
+      "Após o envio, sua solicitação será analisada. Se aprovada, as orientações de acesso serão enviadas para o e-mail cadastrado.",
+    ].join("\n");
+  }
+  shareParticipantRegistrationInvite() {
+    const message = this.participantRegistrationInviteMessage();
+    if (!message) {
+      this.showError(null, "Salve o link do formulário antes de gerar o convite.");
+      return;
+    }
+    window.open(
+      `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }
+  async copyParticipantRegistrationInvite() {
+    const message = this.participantRegistrationInviteMessage();
+    if (!message) {
+      this.showError(null, "Salve o link do formulário antes de copiar o convite.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      this.successAlert(
+        "Convite copiado",
+        "A mensagem está pronta para ser colada no WhatsApp.",
+      );
+    } catch {
+      this.showError(
+        null,
+        "Não foi possível copiar o convite neste navegador.",
+      );
+    }
   }
   updateMasterCredentials() {
     const email = this.masterCredentialEmail.trim().toLowerCase();
@@ -3729,6 +4513,7 @@ export class AppComponent {
     this.participantPanelExpanded[participant.userId] = true;
     this.editingParticipantId = participant.userId;
     this.editingParticipantName = participant.user?.name || "";
+    this.editingParticipantCpf = participant.user?.cpf || "";
     this.editingParticipantEmail = participant.user?.email || "";
     this.editingParticipantPhone = participant.user?.phone || "";
     this.editingParticipantPixKey = participant.user?.pixKey || "";
@@ -3738,6 +4523,12 @@ export class AppComponent {
       assignment?.functionId || assignment?.function?.id || "";
     this.editingParticipantFloorId = this.assistantFor(participant)?.floor?.id || "";
     this.editingParticipantArrivalTime = assignment?.arrivalTime || "";
+  }
+  participantPixDisplay(participant: any): string {
+    const pixKey = String(participant?.pixKey || "").trim();
+    if (!pixKey) return "Não informada";
+    const pixKeyType = String(participant?.pixKeyType || "").trim();
+    return pixKeyType ? `${pixKeyType}: ${pixKey}` : pixKey;
   }
   async copyPixKey(participant: any) {
     const pixKey = String(participant.user?.pixKey || "").trim();
@@ -3772,6 +4563,7 @@ export class AppComponent {
   cancelEditParticipant() {
     this.editingParticipantId = null;
     this.editingParticipantName = "";
+    this.editingParticipantCpf = "";
     this.editingParticipantEmail = "";
     this.editingParticipantPhone = "";
     this.editingParticipantPixKey = "";
@@ -3788,6 +4580,7 @@ export class AppComponent {
         {
           name: this.editingParticipantName.trim(),
           email: this.editingParticipantEmail.trim(),
+          cpf: this.cpfDigits(this.editingParticipantCpf),
           phone: this.editingParticipantPhone.trim(),
           pixKey: this.editingParticipantPixKey.trim(),
           pixKeyType: this.editingParticipantPixKeyType,
@@ -3849,69 +4642,581 @@ export class AppComponent {
     if (!confirmation.isConfirmed) return;
     this.http.delete<any>(`${this.api}/privacy/participants/${participant.userId}`, { headers: this.headers() }).subscribe({ next: () => { this.refreshSelectedEvent(); this.successAlert("Dados removidos", "Os dados foram removidos dos eventos sob sua coordenação."); }, error: (e) => this.showError(e, "Não foi possível processar o pedido de exclusão.") });
   }
-  async addParticipant() {
-    const payload = await this.formPopup("Adicionar membro à equipe", [
-      { name: "name", label: "Nome completo", required: true },
-      { name: "email", label: "E-mail", type: "email", required: true },
-      {
-        name: "functionId",
-        label: "Função",
-        type: "select",
-        placeholder: "Fiscal de sala (padrão)",
-        options: this.activeFunctions.map((fn: any) => ({
-          value: fn.id,
-          label: fn.name,
-        })),
-      },
-      {
-        name: "spaceId",
-        label: "Unidade, prédio, andar e ambiente",
-        type: "select",
-        placeholder: "Selecione o espaço",
-        required: true,
-        options: this.availableSpaces.map((space: any) => ({
-          value: space.id,
-          label: `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`,
-        })),
-      },
-    ]);
-    if (!payload) return;
+  loadParticipantRoster() {
+    this.loadingParticipantRoster = true;
+    this.loadRegistrationRequests();
+    this.http
+      .get<any[]>(`${this.api}/participants`, { headers: this.headers() })
+      .subscribe({
+        next: (participants) => {
+          this.participantRoster = participants;
+          this.loadingParticipantRoster = false;
+        },
+        error: (e) => {
+          this.loadingParticipantRoster = false;
+          this.showError(e, "Não foi possível carregar sua lista de participantes.");
+        },
+      });
+  }
+  get pendingRegistrationRequestCount() {
+    return this.registrationRequests.filter(
+      (request) => request.status === "PENDING",
+    ).length;
+  }
+  loadRegistrationRequests() {
+    this.loadingRegistrationRequests = true;
+    this.http
+      .get<any[]>(`${this.api}/participants/registration-requests`, {
+        headers: this.headers(),
+      })
+      .subscribe({
+        next: (requests) => {
+          this.registrationRequests = requests;
+          this.loadingRegistrationRequests = false;
+        },
+        error: (e) => {
+          this.loadingRegistrationRequests = false;
+          this.showError(e, "Não foi possível carregar as solicitações de cadastro.");
+        },
+      });
+  }
+  async approveParticipantRegistration(request: any) {
+    const confirmation = await Swal.fire({
+      icon: "question",
+      title: `Aprovar o cadastro de ${request.name}?`,
+      text: "A aprovação adicionará a pessoa à sua equipe. Se ainda não houver conta, uma senha provisória será enviada por e-mail.",
+      showCancelButton: true,
+      confirmButtonText: "Aprovar cadastro",
+      cancelButtonText: "Cancelar",
+    });
+    if (!confirmation.isConfirmed) return;
     this.http
       .post<any>(
-        `${this.api}/events/${this.selected.id}/participants`,
+        `${this.api}/participants/registration-requests/${request.id}/approve`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          this.loadParticipantRoster();
+          if (result.credentialsSent === false) {
+            void Swal.fire({
+              icon: "warning",
+              title: "Cadastro aprovado; e-mail não enviado",
+              text:
+                result.credentialMessage ||
+                "O cadastro foi aprovado, mas o envio das credenciais falhou. Reenvie-as pela solicitação aprovada.",
+              confirmButtonText: "OK",
+            });
+          } else {
+            this.successAlert(
+              "Cadastro aprovado",
+              result.createdAccount
+                ? "O participante foi adicionado à equipe e recebeu as credenciais por e-mail."
+                : "A conta existente foi adicionada à sua equipe; as credenciais atuais foram mantidas.",
+            );
+          }
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível aprovar a solicitação."),
+      });
+  }
+  async rejectParticipantRegistration(request: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: `Rejeitar o cadastro de ${request.name}?`,
+      text: "Nenhuma conta ou vínculo com a equipe será criado.",
+      showCancelButton: true,
+      confirmButtonText: "Rejeitar",
+      cancelButtonText: "Cancelar",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .post<any>(
+        `${this.api}/participants/registration-requests/${request.id}/reject`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.registrationRequests = this.registrationRequests.filter(
+            (entry) => entry.id !== request.id,
+          );
+          this.successAlert(
+            "Solicitação rejeitada",
+            "Nenhuma conta foi criada para este cadastro.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível rejeitar a solicitação."),
+      });
+  }
+  retryRegistrationNotification(request: any) {
+    this.http
+      .post<any>(
+        `${this.api}/participants/registration-requests/${request.id}/retry-notification`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          if (result.sent) {
+            request.coordinatorNotificationError = null;
+            this.successAlert("Aviso enviado", "A notificação foi reenviada.");
+          } else {
+            this.showError(null, result.message || "Não foi possível reenviar o aviso.");
+          }
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível reenviar o aviso."),
+      });
+  }
+  retryRegistrationCredentials(request: any) {
+    this.http
+      .post<any>(
+        `${this.api}/participants/registration-requests/${request.id}/retry-credentials`,
+        {},
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          if (result.sent) {
+            request.credentialEmailError = null;
+            this.successAlert(
+              "Credenciais reenviadas",
+              "A senha provisória foi enviada para o e-mail do participante.",
+            );
+            this.loadRegistrationRequests();
+          } else {
+            this.showError(
+              null,
+              result.message || "Não foi possível reenviar as credenciais.",
+            );
+          }
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível reenviar as credenciais."),
+      });
+  }
+  get filteredParticipantRoster() {
+    const query = this.participantRosterSearch.trim().toLocaleLowerCase("pt-BR");
+    if (!query) return this.participantRoster;
+    return this.participantRoster.filter((participant) =>
+      [
+        participant.name,
+        participant.email,
+        participant.cpf,
+        participant.phone,
+        participant.pixKey,
+      ].some((value) =>
+        String(value || "")
+          .toLocaleLowerCase("pt-BR")
+          .includes(query),
+      ),
+    );
+  }
+  loadCoordinatorFunctions() {
+    this.loadingCoordinatorFunctions = true;
+    this.http
+      .get<any[]>(`${this.api}/functions`, { headers: this.headers() })
+      .subscribe({
+        next: (functions) => {
+          this.coordinatorFunctions = functions;
+          this.loadingCoordinatorFunctions = false;
+        },
+        error: (e) => {
+          this.loadingCoordinatorFunctions = false;
+          this.showError(e, "Não foi possível carregar o catálogo de funções.");
+        },
+      });
+  }
+  createCoordinatorFunction() {
+    const name = this.newCoordinatorFunctionName.trim();
+    if (!name) return;
+    this.http
+      .post<any>(
+        `${this.api}/functions`,
+        { name },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (fn) => {
+          this.coordinatorFunctions = [...this.coordinatorFunctions, fn];
+          this.newCoordinatorFunctionName = "";
+          this.successAlert("Função adicionada", `${fn.name} está no catálogo geral.`);
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível adicionar a função ao catálogo."),
+      });
+  }
+  editCoordinatorFunction(fn: any) {
+    this.coordinatorFunctionPanelExpanded[fn.id] = true;
+    this.editingCoordinatorFunctionId = fn.id;
+    this.editingCoordinatorFunctionName = fn.name;
+  }
+  cancelEditCoordinatorFunction() {
+    this.editingCoordinatorFunctionId = null;
+    this.editingCoordinatorFunctionName = "";
+  }
+  saveCoordinatorFunction(fn: any) {
+    const name = this.editingCoordinatorFunctionName.trim();
+    if (!name) return;
+    this.http
+      .put<any>(
+        `${this.api}/functions/${fn.id}`,
+        { name },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (updated) => {
+          this.coordinatorFunctions = this.coordinatorFunctions.map(
+            (entry) => (entry.id === updated.id ? updated : entry),
+          );
+          this.cancelEditCoordinatorFunction();
+          this.successAlert(
+            "Função atualizada",
+            `${updated.name} foi atualizada no catálogo geral.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível atualizar a função."),
+      });
+  }
+  async toggleCoordinatorFunction(fn: any) {
+    if (fn.active) {
+      const confirmation = await Swal.fire({
+        icon: "warning",
+        title: "Desativar função do catálogo?",
+        text: `${fn.name} deixará de aparecer em novos eventos. A função e os valores já configurados nos eventos serão preservados.`,
+        showCancelButton: true,
+        confirmButtonText: "Desativar",
+        cancelButtonText: "Cancelar",
+        confirmButtonColor: "#b42318",
+      });
+      if (!confirmation.isConfirmed) return;
+    }
+    const request = fn.active
+      ? this.http.delete<any>(`${this.api}/functions/${fn.id}`, {
+          headers: this.headers(),
+        })
+      : this.http.put<any>(
+          `${this.api}/functions/${fn.id}`,
+          { active: true },
+          { headers: this.headers() },
+        );
+    request.subscribe({
+      next: (updated) => {
+        this.coordinatorFunctions = this.coordinatorFunctions.map((entry) =>
+          entry.id === fn.id ? { ...entry, active: updated.active } : entry,
+        );
+        this.successAlert(
+          fn.active ? "Função desativada" : "Função reativada",
+          `${fn.name} foi atualizada no catálogo geral.`,
+        );
+      },
+      error: (e) =>
+        this.showError(e, "Não foi possível atualizar o status da função."),
+    });
+  }
+  editRosterParticipant(participant: any) {
+    this.rosterPanelExpanded[participant.id] = true;
+    this.editingRosterParticipantId = participant.id;
+    this.editingRosterParticipantName = participant.name || "";
+    this.editingRosterParticipantCpf = participant.cpf || "";
+    this.editingRosterParticipantEmail = participant.email || "";
+    this.editingRosterParticipantPhone = participant.phone || "";
+    this.editingRosterParticipantPixKey = participant.pixKey || "";
+    this.editingRosterParticipantPixKeyType = participant.pixKeyType || "";
+  }
+  cancelEditRosterParticipant() {
+    this.editingRosterParticipantId = null;
+    this.editingRosterParticipantName = "";
+    this.editingRosterParticipantCpf = "";
+    this.editingRosterParticipantEmail = "";
+    this.editingRosterParticipantPhone = "";
+    this.editingRosterParticipantPixKey = "";
+    this.editingRosterParticipantPixKeyType = "";
+  }
+  saveRosterParticipant(participant: any) {
+    this.http
+      .put<any>(
+        `${this.api}/participants/${participant.id}`,
         {
-          ...payload,
-          functionId: payload.functionId || undefined,
+          name: this.editingRosterParticipantName.trim(),
+          email: this.editingRosterParticipantEmail.trim(),
+          cpf: this.cpfDigits(this.editingRosterParticipantCpf),
+          phone: this.editingRosterParticipantPhone.trim(),
+          pixKey: this.editingRosterParticipantPixKey.trim(),
+          pixKeyType: this.editingRosterParticipantPixKeyType,
         },
         { headers: this.headers() },
       )
       .subscribe({
-        next: (r) => {
-          const row = { ...r.participation, user: r.user };
-          this.selected.participations = [
-            ...(this.selected.participations || []).filter(
-              (p: any) => p.userId !== r.user.id,
+        next: (updated) => {
+          this.participantRoster = this.participantRoster
+            .map((entry) =>
+              entry.id === updated.id
+                ? { ...entry, ...updated }
+                : entry,
+            )
+            .sort((first, second) =>
+              String(first.name).localeCompare(String(second.name), "pt-BR"),
+            );
+          this.cancelEditRosterParticipant();
+          this.successAlert(
+            "Cadastro atualizado",
+            `Os dados de ${updated.name} foram atualizados.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível editar o membro da equipe."),
+      });
+  }
+  async addRosterParticipant() {
+    const values = await this.formPopup("Adicionar participante à lista", [
+      { name: "name", label: "Nome completo", required: true },
+      {
+        name: "cpf",
+        label: "CPF",
+        placeholder: "000.000.000-00",
+        inputmode: "numeric",
+        maxlength: 14,
+      },
+      { name: "email", label: "E-mail", type: "email", required: true },
+      {
+        name: "phone",
+        label: "WhatsApp",
+        type: "tel",
+        placeholder: "(21) 99999-9999",
+      },
+      {
+        name: "pixKeyType",
+        label: "Tipo de chave Pix",
+        type: "select",
+        placeholder: "Sem chave Pix",
+        options: [
+          { value: "CPF", label: "CPF" },
+          { value: "CNPJ", label: "CNPJ" },
+          { value: "EMAIL", label: "E-mail" },
+          { value: "TELEFONE", label: "Telefone" },
+          { value: "ALEATORIA", label: "Aleatória" },
+        ],
+      },
+      { name: "pixKey", label: "Chave Pix" },
+    ]);
+    if (!values) return;
+    this.http
+      .post<any>(
+        `${this.api}/participants`,
+        { ...values, cpf: this.cpfDigits(values.cpf) },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          const previous = this.participantRoster.find(
+            (participant) => participant.id === result.participant.id,
+          );
+          this.participantRoster = [
+            ...this.participantRoster.filter(
+              (participant) => participant.id !== result.participant.id,
             ),
-            row,
-          ];
-          this.refreshSelectedEvent();
-          if (r.createdAccount && !r.credentialsSent)
+            {
+              ...previous,
+              ...result.participant,
+              participations: previous?.participations || [],
+            },
+          ].sort((first, second) =>
+            String(first.name).localeCompare(String(second.name), "pt-BR"),
+          );
+          if (result.createdAccount && !result.credentialsSent)
             void Swal.fire({
               icon: "warning",
-              title: "Cadastro salvo; e-mail não enviado",
-              text: "A conta foi criada, mas a senha provisória não foi enviada. Verifique o serviço de e-mail e use “Redefinir senha” no cadastro do membro da equipe para tentar novamente.",
+              title: "Participante cadastrado; e-mail não enviado",
+              text: "A conta foi criada, mas a senha provisória não foi enviada. O cadastro continua disponível para alocação; use a opção de redefinição de senha após vinculá-lo a um evento.",
               confirmButtonText: "OK",
             });
           else
             this.successAlert(
-              r.createdAccount
-                ? "Membro da equipe cadastrado"
-                : "Membro da equipe vinculado",
-              `${r.user.name} foi adicionado à escala.`,
+              "Participante adicionado",
+              `${result.participant.name} está disponível para os eventos.`,
             );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível adicionar o membro à equipe."),
+          this.showError(e, "Não foi possível adicionar o participante à lista."),
+      });
+  }
+  async removeRosterParticipant(participant: any) {
+    const confirmation = await Swal.fire({
+      icon: "warning",
+      title: "Remover da lista de participantes?",
+      text: `${participant.name} deixará de aparecer nas novas alocações. A conta e o histórico nos eventos não serão apagados.`,
+      showCancelButton: true,
+      confirmButtonText: "Remover da lista",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b42318",
+    });
+    if (!confirmation.isConfirmed) return;
+    this.http
+      .delete(`${this.api}/participants/${participant.id}`, {
+        headers: this.headers(),
+      })
+      .subscribe({
+        next: () => {
+          this.participantRoster = this.participantRoster.filter(
+            (entry) => entry.id !== participant.id,
+          );
+          this.successAlert(
+            "Participante removido",
+            `${participant.name} foi removido da sua lista.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível remover o participante da lista."),
+      });
+  }
+  async addParticipant() {
+    const alreadyAllocated = new Set(
+      (this.selected.participations || [])
+        .filter((entry: any) => entry.assignments?.length)
+        .map((entry: any) => entry.userId),
+    );
+    const rosterOptions = this.participantRoster.filter(
+      (participant) => !alreadyAllocated.has(participant.id),
+    );
+    if (!rosterOptions.length) {
+      void Swal.fire({
+        icon: "info",
+        title: "Nenhum participante disponível",
+        text: this.participantRoster.length
+          ? "Todos os participantes da lista já estão alocados neste evento."
+          : "Adicione participantes à sua lista permanente antes de alocá-los neste evento.",
+        confirmButtonText: "Entendi",
+      });
+      return;
+    }
+    if (!this.availableSpaces.length) {
+      void Swal.fire({
+        icon: "warning",
+        title: "Nenhum espaço cadastrado",
+        text: "Cadastre um espaço neste evento antes de alocar participantes.",
+        confirmButtonText: "Entendi",
+      });
+      return;
+    }
+    const options = rosterOptions
+      .map(
+        (participant) =>
+          `<option value="${this.escapePopupHtml(participant.id)}">${this.escapePopupHtml(participant.name)} · ${this.escapePopupHtml(participant.email)}</option>`,
+      )
+      .join("");
+    const spaces = this.availableSpaces
+      .map(
+        (space: any) =>
+          `<option value="${this.escapePopupHtml(space.id)}">${this.escapePopupHtml(`${space.venue} · ${space.building} · ${space.floor} · ${space.name}`)}</option>`,
+      )
+      .join("");
+    const functions = this.activeFunctions
+      .map(
+        (fn: any) =>
+          `<option value="${this.escapePopupHtml(fn.id)}">${this.escapePopupHtml(fn.name)}</option>`,
+      )
+      .join("");
+    const result = await Swal.fire<Record<string, string>>({
+      title: "Alocar participante no evento",
+      html: `<div class="swal-form-fields">
+        <label class="swal-form-label" for="roster-search">Buscar participante</label>
+        <input id="roster-search" class="swal2-input" type="search" placeholder="Nome ou e-mail">
+        <label class="swal-form-label" for="roster-participant">Participante</label>
+        <select id="roster-participant" class="swal2-select"><option value="">Selecione</option>${options}</select>
+        <label class="swal-form-label" for="roster-function">Função</label>
+        <select id="roster-function" class="swal2-select"><option value="">Fiscal de sala (padrão)</option>${functions}</select>
+        <label class="swal-form-label" for="roster-space">Unidade, prédio, andar e ambiente</label>
+        <select id="roster-space" class="swal2-select"><option value="">Selecione o espaço</option>${spaces}</select>
+      </div>`,
+      customClass: {
+        popup: "swal-form-popup",
+        confirmButton: "save-action",
+        cancelButton: "cancel-action",
+      },
+      showCancelButton: true,
+      confirmButtonText: "Alocar",
+      cancelButtonText: "Cancelar",
+      focusConfirm: false,
+      didOpen: () => {
+        const search =
+          document.querySelector<HTMLInputElement>("#roster-search");
+        const select =
+          document.querySelector<HTMLSelectElement>("#roster-participant");
+        search?.focus();
+        search?.addEventListener("input", () => {
+          const query = search.value.trim().toLocaleLowerCase("pt-BR");
+          Array.from(select?.options || []).forEach((option, index) => {
+            if (index > 0)
+              option.hidden = !option.text
+                .toLocaleLowerCase("pt-BR")
+                .includes(query);
+          });
+        });
+      },
+      preConfirm: () => {
+        const participantId = document.querySelector<HTMLSelectElement>(
+          "#roster-participant",
+        )?.value;
+        const spaceId =
+          document.querySelector<HTMLSelectElement>("#roster-space")?.value;
+        if (!participantId || !spaceId) {
+          Swal.showValidationMessage(
+            "Selecione o participante e o espaço da alocação.",
+          );
+          return false;
+        }
+        return {
+          userId: participantId,
+          spaceId,
+          functionId:
+            document.querySelector<HTMLSelectElement>("#roster-function")
+              ?.value || "",
+        };
+      },
+    });
+    if (!result.isConfirmed || !result.value) return;
+    this.http
+      .post<any>(
+        `${this.api}/events/${this.selected.id}/participants`,
+        {
+          ...result.value,
+          functionId: result.value.functionId || undefined,
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (response) => {
+          const row = { ...response.participation, user: response.user };
+          this.selected.participations = [
+            ...(this.selected.participations || []).filter(
+              (entry: any) => entry.userId !== response.user.id,
+            ),
+            row,
+          ];
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Participante alocado",
+            `${response.user.name} foi alocado neste evento.`,
+          );
+        },
+        error: (e) => {
+          if (e.status === 409)
+            void Swal.fire({
+              icon: "warning",
+              title: "Conflito de horário",
+              text:
+                e.error?.message ||
+                "Este participante já está alocado em outro evento no mesmo horário.",
+              confirmButtonText: "Entendi",
+            });
+          else
+            this.showError(e, "Não foi possível alocar o participante no evento.");
+        },
       });
   }
   async addVenue() {
@@ -4692,29 +5997,59 @@ export class AppComponent {
         error: (e) => this.showError(e, "Não foi possível reenviar o e-mail."),
       });
   }
-  async addFunction() {
+  addFunction() {
+    if (!this.selected) return;
+    this.http
+      .get<any[]>(
+        `${this.api}/events/${this.selected.id}/function-catalog`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (catalog) => {
+          const available = catalog.filter(
+            (jobFunction) =>
+            !(this.selected?.functions || []).some(
+                (eventFunction: any) =>
+                  eventFunction.coordinatorFunctionId === jobFunction.id,
+              ),
+          );
+          if (!available.length) {
+            void Swal.fire({
+              icon: "info",
+              title: "Nenhuma função disponível",
+              text: "Cadastre outra função no catálogo geral ou verifique as funções deste evento.",
+              confirmButtonText: "OK",
+            });
+            return;
+          }
+          void this.promptAddEventFunction(available);
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível carregar o catálogo de funções."),
+      });
+  }
+  private async promptAddEventFunction(catalog: any[]) {
+    const inputOptions = Object.fromEntries(
+      catalog.map((jobFunction) => [jobFunction.id, jobFunction.name]),
+    );
     const result = await Swal.fire({
-      title: "Adicionar função da equipe",
-      html: '<div class="swal-form-fields"><label class="swal-form-label" for="new-function-name">Nome da função</label><input id="new-function-name" class="swal2-input" placeholder="Ex.: Fiscal de sala"><label class="swal-form-label" for="new-function-pay">Valor do pagamento (R$)</label><input id="new-function-pay" class="swal2-input" type="number" min="0" step="0.01" placeholder="Opcional"></div>',
+      title: "Adicionar função ao evento",
+      input: "select",
+      inputOptions,
+      inputPlaceholder: "Selecione uma função do catálogo",
+      html: '<div class="swal-form-fields"><label class="swal-form-label" for="event-function-pay">Valor do pagamento neste evento (R$)</label><input id="event-function-pay" class="swal2-input" type="number" min="0" step="0.01" placeholder="Opcional"></div>',
       customClass: { popup: "swal-form-popup" },
       focusConfirm: false,
       showCancelButton: true,
       confirmButtonText: "Adicionar",
       cancelButtonText: "Cancelar",
-      didOpen: () => document.getElementById("new-function-name")?.focus(),
-      preConfirm: () => {
-        const name = String(
-          (document.getElementById("new-function-name") as HTMLInputElement)
-            ?.value || "",
-        ).trim();
+      inputValidator: (value) =>
+        value ? undefined : "Selecione uma função do catálogo.",
+      preConfirm: (coordinatorFunctionId) => {
         const rawPay = String(
-          (document.getElementById("new-function-pay") as HTMLInputElement)
+          (document.getElementById("event-function-pay") as HTMLInputElement)
             ?.value || "",
         ).trim();
-        if (!name) {
-          Swal.showValidationMessage("Informe o nome da função.");
-          return false;
-        }
         if (
           rawPay !== "" &&
           (!Number.isFinite(Number(rawPay)) || Number(rawPay) < 0)
@@ -4722,10 +6057,13 @@ export class AppComponent {
           Swal.showValidationMessage("O valor deve ser zero ou maior.");
           return false;
         }
-        return { name, payAmount: rawPay === "" ? undefined : Number(rawPay) };
+        return {
+          coordinatorFunctionId: String(coordinatorFunctionId),
+          payAmount: rawPay === "" ? undefined : Number(rawPay),
+        };
       },
     });
-    if (!result.isConfirmed || !result.value) return;
+    if (!result.isConfirmed || !result.value || !this.selected) return;
     this.http
       .post<any>(
         `${this.api}/events/${this.selected.id}/functions`,
@@ -4737,16 +6075,16 @@ export class AppComponent {
           this.selected.functions = [...(this.selected.functions || []), fn];
           this.refreshSelectedEvent();
           this.successAlert(
-            "Função cadastrada",
-            `${fn.name} foi adicionada ao catálogo do evento.`,
+            "Função adicionada ao evento",
+            `${fn.name} e seu valor foram configurados para este evento.`,
           );
         },
-        error: (e) => this.showError(e, "Não foi possível cadastrar a função."),
+        error: (e) =>
+          this.showError(e, "Não foi possível adicionar a função ao evento."),
       });
   }
   editFunction(fn: any) {
     this.editingFunctionId = fn.id;
-    this.editingFunctionName = fn.name;
     this.editingFunctionPay =
       fn.payAmount === null || fn.payAmount === undefined
         ? null
@@ -4754,7 +6092,6 @@ export class AppComponent {
   }
   cancelEditFunction() {
     this.editingFunctionId = null;
-    this.editingFunctionName = "";
     this.editingFunctionPay = null;
   }
   private showSavedFunction(updatedFunction: any) {
@@ -4769,7 +6106,6 @@ export class AppComponent {
     this.load();
   }
   saveFunction(fn: any) {
-    if (!this.editingFunctionName.trim()) return;
     const payAmount =
       this.editingFunctionPay === null || this.editingFunctionPay === undefined
         ? null
@@ -4781,13 +6117,16 @@ export class AppComponent {
     this.http
       .put<any>(
         `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
-        { name: this.editingFunctionName.trim(), payAmount, active: fn.active },
+        { payAmount, active: fn.active },
         { headers: this.headers() },
       )
       .subscribe({
         next: (r) => {
           this.showSavedFunction(r);
-          this.successAlert("Função atualizada", `${r.name} e o valor do pagamento foram salvos.`);
+          this.successAlert(
+            "Valor atualizado",
+            `O pagamento de ${r.name} neste evento foi salvo.`,
+          );
         },
         error: (e) => this.showError(e, "Não foi possível atualizar a função."),
       });
@@ -4806,7 +6145,7 @@ export class AppComponent {
     this.http
       .put<any>(
         `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
-        { name: fn.name, payAmount: fn.payAmount, active: !fn.active },
+        { active: !fn.active },
         { headers: this.headers() },
       )
       .subscribe({
@@ -4871,24 +6210,15 @@ export class AppComponent {
         this.showError(e, "Não foi possível atualizar a designação."),
     });
   }
-  async editAssistantFloor(assistant: any) {
-    const values = await this.formPopup(
-      `Alterar andar de atuação de ${assistant.user?.name || "assistente"}`,
-      [{ name: "floorId", label: "Andar de atuação", type: "select", placeholder: "Selecione o andar", required: true, value: assistant.floor?.id || assistant.floorId || "", options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
+  editAssistantFloor(assistant: any) {
+    const participant = this.selected?.participations?.find(
+      (entry: any) => entry.userId === assistant?.userId,
     );
-    if (!values) return;
-    this.http.put<any>(`${this.api}/events/${this.selected.id}/assistants/${assistant.userId}/floor`, { floorId: values.floorId }, { headers: this.headers() }).subscribe({
-      next: (saved) => {
-        const current = this.selected?.assistants?.find((entry: any) => entry.userId === assistant.userId);
-        if (current) {
-          current.floorId = saved.floorId;
-          current.floor = saved.floor ? { id: saved.floor.id, name: saved.floor.name, venue: saved.floor.venue?.name, building: saved.floor.building?.name || "Prédio A" } : null;
-        }
-        this.refreshSelectedEvent();
-        this.successAlert("Andar atualizado", "O andar de atuação do assistente foi salvo.");
-      },
-      error: (e) => this.showError(e, "Não foi possível atualizar o andar de atuação."),
-    });
+    if (!participant) {
+      this.showError(null, "Não foi possível localizar o assistente neste evento.");
+      return;
+    }
+    this.editParticipant(participant);
   }
   beginAssignment(p: any) {
     this.selectedAssignmentUserId = p.userId;
@@ -4898,64 +6228,12 @@ export class AppComponent {
       arrivalTime: "",
     };
   }
-  async addAssignment(p: any) {
+  addAssignment(p: any) {
     if (this.isAssistant(p)) {
       this.showError(null, "Assistente da coordenação atua somente na unidade e no andar, sem alocação em ambiente.");
       return;
     }
-    if (p.assignments?.length) {
-      this.editParticipant(p);
-      return;
-    }
-    const values = await this.formPopup(
-      `Definir alocação para ${p.user?.name || "membro da equipe"}`,
-      [
-        {
-          name: "spaceId",
-          label: "Unidade, prédio, andar e ambiente",
-          type: "select",
-          placeholder: "Selecione o espaço",
-          required: true,
-          options: this.availableSpaces.map((space: any) => ({
-            value: space.id,
-            label: `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`,
-          })),
-        },
-        {
-          name: "functionId",
-          label: "Função",
-          type: "select",
-          placeholder: "Selecione a função",
-          required: true,
-          options: this.activeFunctions.map((fn: any) => ({
-            value: fn.id,
-            label: fn.name,
-          })),
-        },
-      ],
-    );
-    if (!values) return;
-    this.http
-      .post<any>(
-        `${this.api}/events/${this.selected.id}/assignments`,
-        {
-          participationId: p.id,
-          spaceId: values.spaceId,
-          functionId: values.functionId,
-        },
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: (assignment) => {
-          p.assignments = [assignment];
-          this.refreshSelectedEvent();
-          this.successAlert(
-            "Alocação definida",
-            "O membro da equipe foi alocado em um único ambiente.",
-          );
-        },
-        error: (e) => this.showError(e, "Não foi possível definir a alocação."),
-      });
+    this.editParticipant(p);
   }
   unassignOnPointerDown(event: PointerEvent, assignment: any) {
     if (!event.isPrimary || event.button !== 0) return;
@@ -5058,6 +6336,99 @@ export class AppComponent {
   printScale() {
     window.print();
   }
+  exportTeamSignatureList() {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      this.showError(
+        null,
+        "Não foi possível abrir a lista. Permita pop-ups para este site e tente novamente.",
+      );
+      return;
+    }
+
+    const event = this.selected || {};
+    const dateValue = event.date ? new Date(event.date) : null;
+    const eventDate =
+      dateValue && !Number.isNaN(dateValue.getTime())
+        ? dateValue.toLocaleDateString("pt-BR", { timeZone: "UTC" })
+        : "Não informada";
+    const venues = Array.isArray(event.venues)
+      ? event.venues
+          .map((venue: any) =>
+            [venue.name, venue.address].filter(Boolean).join(" — "),
+          )
+          .filter(Boolean)
+          .join(", ")
+      : "";
+    const participants = [...(event.participations || [])].sort(
+      (first, second) =>
+        String(first.user?.name || "").localeCompare(
+          String(second.user?.name || ""),
+          "pt-BR",
+        ),
+    );
+    const rows = participants
+      .map(
+        (participant) => `<tr>
+          <td>${this.escapePopupHtml(participant.user?.name || "Membro da equipe")}</td>
+          <td>${this.escapePopupHtml(this.formatBrazilianCpf(participant.user?.cpf) || "Não informado")}</td>
+          <td class="signature"></td>
+        </tr>`,
+      )
+      .join("");
+    const eventName = this.escapePopupHtml(event.name || "Evento");
+    const html = `<!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Lista de assinatura - ${eventName}</title>
+          <style>
+            @page { size: A4 portrait; margin: 14mm; }
+            * { box-sizing: border-box; }
+            body { color: #172b4d; font: 12px Arial, sans-serif; margin: 0; }
+            h1 { font-size: 20px; margin: 0 0 5px; }
+            .subtitle { color: #526179; font-size: 13px; margin: 0 0 18px; }
+            .event-details { border: 1px solid #cbd5e1; display: grid; gap: 7px 18px; grid-template-columns: 1fr 1fr; margin-bottom: 20px; padding: 12px; }
+            .event-details p { margin: 0; overflow-wrap: anywhere; }
+            table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+            th, td { border: 1px solid #94a3b8; padding: 8px; text-align: left; }
+            th { background: #eef2f7; font-size: 11px; text-transform: uppercase; }
+            th:nth-child(1) { width: 34%; }
+            th:nth-child(2) { width: 25%; }
+            th:nth-child(3) { width: 41%; }
+            td { height: 23mm; }
+            td.signature { vertical-align: bottom; }
+            td.signature::after { border-bottom: 1px solid #64748b; content: ""; display: block; margin: 0 6px 4px; }
+            @media screen { body { margin: 20px auto; max-width: 190mm; } }
+          </style>
+        </head>
+        <body>
+          <h1>Lista de assinatura da equipe</h1>
+          <p class="subtitle">${eventName}</p>
+          <section class="event-details">
+            <p><strong>Banca:</strong> ${this.escapePopupHtml(event.organizer || "Não informada")}</p>
+            <p><strong>Data:</strong> ${this.escapePopupHtml(eventDate)}</p>
+            <p><strong>Local:</strong> ${this.escapePopupHtml(venues || "Não informado")}</p>
+            <p><strong>Coordenação:</strong> ${this.escapePopupHtml(this.user?.name || "Não informada")}</p>
+          </section>
+          <table>
+            <thead><tr><th>Nome</th><th>CPF</th><th>Assinatura</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="3">Nenhum membro cadastrado neste evento.</td></tr>`}</tbody>
+          </table>
+        </body>
+      </html>`;
+
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(() => {
+      if (!printWindow.closed) printWindow.print();
+    }, 250);
+  }
   changeAttendance(participant: any, attendance: string) {
     this.http
       .post<any>(
@@ -5077,6 +6448,12 @@ export class AppComponent {
         error: (e) =>
           this.showError(e, "Não foi possível atualizar a presença."),
       });
+  }
+  toggleAttendance(participant: any) {
+    this.changeAttendance(
+      participant,
+      participant.attendance === "PRESENTE" ? "FALTOU" : "PRESENTE",
+    );
   }
   changePayment(
     participant: any,

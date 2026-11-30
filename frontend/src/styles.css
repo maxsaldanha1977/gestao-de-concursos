@@ -1169,6 +1169,48 @@ input:focus {
   font-size: 13px;
   font-weight: 600;
 }
+.registration-request-list {
+  display: grid;
+  gap: 10px;
+}
+.registration-request-card {
+  align-items: flex-start;
+  background: #fbfcfb;
+  border: 1px solid #edf1ee;
+  border-radius: 9px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px;
+}
+.registration-request-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.registration-request-copy > span,
+.registration-request-copy > small {
+  color: #647166;
+  font-size: 12px;
+}
+.registration-request-warning {
+  color: #a15c00 !important;
+}
+.registration-request-card .participant-actions {
+  flex: 0 0 auto;
+}
+.whatsapp-contact-link {
+  color: #128c7e;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.whatsapp-contact-link:hover {
+  color: #075e54;
+}
 .participant-pix-value {
   display: flex;
   align-items: center;
@@ -1210,6 +1252,14 @@ input:focus {
 .participant-allocation-copy small {
   color: #68776e;
   font-size: 12px;
+}
+.participant-allocation-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-left: auto;
 }
 .participant-operational-fields {
   display: flex;
@@ -1429,6 +1479,87 @@ input:focus {
   gap: 8px;
   margin: 0;
   font-size: 12px;
+}
+.attendance-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #34423a;
+  font-size: 12px;
+}
+.attendance-label {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.attendance-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #68776e;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.attendance-toggle-track {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: #b9c1bc;
+  transition: background-color 140ms ease;
+}
+.attendance-toggle-track > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(24 32 29 / 25%);
+  transition: transform 140ms ease;
+}
+.attendance-toggle-button.is-on .attendance-toggle-track {
+  background: #238553;
+}
+.attendance-toggle-button.is-on .attendance-toggle-track > span {
+  transform: translateX(18px);
+}
+.attendance-toggle-button.is-absent .attendance-toggle-track {
+  background: #c95f56;
+}
+.attendance-toggle-button:focus-visible .attendance-toggle-track {
+  outline: 2px solid #147a4b;
+  outline-offset: 2px;
+}
+.attendance-toggle-label {
+  min-width: 76px;
+  text-align: left;
+  white-space: nowrap;
+}
+.attendance-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #758078;
+  cursor: pointer;
+}
+.attendance-reset:hover {
+  background: #edf2ee;
+  color: #34423a;
 }
 .participant-status select {
   border: 1px solid #dce3de;
@@ -2041,6 +2172,138 @@ input:focus {
 }
 .profile-form-section .form-grid {
   align-items: start;
+}
+.registration-setup-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d7a2;
+  border-radius: 8px;
+  background: #fff9eb;
+  color: #74510d;
+}
+.registration-setup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.registration-setup-actions p {
+  margin: 0;
+}
+.registration-setup-code {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #dfe8e2;
+  border-radius: 10px;
+  background: #fff;
+}
+.registration-setup-code label {
+  margin: 0;
+  color: #263a2e;
+  font-weight: 700;
+}
+.registration-setup-code textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #d3ddd6;
+  border-radius: 8px;
+  color: #34443a;
+  font: 12px/1.5 monospace;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.registration-setup-code button {
+  justify-self: start;
+}
+.registration-invite {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #dfe8e2;
+  border-radius: 10px;
+  background: #fff;
+}
+.registration-invite h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #263a2e;
+  font: 700 15px Manrope;
+}
+.registration-invite h4 mat-icon {
+  color: #25a85a;
+}
+.registration-invite p {
+  margin: 0;
+}
+.registration-invite textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #d3ddd6;
+  border-radius: 8px;
+  color: #34443a;
+  font: 13px/1.5 Manrope, sans-serif;
+  resize: vertical;
+}
+.registration-invite-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.registration-setup-guide {
+  border: 1px solid #dfe8e2;
+  border-radius: 10px;
+  box-shadow: none !important;
+}
+.registration-setup-guide mat-panel-title {
+  align-items: center;
+  gap: 8px;
+  color: #263a2e;
+  font-weight: 700;
+}
+.registration-setup-guide mat-panel-title mat-icon {
+  color: #147a4b;
+}
+.registration-guide-content {
+  display: grid;
+  gap: 10px;
+  padding: 0 8px 12px;
+  color: #34443a;
+  line-height: 1.55;
+}
+.registration-guide-content p,
+.registration-guide-content ol,
+.registration-guide-content ul {
+  margin: 0;
+}
+.registration-guide-content ol {
+  display: grid;
+  gap: 12px;
+  padding-left: 24px;
+}
+.registration-guide-content ol li > strong,
+.registration-guide-content ol li > span {
+  display: block;
+}
+.registration-guide-content ol li > strong {
+  margin-bottom: 2px;
+  color: #263a2e;
+}
+.registration-guide-content ul {
+  padding-left: 24px;
+}
+.registration-script-download {
+  justify-self: start;
+  margin-top: 6px;
+}
+.registration-guide-note {
+  padding-top: 8px;
+  border-top: 1px solid #e3eae5;
 }
 .profile-field-label {
   display: flex;

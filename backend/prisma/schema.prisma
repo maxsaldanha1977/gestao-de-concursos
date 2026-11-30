@@ -13,6 +13,12 @@ enum AccessRole {
   PARTICIPANTE
 }
 
+enum ParticipantRegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum Attendance {
   NAO_REGISTRADO
   PRESENTE
@@ -28,26 +34,87 @@ enum SpaceType {
 }
 
 model User {
-  id                    String                @id @default(uuid())
-  email                 String                @unique
+  id                    String                   @id @default(uuid())
+  email                 String                   @unique
   name                  String
   passwordHash          String
-  mustChangePassword    Boolean               @default(false)
+  mustChangePassword    Boolean                  @default(false)
+  cpf                   String?                  @unique
   phone                 String?
   pixKey                String?
   pixKeyType            String?
-  role                  AccessRole            @default(PARTICIPANTE)
-  active                Boolean               @default(true)
+  participantRegistrationFormUrl  String?
+  participantRegistrationSheetUrl String?
+  participantRegistrationFormEditUrl String?
+  participantRegistrationFormId String?
+  participantGoogleRefreshToken String?
+  participantGoogleLastSyncAt DateTime?
+  participantGoogleSyncError String?
+  participantGoogleQuestionMap Json?
+  participantFormTokenHash String?                  @unique
+  role                  AccessRole               @default(PARTICIPANTE)
+  active                Boolean                  @default(true)
   deletionRequestedAt   DateTime?
-  monthlyFee            Decimal?              @db.Decimal(10, 2)
+  monthlyFee            Decimal?                 @db.Decimal(10, 2)
   subscriptionPaidUntil DateTime?
-  vipAccess             Boolean               @default(false)
+  vipAccess             Boolean                  @default(false)
   vipGrantedAt          DateTime?
-  createdAt             DateTime              @default(now())
-  ownedEvents           Event[]               @relation("Coordinator")
+  createdAt             DateTime                 @default(now())
+  ownedEvents           Event[]                  @relation("Coordinator")
   assistantEvents       EventAssistant[]
   participations        Participation[]
+  coordinatorRoster     CoordinatorParticipant[] @relation("CoordinatorRoster")
+  participantRosters    CoordinatorParticipant[] @relation("ParticipantRoster")
+  registrationRequestsReceived ParticipantRegistrationRequest[] @relation("RegistrationRequestCoordinator")
+  registrationRequests         ParticipantRegistrationRequest[] @relation("RegistrationRequestParticipant")
+  coordinatorFunctions  CoordinatorFunction[]
   subscriptionInvoices  SubscriptionInvoice[]
+}
+
+model CoordinatorParticipant {
+  coordinatorId String
+  participantId String
+  coordinator   User   @relation("CoordinatorRoster", fields: [coordinatorId], references: [id], onDelete: Cascade)
+  participant   User   @relation("ParticipantRoster", fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([coordinatorId, participantId])
+  @@index([participantId])
+}
+
+model ParticipantRegistrationRequest {
+  id                           String                        @id @default(uuid())
+  coordinatorId                String
+  participantId                String?
+  sourceResponseId              String?                       @unique
+  name                         String?
+  email                        String?
+  cpf                          String?
+  phone                        String?
+  pixKey                       String?
+  pixKeyType                   String?
+  status                       ParticipantRegistrationStatus @default(PENDING)
+  createdAccount               Boolean                       @default(false)
+  coordinatorNotificationError  String?
+  credentialEmailError          String?
+  createdAt                    DateTime                      @default(now())
+  reviewedAt                   DateTime?
+  coordinator                  User                          @relation("RegistrationRequestCoordinator", fields: [coordinatorId], references: [id], onDelete: Cascade)
+  participant                  User?                         @relation("RegistrationRequestParticipant", fields: [participantId], references: [id], onDelete: SetNull)
+
+  @@index([coordinatorId, status, createdAt])
+  @@index([coordinatorId, email, status])
+}
+
+model CoordinatorFunction {
+  id             String        @id @default(uuid())
+  coordinatorId  String
+  name           String
+  active         Boolean       @default(true)
+  coordinator    User          @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
+  eventFunctions JobFunction[]
+
+  @@unique([coordinatorId, name])
+  @@index([coordinatorId])
 }
 
 model SubscriptionInvoice {
@@ -112,9 +179,9 @@ model EventAssistant {
   eventId String
   userId  String
   floorId String?
-  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  floor   Floor? @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  floor   Floor?  @relation(fields: [floorId], references: [id], onDelete: SetNull)
 
   @@id([eventId, userId])
 }
@@ -128,7 +195,6 @@ model Venue {
   event     Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
   floors    Floor[]
   buildings Building[]
-
 }
 
 model Building {
@@ -140,13 +206,13 @@ model Building {
 }
 
 model Floor {
-  id         String    @id @default(uuid())
+  id         String           @id @default(uuid())
   venueId    String
   name       String
   code       String?
   buildingId String?
-  venue      Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  building   Building? @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  venue      Venue            @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  building   Building?        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   spaces     Space[]
   sectors    Sector[]
   assistants EventAssistant[]
@@ -167,26 +233,30 @@ model Sector {
 }
 
 model Space {
-  id            String          @id @default(uuid())
+  id            String       @id @default(uuid())
   floorId       String
   sectorId      String?
   name          String
   type          SpaceType
-  requiredStaff Int             @default(0)
-  floor         Floor           @relation(fields: [floorId], references: [id], onDelete: Cascade)
-  sector        Sector?         @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  requiredStaff Int          @default(0)
+  floor         Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  sector        Sector?      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   assignments   Assignment[]
 }
 
 model JobFunction {
-  id          String       @id @default(uuid())
-  eventId     String
-  name        String
-  description String?
-  payAmount   Decimal?
-  active      Boolean      @default(true)
-  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  assignments Assignment[]
+  id                    String               @id @default(uuid())
+  eventId               String
+  coordinatorFunctionId String?
+  name                  String
+  description           String?
+  payAmount             Decimal?
+  active                Boolean              @default(true)
+  event                 Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  coordinatorFunction   CoordinatorFunction? @relation(fields: [coordinatorFunctionId], references: [id], onDelete: SetNull)
+  assignments           Assignment[]
+
+  @@index([coordinatorFunctionId])
 }
 
 model Participation {
