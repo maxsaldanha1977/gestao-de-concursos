@@ -2454,28 +2454,62 @@ import Swal from "sweetalert2";
               ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
             >
             <div class="team-allocation-section">
-              <div class="coordinator-room-summary">
-                <div class="coordinator-room-details">
-                  <strong>
-                    Coordenador:
-                    {{ selected.coordinator?.name || user?.name || "Não informado" }}
-                  </strong>
-                  <span>Sala de coordenação: {{ coordinatorRoomLabel() }}</span>
+              <ul
+                class="assistant-list event-team-list coordinator-team-list"
+                aria-label="Equipe de coordenação"
+              >
+                <li>
+                  <div class="assistant-card-header">
+                    <strong class="assistant-card-name">
+                      <mat-icon aria-hidden="true">account_circle</mat-icon>
+                      {{ selected.coordinator?.name || user?.name || "Não informado" }}
+                    </strong>
+                    <button
+                      mat-button
+                      type="button"
+                      *ngIf="user?.role === 'COORDENADOR'"
+                      class="secondary-action"
+                      (click)="selectCoordinatorRoom()"
+                    >
+                      <mat-icon>meeting_room</mat-icon>
+                      {{ selected.coordinatorSpaceId ? "Alterar sala" : "Definir sala" }}
+                    </button>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    <span>Coordenador responsável</span>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">meeting_room</mat-icon>
+                    <span>Sala de coordenação: {{ coordinatorRoomLabel() }}</span>
+                  </div>
                   <small *ngIf="!coordinatorRoomSpaces.length">
                     Cadastre uma sala de coordenação para definir o local do coordenador.
                   </small>
-                </div>
-                <button
-                  mat-button
-                  type="button"
-                  *ngIf="user?.role === 'COORDENADOR'"
-                  class="secondary-action"
-                  (click)="selectCoordinatorRoom()"
-                >
-                  <mat-icon>meeting_room</mat-icon>
-                  {{ selected.coordinatorSpaceId ? "Alterar sala" : "Definir sala" }}
-                </button>
-              </div>
+                </li>
+                <li *ngFor="let assistant of selected.assistants">
+                  <div class="assistant-card-header">
+                    <strong class="assistant-card-name">
+                      <mat-icon aria-hidden="true">account_circle</mat-icon>
+                      {{ assistant.user?.name || "Assistente" }}
+                    </strong>
+                    <button
+                      mat-button
+                      type="button"
+                      *ngIf="user?.role === 'COORDENADOR'"
+                      class="secondary-action"
+                      (click)="selectAssistantFloor(assistant)"
+                    >
+                      <mat-icon>edit_location_alt</mat-icon>
+                      {{ assistant.floor ? "Alterar andar" : "Definir andar" }}
+                    </button>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">location_on</mat-icon>
+                    <span>Alocação: {{ assistantFloorLabel(assistant) }}</span>
+                  </div>
+                </li>
+              </ul>
               <mat-expansion-panel class="event-panel"
                 ><mat-expansion-panel-header
                   ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação</mat-panel-title
@@ -3608,9 +3642,21 @@ export class AppComponent {
   }
   get availableFloors(): any[] {
     const floors = (this.selected?.venues || []).flatMap((venue: any) => [
-      ...this.sortHierarchyByName(venue.floors).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+      ...this.sortHierarchyByName(venue.floors).map((floor: any) => ({
+        id: floor.id,
+        venue: venue.name,
+        building: "Sem prédio",
+        floor: floor.name,
+        name: `${venue.name} · Sem prédio · ${floor.name}`,
+      })),
       ...this.sortedBuildings(venue).flatMap((building: any) =>
-        this.sortedFloors(building).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+        this.sortedFloors(building).map((floor: any) => ({
+          id: floor.id,
+          venue: venue.name,
+          building: building.name,
+          floor: floor.name,
+          name: `${venue.name} · ${building.name} · ${floor.name}`,
+        })),
       ),
     ]);
     return [...new Map(floors.map((floor: any) => [floor.id, floor])).values()];
@@ -3652,55 +3698,67 @@ export class AppComponent {
   get dashboardSpaces() {
     const reported = this.dashboard?.spaces;
     if (reported?.length) {
+      const coordinatorRoomIds = new Set(
+        this.coordinatorRoomSpaces.map((space: any) => space.id),
+      );
       const spacesById = new Map<string, any>(
         this.availableSpaces.map(
           (space: any): [string, any] => [space.id, space],
         ),
       );
-      return reported.map((space: any) => {
-        const hierarchy = spacesById.get(space.id);
-        return {
-          ...space,
-          building:
-            hierarchy?.building ||
-            space.building?.name ||
-            space.building ||
-            "Prédio não informado",
-          floor:
-            hierarchy?.floor ||
-            space.floor?.name ||
-            space.floor ||
-            "Andar não informado",
-        };
-      });
-    }
-    return this.availableSpaces.map((entry: any) => {
-      const space = this.selected.venues
-        .flatMap((v: any) =>
-          v.buildings.flatMap((b: any) =>
-            b.floors.flatMap((f: any) => this.floorSpaces(f)),
-          ),
+      return reported
+        .filter(
+          (space: any) =>
+            space.type !== "SALA_COORDENACAO" &&
+            !coordinatorRoomIds.has(space.id),
         )
-        .find((s: any) => s.id === entry.id);
-      const assigned = new Set(
-        (this.selected.participations || [])
-          .filter((p: any) =>
-            (p.assignments || []).some(
-              (a: any) => a.spaceId === entry.id || a.space?.id === entry.id,
+        .map((space: any) => {
+          const hierarchy = spacesById.get(space.id);
+          return {
+            ...space,
+            building:
+              hierarchy?.building ||
+              space.building?.name ||
+              space.building ||
+              "Prédio não informado",
+            floor:
+              hierarchy?.floor ||
+              space.floor?.name ||
+              space.floor ||
+              "Andar não informado",
+          };
+        });
+    }
+    return this.availableSpaces
+      .filter((entry: any) => entry.type !== "SALA_COORDENACAO")
+      .map((entry: any) => {
+        const space = this.selected.venues
+          .flatMap((v: any) =>
+            v.buildings.flatMap((b: any) =>
+              b.floors.flatMap((f: any) => this.floorSpaces(f)),
             ),
           )
-          .map((p: any) => p.id),
-      ).size;
-      const needed = space?.requiredStaff || 0;
-      return {
-        ...entry,
-        type: space?.type || entry.type || "SALA",
-        needed,
-        assigned,
-        status:
-          assigned >= needed ? "COMPLETE" : assigned ? "PARTIAL" : "EMPTY",
-      };
-    });
+          .find((s: any) => s.id === entry.id);
+        const assigned = new Set(
+          (this.selected.participations || [])
+            .filter((p: any) =>
+              (p.assignments || []).some(
+                (a: any) =>
+                  a.spaceId === entry.id || a.space?.id === entry.id,
+              ),
+            )
+            .map((p: any) => p.id),
+        ).size;
+        const needed = space?.requiredStaff || 0;
+        return {
+          ...entry,
+          type: space?.type || entry.type || "SALA",
+          needed,
+          assigned,
+          status:
+            assigned >= needed ? "COMPLETE" : assigned ? "PARTIAL" : "EMPTY",
+        };
+      });
   }
   headers() {
     return new HttpHeaders({ Authorization: `Bearer ${this.token}` });
@@ -6895,11 +6953,22 @@ export class AppComponent {
   }
   assistantFloorLabel(assistant: any) {
     const floor = assistant?.floor;
-    if (floor) return `${floor.venue} · ${floor.name}`;
     const selectedFloor = this.availableFloors.find(
       (entry: any) => entry.id === assistant?.floorId,
     );
-    return selectedFloor?.name || "Andar não definido";
+    if (selectedFloor) return selectedFloor.name;
+    if (floor) {
+      const venue =
+        typeof floor.venue === "string" ? floor.venue : floor.venue?.name;
+      const building =
+        typeof floor.building === "string"
+          ? floor.building
+          : floor.building?.name;
+      return [venue, building || "Sem prédio", floor.name]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    return "Andar não definido";
   }
   async toggleAssistant(p: any) {
     const wasAssistant = this.isAssistant(p);
@@ -6907,7 +6976,7 @@ export class AppComponent {
     if (!wasAssistant) {
       const values = await this.formPopup(
         `Definir andar de atuação para ${p.user?.name || "assistente"}`,
-        [{ name: "floorId", label: "Andar de atuação", type: "select", placeholder: "Selecione o andar", required: true, options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
+        [{ name: "floorId", label: "Unidade · prédio · andar", type: "select", placeholder: "Selecione unidade, prédio e andar", required: true, options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
       );
       if (!values) return;
       floorId = values.floorId;
@@ -6943,6 +7012,49 @@ export class AppComponent {
       return;
     }
     this.editParticipant(participant);
+  }
+  async selectAssistantFloor(assistant: any) {
+    const floors = this.availableFloors;
+    if (!floors.length) {
+      this.showError(null, "Cadastre um andar antes de definir a alocação do assistente.");
+      return;
+    }
+    const eventId = this.selected.id;
+    const values = await this.formPopup(
+      `Definir andar de atuação para ${assistant.user?.name || "assistente"}`,
+      [
+        {
+          name: "floorId",
+          label: "Unidade · prédio · andar",
+          type: "select",
+          required: true,
+          value: assistant.floorId || assistant.floor?.id || "",
+          options: floors.map((floor: any) => ({
+            value: floor.id,
+            label: floor.name,
+          })),
+        },
+      ],
+    );
+    if (!values) return;
+    this.http
+      .put<any>(
+        `${this.api}/events/${eventId}/assistants/${assistant.userId}/floor`,
+        { floorId: values.floorId },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          if (this.selected?.id === eventId) this.refreshSelectedEvent();
+          else this.load();
+          this.successAlert(
+            "Alocação atualizada",
+            `O andar de atuação de ${assistant.user?.name || "assistente"} foi atualizado.`,
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível atualizar o andar do assistente."),
+      });
   }
   beginAssignment(p: any) {
     this.selectedAssignmentUserId = p.userId;
