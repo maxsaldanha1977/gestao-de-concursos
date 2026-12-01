@@ -146,33 +146,35 @@ model AuditLog {
 }
 
 model Event {
-  id              String           @id @default(uuid())
-  name            String
-  organizer       String?
-  date            DateTime?
-  entryTime       String?
-  exitNormal      String?
-  exitExtra       String?
-  teamArrival     String?
-  teamDeparture   String?
-  scheduleDetails Json?
-  paymentDate     DateTime?
-  venueContact    String?
-  venueWhatsapp   String?
-  onlineTraining  Boolean          @default(false)
-  trainingLink    String?
-  operationStatus String           @default("NAO_INICIADO")
-  openedAt        DateTime?
-  closedAt        DateTime?
-  createdAt       DateTime         @default(now())
-  coordinatorId   String
-  coordinator     User             @relation("Coordinator", fields: [coordinatorId], references: [id])
-  assistants      EventAssistant[]
-  venues          Venue[]
-  functions       JobFunction[]
-  checklist       ChecklistItem[]
-  participations  Participation[]
-  mailbags        Mailbag[]
+  id                 String           @id @default(uuid())
+  name               String
+  organizer          String?
+  date               DateTime?
+  entryTime          String?
+  exitNormal         String?
+  exitExtra          String?
+  teamArrival        String?
+  teamDeparture      String?
+  scheduleDetails    Json?
+  paymentDate        DateTime?
+  venueContact       String?
+  venueWhatsapp      String?
+  onlineTraining     Boolean          @default(false)
+  trainingLink       String?
+  operationStatus    String           @default("NAO_INICIADO")
+  openedAt           DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime         @default(now())
+  coordinatorId      String
+  coordinatorSpaceId String?
+  coordinator        User             @relation("Coordinator", fields: [coordinatorId], references: [id])
+  coordinatorSpace   Space?           @relation("EventCoordinatorSpace", fields: [coordinatorSpaceId], references: [id], onDelete: SetNull)
+  assistants         EventAssistant[]
+  venues             Venue[]
+  functions          JobFunction[]
+  checklist          ChecklistItem[]
+  participations     Participation[]
+  mailbags           Mailbag[]
 }
 
 model EventAssistant {
@@ -247,6 +249,7 @@ model Space {
   floor               Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
   sector              Sector?      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   assignments         Assignment[]
+  coordinatorEvents   Event[]      @relation("EventCoordinatorSpace")
 }
 
 model JobFunction {

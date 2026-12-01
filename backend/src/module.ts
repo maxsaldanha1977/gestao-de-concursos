@@ -1096,6 +1096,35 @@ class EventsController {
       },
     });
   }
+  @Put(":id/coordinator-space") async setCoordinatorSpace(
+    @Req() r: any,
+    @Param("id") id: string,
+    @Body() b: any,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const event = await this.db.event.findFirst({
+      where: { id, coordinatorId: r.user.sub },
+      select: { id: true },
+    });
+    if (!event) throw new ForbiddenException("Acesso negado ao evento");
+    const space = await this.db.space.findFirst({
+      where: {
+        id: String(b.spaceId || ""),
+        type: "SALA_COORDENACAO",
+        floor: { venue: { eventId: id } },
+      },
+      select: { id: true },
+    });
+    if (!space)
+      throw new BadRequestException(
+        "Selecione uma sala de coordenação deste evento",
+      );
+    return this.db.event.update({
+      where: { id },
+      data: { coordinatorSpaceId: space.id },
+      select: { id: true, coordinatorSpaceId: true },
+    });
+  }
   @Delete(":id") async remove(@Req() r: any, @Param("id") id: string) {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const event = await this.db.event.findFirst({

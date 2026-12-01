@@ -2454,6 +2454,28 @@ import Swal from "sweetalert2";
               ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
             >
             <div class="team-allocation-section">
+              <div class="coordinator-room-summary">
+                <div class="coordinator-room-details">
+                  <strong>
+                    Coordenador:
+                    {{ selected.coordinator?.name || user?.name || "Não informado" }}
+                  </strong>
+                  <span>Sala de coordenação: {{ coordinatorRoomLabel() }}</span>
+                  <small *ngIf="!coordinatorRoomSpaces.length">
+                    Cadastre uma sala de coordenação para definir o local do coordenador.
+                  </small>
+                </div>
+                <button
+                  mat-button
+                  type="button"
+                  *ngIf="user?.role === 'COORDENADOR'"
+                  class="secondary-action"
+                  (click)="selectCoordinatorRoom()"
+                >
+                  <mat-icon>meeting_room</mat-icon>
+                  {{ selected.coordinatorSpaceId ? "Alterar sala" : "Definir sala" }}
+                </button>
+              </div>
               <mat-expansion-panel class="event-panel"
                 ><mat-expansion-panel-header
                   ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação</mat-panel-title
@@ -3017,6 +3039,10 @@ import Swal from "sweetalert2";
                 (user?.role === "COORDENADOR" ? user?.name : "Não informado")
             }}
           </p>
+          <p>
+            <strong>Sala de coordenação:</strong>
+            {{ coordinatorRoomLabel() }}
+          </p>
           <h2>Escala da equipe</h2>
           <section class="scale-venue" *ngFor="let venue of scaleVenues">
             <div class="scale-building" *ngFor="let building of venue.buildings">
@@ -3565,6 +3591,20 @@ export class AppComponent {
         ),
       ),
     );
+  }
+  get coordinatorRoomSpaces() {
+    return this.availableSpaces.filter(
+      (space: any) => space.type === "SALA_COORDENACAO",
+    );
+  }
+  coordinatorRoomLabel() {
+    if (!this.selected?.coordinatorSpaceId)
+      return "Sala de coordenação não definida";
+    const space = this.coordinatorRoomSpaces.find(
+      (entry: any) => entry.id === this.selected.coordinatorSpaceId,
+    );
+    if (!space) return "Sala cadastrada não localizada";
+    return `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`;
   }
   get availableFloors(): any[] {
     const floors = (this.selected?.venues || []).flatMap((venue: any) => [
@@ -6055,6 +6095,54 @@ export class AppComponent {
       "Ambientes cadastrados",
       `${created.length} ${created.length === 1 ? "ambiente foi adicionado" : "ambientes foram adicionados"} a ${floor.name}.${assignmentsCreated ? " As alocações selecionadas também foram criadas." : ""}`,
     );
+  }
+  async selectCoordinatorRoom() {
+    const rooms = this.coordinatorRoomSpaces;
+    if (!rooms.length) {
+      this.showError(
+        null,
+        "Cadastre uma sala de coordenação antes de definir o local do coordenador.",
+      );
+      return;
+    }
+    const eventId = this.selected.id;
+    const values = await this.formPopup(
+      "Definir sala do coordenador",
+      [
+        {
+          name: "spaceId",
+          label: "Sala de coordenação",
+          type: "select",
+          required: true,
+          value: this.selected.coordinatorSpaceId || "",
+          options: rooms.map((space: any) => ({
+            value: space.id,
+            label: `${space.venue} · ${space.building} · ${space.floor} · ${space.name}`,
+          })),
+        },
+      ],
+    );
+    if (!values) return;
+    this.http
+      .put<any>(
+        `${this.api}/events/${eventId}/coordinator-space`,
+        { spaceId: values.spaceId },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          if (this.selected?.id === eventId) {
+            this.selected.coordinatorSpaceId = result.coordinatorSpaceId;
+            this.refreshSelectedEvent();
+          } else this.load();
+          this.successAlert(
+            "Sala de coordenação definida",
+            "A sala de coordenação foi definida para o responsável pelo evento.",
+          );
+        },
+        error: (e) =>
+          this.showError(e, "Não foi possível definir a sala do coordenador."),
+      });
   }
   async registerFloorRoomStudentCounts(floor: any) {
     const rooms = this.floorRoomSpaces(floor);

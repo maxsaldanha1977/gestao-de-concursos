@@ -1917,6 +1917,26 @@ input:focus {
   min-width: 0;
   margin-top: 8px;
 }
+.coordinator-room-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #dfe8e2;
+  border-radius: 10px;
+  background: #f8faf9;
+}
+.coordinator-room-details {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #34443a;
+}
+.coordinator-room-details span,
+.coordinator-room-details small {
+  overflow-wrap: anywhere;
+}
 .team-allocation-section > .event-panel {
   margin: 0;
   background-color: #fff;
@@ -1933,6 +1953,11 @@ input:focus {
   padding: 12px 0 0;
 }
 @media (max-width: 600px) {
+  .coordinator-room-summary {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
   .material-list-item {
     gap: 8px;
     padding: 10px;
