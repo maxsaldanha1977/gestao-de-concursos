@@ -1681,6 +1681,20 @@ import Swal from "sweetalert2";
                   <strong>{{ paymentSummary(event).open | currency: "BRL" }}</strong>
                 </article>
               </div>
+              <div class="payment-event-rpa-actions">
+                <button
+                  class="payment-rpa-button"
+                  type="button"
+                  [disabled]="!participantsWithRpaAmount(event).length"
+                  (click)="printEventRpas(event)"
+                >
+                  <mat-icon aria-hidden="true">print</mat-icon>
+                  Imprimir RPAs ({{ participantsWithRpaAmount(event).length }})
+                </button>
+                <small>
+                  Inclui participantes com valor definido, pagos ou pendentes.
+                </small>
+              </div>
               <div class="payment-participant-list">
                 <article class="payment-participant-row" *ngFor="let participant of event.participations">
                   <div class="payment-participant-identity">
@@ -1728,7 +1742,7 @@ import Swal from "sweetalert2";
                     <button
                       mat-button
                       type="button"
-                      *ngIf="participant.paymentNotificationFailed"
+                      *ngIf="participant.paymentDone && participant.paymentNotificationFailed"
                       (click)="retryPaymentNotification(event, participant)"
                     >
                       Reenviar aviso de pagamento
@@ -3649,23 +3663,9 @@ export class AppComponent {
     }
     return { due, paid, open: Math.max(due - paid, 0), paidCount, pendingCount, unknownCount };
   }
-  printParticipantRpa(event: any, participant: any) {
+  private participantRpaMarkup(event: any, participant: any): string | null {
     const total = this.participantPaymentAmount(event, participant);
-    if (total === null) {
-      this.showError(
-        null,
-        "Defina o valor base da função antes de gerar o RPA.",
-      );
-      return;
-    }
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      this.showError(
-        null,
-        "Não foi possível abrir o RPA. Permita pop-ups para este site e tente novamente.",
-      );
-      return;
-    }
+    if (total === null) return null;
     const assignment = participant.assignments?.[0];
     const paymentFunction = this.participantPaymentFunction(event, participant);
     const assistant = (event.assistants || []).find(
@@ -3706,36 +3706,7 @@ export class AppComponent {
     const receiptStatement = participant.paymentDone
       ? `Declaro ter recebido o valor total de ${currency(total)}, referente aos serviços discriminados neste recibo.`
       : `Documento emitido para processamento do pagamento. A declaração de recebimento e a assinatura devem ocorrer somente após a quitação do valor.`;
-    const html = `<!doctype html>
-      <html lang="pt-BR">
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>RPA - ${this.escapePopupHtml(participantName)}</title>
-          <style>
-            @page { size: A4 portrait; margin: 18mm; }
-            * { box-sizing: border-box; }
-            body { color: #172b4d; font: 13px Arial, sans-serif; margin: 0; }
-            h1 { font-size: 21px; margin: 0 0 6px; text-align: center; }
-            .subtitle { color: #526179; margin: 0 0 22px; text-align: center; }
-            .status { border: 1px solid #94a3b8; font-size: 11px; font-weight: 700; margin: 0 auto 20px; padding: 8px; text-align: center; width: max-content; }
-            .section { border: 1px solid #cbd5e1; margin: 0 0 14px; padding: 12px; }
-            .section h2 { font-size: 12px; margin: 0 0 10px; text-transform: uppercase; }
-            .details { display: grid; gap: 8px 18px; grid-template-columns: 1fr 1fr; }
-            .details p { margin: 0; overflow-wrap: anywhere; }
-            table { border-collapse: collapse; width: 100%; }
-            th, td { border: 1px solid #94a3b8; padding: 10px; text-align: left; }
-            th { background: #eef2f7; }
-            td.amount, tfoot td { text-align: right; white-space: nowrap; }
-            tfoot th, tfoot td { background: #eef2f7; font-weight: 700; }
-            .statement { line-height: 1.6; margin: 22px 0 30px; }
-            .signatures { display: grid; gap: 38px; grid-template-columns: 1fr 1fr; margin-top: 54px; }
-            .signature { border-top: 1px solid #475569; padding-top: 8px; text-align: center; }
-            .note { color: #526179; font-size: 10px; line-height: 1.5; margin-top: 24px; }
-            @media screen { body { margin: 20px auto; max-width: 180mm; } }
-          </style>
-        </head>
-        <body>
+    return `<article class="rpa-document">
           <h1>Recibo de Pagamento a Autônomo</h1>
           <p class="subtitle">RPA · ${this.escapePopupHtml(event.name || "Evento")}</p>
           <p class="status">${paymentStatus}</p>
@@ -3772,7 +3743,53 @@ export class AppComponent {
           </div>
           <p class="note">Modelo imprimível sem cálculo de retenções fiscais. Confirme com a contabilidade os dados e recolhimentos necessários antes de utilizar como documento fiscal.</p>
           <p class="note">Emitido em ${this.escapePopupHtml(new Date().toLocaleDateString("pt-BR"))}.</p>
-        </body>
+        </article>`;
+  }
+  private printRpaDocuments(title: string, documents: string[]) {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      this.showError(
+        null,
+        "Não foi possível abrir os RPAs. Permita pop-ups para este site e tente novamente.",
+      );
+      return;
+    }
+    const html = `<!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>${this.escapePopupHtml(title)}</title>
+          <style>
+            @page { size: A4 portrait; margin: 18mm; }
+            * { box-sizing: border-box; }
+            body { color: #172b4d; font: 13px Arial, sans-serif; margin: 0; }
+            h1 { font-size: 21px; margin: 0 0 6px; text-align: center; }
+            .subtitle { color: #526179; margin: 0 0 22px; text-align: center; }
+            .status { border: 1px solid #94a3b8; font-size: 11px; font-weight: 700; margin: 0 auto 20px; padding: 8px; text-align: center; width: max-content; }
+            .section { border: 1px solid #cbd5e1; margin: 0 0 14px; padding: 12px; }
+            .section h2 { font-size: 12px; margin: 0 0 10px; text-transform: uppercase; }
+            .details { display: grid; gap: 8px 18px; grid-template-columns: 1fr 1fr; }
+            .details p { margin: 0; overflow-wrap: anywhere; }
+            table { border-collapse: collapse; width: 100%; }
+            th, td { border: 1px solid #94a3b8; padding: 10px; text-align: left; }
+            th { background: #eef2f7; }
+            td.amount, tfoot td { text-align: right; white-space: nowrap; }
+            tfoot th, tfoot td { background: #eef2f7; font-weight: 700; }
+            .statement { line-height: 1.6; margin: 22px 0 30px; }
+            .signatures { display: grid; gap: 38px; grid-template-columns: 1fr 1fr; margin-top: 54px; }
+            .signature { border-top: 1px solid #475569; padding-top: 8px; text-align: center; }
+            .note { color: #526179; font-size: 10px; line-height: 1.5; margin-top: 24px; }
+            .rpa-document { break-after: page; page-break-after: always; }
+            .rpa-document:last-child { break-after: auto; page-break-after: auto; }
+            .section, table, .signatures { break-inside: avoid; page-break-inside: avoid; }
+            @media screen {
+              body { margin: 20px auto; max-width: 180mm; }
+              .rpa-document + .rpa-document { margin-top: 36px; }
+            }
+          </style>
+        </head>
+        <body>${documents.join("")}</body>
       </html>`;
     printWindow.document.open();
     printWindow.document.write(html);
@@ -3781,6 +3798,42 @@ export class AppComponent {
     window.setTimeout(() => {
       if (!printWindow.closed) printWindow.print();
     }, 250);
+  }
+  participantsWithRpaAmount(event: any): any[] {
+    return (event?.participations || []).filter(
+      (participant: any) =>
+        this.participantPaymentAmount(event, participant) !== null,
+    );
+  }
+  printParticipantRpa(event: any, participant: any) {
+    const document = this.participantRpaMarkup(event, participant);
+    if (!document) {
+      this.showError(
+        null,
+        "Defina o valor base da função antes de gerar o RPA.",
+      );
+      return;
+    }
+    this.printRpaDocuments(
+      `RPA - ${participant.user?.name || "Participante"}`,
+      [document],
+    );
+  }
+  printEventRpas(event: any) {
+    const participants = this.participantsWithRpaAmount(event);
+    if (!participants.length) {
+      this.showError(
+        null,
+        "Nenhum participante tem valor definido para gerar o RPA.",
+      );
+      return;
+    }
+    this.printRpaDocuments(
+      `RPAs - ${event.name || "Evento"}`,
+      participants
+        .map((participant) => this.participantRpaMarkup(event, participant))
+        .filter((document): document is string => document !== null),
+    );
   }
   get paymentTotals() {
     const totals = this.paymentEvents.reduce(
@@ -6855,6 +6908,7 @@ export class AppComponent {
             );
             p.paymentNotificationFailed = rows.some(
               (n: any) =>
+                p.paymentDone &&
                 n.userId === p.userId &&
                 n.type === "PAYMENT" &&
                 n.status === "FAILED",
@@ -7189,6 +7243,13 @@ export class AppComponent {
       });
   }
   retryPaymentNotification(event: any, p: any) {
+    if (!p?.paymentDone) {
+      this.showError(
+        null,
+        "Só é possível reenviar o aviso após confirmar o pagamento.",
+      );
+      return;
+    }
     this.http
       .post<any>(
         `${this.api}/events/${event.id}/participants/${p.userId}/payment-notification/retry`,

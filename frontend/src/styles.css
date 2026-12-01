@@ -3814,6 +3814,17 @@ canvas {
   gap: 10px;
   margin: 4px 0 14px;
 }
+.payment-event-rpa-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 4px 0 14px;
+}
+.payment-event-rpa-actions small {
+  color: #718077;
+  font-size: 12px;
+}
 .payment-participant-amounts > span {
   display: grid;
   gap: 4px;
