@@ -1564,8 +1564,12 @@ import Swal from "sweetalert2";
                     </strong>
                   </div>
                   <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    <span>Assistente da coordenação</span>
+                  </div>
+                  <div class="assistant-card-allocation">
                     <mat-icon aria-hidden="true">location_on</mat-icon>
-                    <span>Alocação: {{ assistant.floor ? assistant.floor.venue + " · " + assistant.floor.name : "Andar não definido" }}</span>
+                    <span>Alocação: {{ assistant.allFloors ? "Todos os andares" : assistant.floor ? assistant.floor.venue + " · " + assistant.floor.name : "Andar não definido" }}</span>
                   </div>
                 </li>
               </ul>
@@ -2501,8 +2505,12 @@ import Swal from "sweetalert2";
                       (click)="selectAssistantFloor(assistant)"
                     >
                       <mat-icon>edit_location_alt</mat-icon>
-                      {{ assistant.floor ? "Alterar andar" : "Definir andar" }}
+                      {{ assistant.floor || assistant.allFloors ? "Alterar alocação" : "Definir alocação" }}
                     </button>
+                  </div>
+                  <div class="assistant-card-allocation">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    <span>Assistente da coordenação</span>
                   </div>
                   <div class="assistant-card-allocation">
                     <mat-icon aria-hidden="true">location_on</mat-icon>
@@ -2754,12 +2762,13 @@ import Swal from "sweetalert2";
                       name="edit-participant-pix-key-{{ p.userId }}"
                       [(ngModel)]="editingParticipantPixKey" /></label
                   ><label *ngIf="isAssistant(p)"
-                    >Unidade e andar de atuação<select
+                    >Unidade, prédio e andar de atuação<select
                       class="hierarchy-name"
                       name="edit-participant-floor-{{ p.userId }}"
                       [(ngModel)]="editingParticipantFloorId"
                       required
                     >
+                      <option [value]="allFloorsOption">Todos os andares</option>
                       <option *ngFor="let floor of availableFloors" [value]="floor.id">{{ floor.name }}</option>
                     </select></label
                   ><label *ngIf="!isAssistant(p)"
@@ -3253,6 +3262,7 @@ export class AppComponent {
   editingParticipantSpaceId = "";
   editingParticipantFunctionId = "";
   editingParticipantFloorId = "";
+  readonly allFloorsOption = "__ALL_FLOORS__";
   editingParticipantArrivalTime = "";
   editingVenueId: string | null = null;
   editingVenueName = "";
@@ -5076,7 +5086,10 @@ export class AppComponent {
       )
     )
       this.editingParticipantFunctionId = "";
-    this.editingParticipantFloorId = this.assistantFor(participant)?.floor?.id || "";
+    const assistant = this.assistantFor(participant);
+    this.editingParticipantFloorId = assistant?.allFloors
+      ? this.allFloorsOption
+      : assistant?.floor?.id || "";
     this.editingParticipantArrivalTime = assignment?.arrivalTime || "";
   }
   participantPixDisplay(participant: any): string {
@@ -5142,7 +5155,11 @@ export class AppComponent {
           spaceId: this.editingParticipantSpaceId,
           functionId: this.editingParticipantFunctionId,
           arrivalTime: this.editingParticipantArrivalTime || "",
-          floorId: this.editingParticipantFloorId,
+          floorId:
+            this.editingParticipantFloorId === this.allFloorsOption
+              ? ""
+              : this.editingParticipantFloorId,
+          allFloors: this.editingParticipantFloorId === this.allFloorsOption,
         },
         { headers: this.headers() },
       )
@@ -6952,9 +6969,11 @@ export class AppComponent {
     );
   }
   assistantFloorLabel(assistant: any) {
+    if (assistant?.allFloors) return "Todos os andares";
     const floor = assistant?.floor;
     const selectedFloor = this.availableFloors.find(
-      (entry: any) => entry.id === assistant?.floorId,
+      (entry: any) =>
+        entry.id === (assistant?.floorId || assistant?.floor?.id),
     );
     if (selectedFloor) return selectedFloor.name;
     if (floor) {
@@ -6973,13 +6992,28 @@ export class AppComponent {
   async toggleAssistant(p: any) {
     const wasAssistant = this.isAssistant(p);
     let floorId: string | undefined;
+    let allFloors = false;
     if (!wasAssistant) {
       const values = await this.formPopup(
-        `Definir andar de atuação para ${p.user?.name || "assistente"}`,
-        [{ name: "floorId", label: "Unidade · prédio · andar", type: "select", placeholder: "Selecione unidade, prédio e andar", required: true, options: this.availableFloors.map((floor: any) => ({ value: floor.id, label: floor.name })) }],
+        `Definir alocação para ${p.user?.name || "assistente"}`,
+        [{
+          name: "floorId",
+          label: "Unidade · prédio · andar",
+          type: "select",
+          placeholder: "Selecione unidade, prédio e andar",
+          required: true,
+          options: [
+            { value: this.allFloorsOption, label: "Todos os andares" },
+            ...this.availableFloors.map((floor: any) => ({
+              value: floor.id,
+              label: floor.name,
+            })),
+          ],
+        }],
       );
       if (!values) return;
-      floorId = values.floorId;
+      allFloors = values.floorId === this.allFloorsOption;
+      floorId = allFloors ? undefined : values.floorId;
     }
     const req = wasAssistant
       ? this.http.delete(
@@ -6988,7 +7022,7 @@ export class AppComponent {
         )
       : this.http.post(
           `${this.api}/events/${this.selected.id}/assistants`,
-          { userId: p.userId, floorId },
+          { userId: p.userId, floorId, allFloors },
           { headers: this.headers() },
         );
     req.subscribe({
@@ -7021,26 +7055,32 @@ export class AppComponent {
     }
     const eventId = this.selected.id;
     const values = await this.formPopup(
-      `Definir andar de atuação para ${assistant.user?.name || "assistente"}`,
+      `Definir alocação para ${assistant.user?.name || "assistente"}`,
       [
         {
           name: "floorId",
           label: "Unidade · prédio · andar",
           type: "select",
           required: true,
-          value: assistant.floorId || assistant.floor?.id || "",
-          options: floors.map((floor: any) => ({
-            value: floor.id,
-            label: floor.name,
-          })),
+          value: assistant.allFloors
+            ? this.allFloorsOption
+            : assistant.floorId || assistant.floor?.id || "",
+          options: [
+            { value: this.allFloorsOption, label: "Todos os andares" },
+            ...floors.map((floor: any) => ({
+              value: floor.id,
+              label: floor.name,
+            })),
+          ],
         },
       ],
     );
     if (!values) return;
+    const allFloors = values.floorId === this.allFloorsOption;
     this.http
       .put<any>(
         `${this.api}/events/${eventId}/assistants/${assistant.userId}/floor`,
-        { floorId: values.floorId },
+        { floorId: allFloors ? null : values.floorId, allFloors },
         { headers: this.headers() },
       )
       .subscribe({
@@ -7049,7 +7089,7 @@ export class AppComponent {
           else this.load();
           this.successAlert(
             "Alocação atualizada",
-            `O andar de atuação de ${assistant.user?.name || "assistente"} foi atualizado.`,
+            `A alocação de ${assistant.user?.name || "assistente"} foi atualizada.`,
           );
         },
         error: (e) =>

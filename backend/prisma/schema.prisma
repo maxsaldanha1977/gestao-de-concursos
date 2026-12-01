@@ -178,12 +178,13 @@ model Event {
 }
 
 model EventAssistant {
-  eventId String
-  userId  String
-  floorId String?
-  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  floor   Floor?  @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  eventId   String
+  userId    String
+  floorId   String?
+  allFloors Boolean @default(false)
+  event     Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  floor     Floor?  @relation(fields: [floorId], references: [id], onDelete: SetNull)
 
   @@id([eventId, userId])
 }

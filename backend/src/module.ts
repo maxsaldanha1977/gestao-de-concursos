@@ -41,6 +41,7 @@ import {
 import { Type } from "class-transformer";
 import {
   IsEmail,
+  IsBoolean,
   IsInt,
   IsNumber,
   IsObject,
@@ -280,6 +281,7 @@ class UpdateEventParticipantDto {
   @IsString() spaceId!: string;
   @IsString() functionId!: string;
   @IsOptional() @IsString() floorId?: string;
+  @IsOptional() @IsBoolean() allFloors?: boolean;
   @IsOptional() @IsString() arrivalTime?: string;
 }
 class ChecklistItemDto {
@@ -1025,6 +1027,7 @@ class EventsController {
         assistants: e.assistants.map((a) => ({
           userId: a.userId,
           floorId: a.floorId,
+          allFloors: a.allFloors,
           user: a.user,
           floor: a.floor
             ? {
@@ -1898,10 +1901,13 @@ class EventsController {
       throw new BadRequestException(
         "O assistente precisa estar cadastrado como participante do evento",
       );
-    const floor = await this.db.floor.findFirst({
-      where: { id: String(b.floorId || ""), venue: { eventId: id } },
-    });
-    if (!floor)
+    const allFloors = b.allFloors === true;
+    const floor = allFloors
+      ? null
+      : await this.db.floor.findFirst({
+          where: { id: String(b.floorId || ""), venue: { eventId: id } },
+        });
+    if (!allFloors && !floor)
       throw new BadRequestException(
         "Selecione um andar de atuação deste evento",
       );
@@ -1916,9 +1922,10 @@ class EventsController {
         create: {
           eventId: id,
           userId: participation.userId,
-          floorId: floor.id,
+          floorId: floor?.id ?? null,
+          allFloors,
         },
-        update: { floorId: floor.id },
+        update: { floorId: floor?.id ?? null, allFloors },
         include: { floor: { include: { venue: true, building: true } } },
       });
     });
@@ -1950,10 +1957,13 @@ class EventsController {
       throw new BadRequestException(
         "O participante não está designado como assistente",
       );
-    const floor = await this.db.floor.findFirst({
-      where: { id: String(b.floorId || ""), venue: { eventId: id } },
-    });
-    if (!floor)
+    const allFloors = b.allFloors === true;
+    const floor = allFloors
+      ? null
+      : await this.db.floor.findFirst({
+          where: { id: String(b.floorId || ""), venue: { eventId: id } },
+        });
+    if (!allFloors && !floor)
       throw new BadRequestException(
         "Selecione um andar existente deste evento",
       );
@@ -1963,7 +1973,7 @@ class EventsController {
       });
       return tx.eventAssistant.update({
         where: { eventId_userId: { eventId: id, userId } },
-        data: { floorId: floor.id },
+        data: { floorId: floor?.id ?? null, allFloors },
         include: { floor: { include: { venue: true, building: true } } },
       });
     });
@@ -2112,10 +2122,13 @@ class EventsController {
       await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     if (assistant) {
-      const floor = await this.db.floor.findFirst({
-        where: { id: String(d.floorId || ""), venue: { eventId: id } },
-      });
-      if (!floor)
+      const allFloors = d.allFloors === true;
+      const floor = allFloors
+        ? null
+        : await this.db.floor.findFirst({
+            where: { id: String(d.floorId || ""), venue: { eventId: id } },
+          });
+      if (!allFloors && !floor)
         throw new BadRequestException(
           "Selecione uma unidade e andar deste evento",
         );
@@ -2132,7 +2145,7 @@ class EventsController {
       await this.db.$transaction(async (tx) => {
         await tx.eventAssistant.update({
           where: { eventId_userId: { eventId: id, userId } },
-          data: { floorId: floor.id },
+          data: { floorId: floor?.id ?? null, allFloors },
         });
         await tx.assignment.deleteMany({
           where: { participationId: participation.id },
