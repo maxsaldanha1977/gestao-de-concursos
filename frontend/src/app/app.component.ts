@@ -393,6 +393,9 @@ import Swal from "sweetalert2";
           Acesse eventos, escala de equipe, materiais e indicadores em um só
           lugar.
         </p>
+        <p class="muted">
+          Acesso reservado para coordenadores, assistentes da coordenação e master.
+        </p>
       </div>
       <form (ngSubmit)="login()">
         <h2>Entrar</h2>
@@ -931,17 +934,6 @@ import Swal from "sweetalert2";
                       <mat-icon>forward_to_inbox</mat-icon>
                     </button>
                   </ng-container>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    class="action-icon-button edit-icon-action"
-                    *ngIf="request.status === 'APPROVED' && request.credentialEmailError"
-                    [attr.aria-label]="'Reenviar credenciais para ' + request.name"
-                    matTooltip="Reenviar credenciais"
-                    (click)="retryRegistrationCredentials(request)"
-                  >
-                    <mat-icon>forward_to_inbox</mat-icon>
-                  </button>
                 </div>
               </article>
             </div>
@@ -2800,7 +2792,12 @@ import Swal from "sweetalert2";
                   >
                     Reenviar aviso de pagamento
                   </button>
-                  <button mat-button type="button" (click)="retryCredentials(p)">
+                  <button
+                    mat-button
+                    type="button"
+                    *ngIf="isAssistant(p)"
+                    (click)="retryCredentials(p)"
+                  >
                     <mat-icon aria-hidden="true">lock_reset</mat-icon>
                     Redefinir senha
                   </button>
@@ -4684,7 +4681,7 @@ export class AppComponent {
     const confirmation = await Swal.fire({
       icon: "question",
       title: `Aprovar o cadastro de ${request.name}?`,
-      text: "A aprovação adicionará a pessoa à sua equipe. Se ainda não houver conta, uma senha provisória será enviada por e-mail.",
+      text: "A aprovação adicionará a pessoa à sua equipe. O acesso ao sistema é reservado para coordenadores, assistentes da coordenação e master.",
       showCancelButton: true,
       confirmButtonText: "Aprovar cadastro",
       cancelButtonText: "Cancelar",
@@ -4699,23 +4696,12 @@ export class AppComponent {
       .subscribe({
         next: (result) => {
           this.loadParticipantRoster();
-          if (result.credentialsSent === false) {
-            void Swal.fire({
-              icon: "warning",
-              title: "Cadastro aprovado; e-mail não enviado",
-              text:
-                result.credentialMessage ||
-                "O cadastro foi aprovado, mas o envio das credenciais falhou. Reenvie-as pela solicitação aprovada.",
-              confirmButtonText: "OK",
-            });
-          } else {
-            this.successAlert(
-              "Cadastro aprovado",
-              result.createdAccount
-                ? "O participante foi adicionado à equipe e recebeu as credenciais por e-mail."
-                : "A conta existente foi adicionada à sua equipe; as credenciais atuais foram mantidas.",
-            );
-          }
+          this.successAlert(
+            "Cadastro aprovado",
+            result.createdAccount
+              ? "A pessoa foi adicionada à equipe. O acesso ao sistema só será liberado se for designada assistente da coordenação."
+              : "A conta existente foi adicionada à equipe. O acesso ao sistema permanece restrito a assistentes designados.",
+          );
         },
         error: (e) =>
           this.showError(e, "Não foi possível aprovar a solicitação."),
@@ -4769,33 +4755,6 @@ export class AppComponent {
         },
         error: (e) =>
           this.showError(e, "Não foi possível reenviar o aviso."),
-      });
-  }
-  retryRegistrationCredentials(request: any) {
-    this.http
-      .post<any>(
-        `${this.api}/participants/registration-requests/${request.id}/retry-credentials`,
-        {},
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: (result) => {
-          if (result.sent) {
-            request.credentialEmailError = null;
-            this.successAlert(
-              "Credenciais reenviadas",
-              "A senha provisória foi enviada para o e-mail do participante.",
-            );
-            this.loadRegistrationRequests();
-          } else {
-            this.showError(
-              null,
-              result.message || "Não foi possível reenviar as credenciais.",
-            );
-          }
-        },
-        error: (e) =>
-          this.showError(e, "Não foi possível reenviar as credenciais."),
       });
   }
   get filteredParticipantRoster() {
@@ -5028,18 +4987,12 @@ export class AppComponent {
           ].sort((first, second) =>
             String(first.name).localeCompare(String(second.name), "pt-BR"),
           );
-          if (result.createdAccount && !result.credentialsSent)
-            void Swal.fire({
-              icon: "warning",
-              title: "Participante cadastrado; e-mail não enviado",
-              text: "A conta foi criada, mas a senha provisória não foi enviada. O cadastro continua disponível para alocação; use a opção de redefinição de senha após vinculá-lo a um evento.",
-              confirmButtonText: "OK",
-            });
-          else
-            this.successAlert(
-              "Participante adicionado",
-              `${result.participant.name} está disponível para os eventos.`,
-            );
+          this.successAlert(
+            "Participante adicionado",
+            result.createdAccount
+              ? `${result.participant.name} está disponível para os eventos. O acesso ao sistema só será liberado se for designado assistente da coordenação.`
+              : `${result.participant.name} está disponível para os eventos.`,
+          );
         },
         error: (e) =>
           this.showError(e, "Não foi possível adicionar o participante à lista."),

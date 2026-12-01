@@ -534,6 +534,14 @@ class AuthGuard implements CanActivate {
       });
       if (!account?.active || account.role !== req.user.role)
         throw new UnauthorizedException("Conta inativa ou sessão inválida");
+      if (
+        account.role === "PARTICIPANTE" &&
+        !(await this.db.eventAssistant.findFirst({
+          where: { userId: req.user.sub },
+          select: { userId: true },
+        }))
+      )
+        throw new UnauthorizedException("Conta sem acesso ao sistema");
       req.user.mustChangePassword = account.mustChangePassword;
       const path = String(req.originalUrl || "");
       const changePath =
@@ -624,6 +632,14 @@ class Api {
       !user ||
       !user.active ||
       !(await bcrypt.compare(dto.password, user.passwordHash))
+    )
+      throw new UnauthorizedException("Credenciais inválidas");
+    if (
+      user.role === "PARTICIPANTE" &&
+      !(await this.db.eventAssistant.findFirst({
+        where: { userId: user.id },
+        select: { userId: true },
+      }))
     )
       throw new UnauthorizedException("Credenciais inválidas");
     return {
@@ -1784,6 +1800,14 @@ class EventsController {
       throw new BadRequestException(
         "Participante não está vinculado a este evento",
       );
+    const assistant = await this.db.eventAssistant.findUnique({
+      where: { eventId_userId: { eventId: id, userId } },
+      select: { userId: true },
+    });
+    if (!assistant)
+      throw new ForbiddenException(
+        "Somente assistentes da coordenação podem receber credenciais de acesso",
+      );
     const password = randomBytes(18).toString("base64url");
     const log = await this.db.notificationDelivery.create({
       data: { eventId: id, userId, type: "CREDENTIALS", status: "PENDING" },
@@ -2836,18 +2860,6 @@ class ParticipantsController {
       });
       return user;
     });
-    let credentialsSent = true;
-    if (temporaryPassword) {
-      try {
-        await sendEmail(
-          participant.email,
-          "Acesso à Gestão de Concursos",
-          `Olá, ${participant.name}.\n\nSeu login é ${participant.email} e sua senha provisória é ${temporaryPassword}. No primeiro acesso, será necessário criar uma nova senha.`,
-        );
-      } catch {
-        credentialsSent = false;
-      }
-    }
     return {
       participant: {
         id: participant.id,
@@ -2859,7 +2871,6 @@ class ParticipantsController {
         pixKeyType: participant.pixKeyType,
       },
       createdAccount: !existing,
-      credentialsSent,
     };
   }
   @Put(":participantId") async update(
@@ -3025,35 +3036,13 @@ class ParticipantsController {
           coordinatorNotificationError: null,
         },
       });
-      return { user, createdAccount, temporaryPassword };
+      return { user, createdAccount };
     });
 
-    let credentialsSent: boolean | null = null;
-    let credentialMessage: string | null = null;
-    if (approval.temporaryPassword) {
-      credentialsSent = false;
-      try {
-        await sendEmail(
-          approval.user.email,
-          "Acesso à Gestão de Concursos",
-          `Olá, ${approval.user.name}.\n\nSeu cadastro foi aprovado. Seu login é ${approval.user.email} e sua senha provisória é ${approval.temporaryPassword}. No primeiro acesso, crie uma nova senha pessoal.`,
-        );
-        await this.db.participantRegistrationRequest.update({
-          where: { id: requestId },
-          data: { credentialEmailError: null },
-        });
-        credentialsSent = true;
-      } catch (e: any) {
-        await this.db.participantRegistrationRequest.update({
-          where: { id: requestId },
-          data: {
-            credentialEmailError: String(e?.message || e).slice(0, 500),
-          },
-        });
-        credentialMessage =
-          "O cadastro foi aprovado, mas não foi possível enviar a senha provisória. Tente reenviar o acesso.";
-      }
-    }
+    await this.db.participantRegistrationRequest.update({
+      where: { id: requestId },
+      data: { credentialEmailError: null },
+    });
     await this.db.auditLog.create({
       data: {
         actorId: r.user.sub,
@@ -3067,8 +3056,6 @@ class ParticipantsController {
       requestId,
       participantId: approval.user.id,
       createdAccount: approval.createdAccount,
-      credentialsSent,
-      credentialMessage,
     };
   }
   @Post("registration-requests/:requestId/reject")
@@ -3130,7 +3117,7 @@ class ParticipantsController {
       await sendEmail(
         request.coordinator.email,
         "Nova solicitação de cadastro de participante",
-        `Olá, ${request.coordinator.name}.\n\n${request.name || "Um participante"} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO participante só receberá acesso depois da sua aprovação.`,
+        `Olá, ${request.coordinator.name}.\n\n${request.name || "Um participante"} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO acesso ao sistema é reservado aos coordenadores, assistentes da coordenação e master.`,
       );
       await this.db.participantRegistrationRequest.update({
         where: { id: requestId },
@@ -3173,6 +3160,14 @@ class ParticipantsController {
     if (!request?.participant)
       throw new NotFoundException(
         "Não há credenciais pendentes de reenvio para esta solicitação.",
+      );
+    const assistant = await this.db.eventAssistant.findFirst({
+      where: { userId: request.participant.id },
+      select: { userId: true },
+    });
+    if (!assistant)
+      throw new ForbiddenException(
+        "Somente assistentes da coordenação podem receber credenciais de acesso",
       );
     const password = randomBytes(18).toString("base64url");
     try {
@@ -3325,7 +3320,7 @@ class ParticipantRegistrationService {
       await sendEmail(
         coordinator.email,
         "Nova solicitação de cadastro de participante",
-        `Olá, ${coordinator.name}.\n\n${name} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO participante só receberá acesso depois da sua aprovação.`,
+        `Olá, ${coordinator.name}.\n\n${name} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO acesso ao sistema é reservado aos coordenadores, assistentes da coordenação e master.`,
       );
     } catch (e: any) {
       await this.db.participantRegistrationRequest.update({
