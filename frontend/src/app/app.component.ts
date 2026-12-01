@@ -856,11 +856,6 @@ import Swal from "sweetalert2";
           class="detail"
           *ngIf="activeSection === 'participants' && user?.role === 'COORDENADOR'"
         >
-          <h2>Lista da equipe</h2>
-          <p class="muted">
-            Cadastre cada participante uma vez. Depois, selecione-o pela lista
-            ao alocá-lo em um evento.
-          </p>
           <mat-expansion-panel
             class="event-panel registration-request-panel"
             [expanded]="registrationRequestsPanelExpanded"
