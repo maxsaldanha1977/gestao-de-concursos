@@ -520,21 +520,21 @@ import Swal from "sweetalert2";
             class="crud-nav"
             [class.active]="
               activeSection === 'operations' &&
-              pendingCrudSection === 'structure'
-            "
-            (click)="navigateToCrud('structure')"
-          >
-            <mat-icon aria-hidden="true">account_tree</mat-icon> Mapa do local
-          </button>
-          <button
-            class="crud-nav"
-            [class.active]="
-              activeSection === 'operations' &&
               pendingCrudSection === 'participants'
             "
             (click)="navigateToCrud('participants')"
           >
             <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+          </button>
+          <button
+            class="crud-nav"
+            [class.active]="
+              activeSection === 'operations' &&
+              pendingCrudSection === 'structure'
+            "
+            (click)="navigateToCrud('structure')"
+          >
+            <mat-icon aria-hidden="true">account_tree</mat-icon> Mapa do local
           </button>
           <button
             class="crud-nav"
@@ -1932,6 +1932,7 @@ import Swal from "sweetalert2";
               </button>
             </mat-card-actions></mat-expansion-panel
           >
+          <ng-container *ngTemplateOutlet="eventTeamPanel"></ng-container>
           <mat-expansion-panel
             class="event-panel"
             id="crud-structure"
@@ -2354,6 +2355,7 @@ import Swal from "sweetalert2";
             </section></mat-expansion-panel
           >
 
+          <ng-template #eventTeamPanel>
           <mat-expansion-panel
             class="event-panel"
             id="crud-participants"
@@ -2818,6 +2820,7 @@ import Swal from "sweetalert2";
               <p *ngIf="!dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
             </section></mat-expansion-panel
           >
+          </ng-template>
           <mat-expansion-panel
             class="event-panel"
             id="crud-checklist"
