@@ -1383,6 +1383,16 @@ input:focus {
 .location-panel {
   margin: 26px 0;
 }
+.location-report-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.location-report-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .location-panel > .section-title {
   margin-bottom: 12px;
 }

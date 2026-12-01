@@ -1972,6 +1972,17 @@ import Swal from "sweetalert2";
               ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar unidade" matTooltip="Cadastrar unidade" matTooltipPosition="above" (click)="$event.stopPropagation(); addVenue()"><mat-icon>domain_add</mat-icon></button></div></mat-expansion-panel-header
             >
             <section class="location-panel" *ngIf="canManageSelectedEvent">
+              <div class="location-report-actions">
+                <button
+                  mat-button
+                  type="button"
+                  class="secondary-action"
+                  (click)="printRoomStudentReport()"
+                >
+                  <mat-icon aria-hidden="true">print</mat-icon>
+                  Imprimir relatório de alunos por sala
+                </button>
+              </div>
               <div class="venue-entry-wrap" *ngFor="let venue of selected.venues">
                 <mat-expansion-panel #venueExpansionPanel class="venue-entry">
                 <mat-expansion-panel-header class="venue-header">
@@ -6520,6 +6531,149 @@ export class AppComponent {
   }
   printScale() {
     window.print();
+  }
+  private roomStudentReportSpaces() {
+    return (this.selected?.venues || [])
+      .flatMap((venue: any) =>
+        (venue.buildings || []).flatMap((building: any) =>
+          (building.floors || []).flatMap((floor: any) =>
+            this.floorSpaces(floor)
+              .filter((space: any) => space.type === "SALA")
+              .map((space: any) => ({
+                ...space,
+                location: [
+                  venue.name,
+                  building.name || "Prédio não informado",
+                  floor.name,
+                  space.name,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              })),
+          ),
+        ),
+      )
+      .sort((first: any, second: any) =>
+        String(first.location).localeCompare(String(second.location), "pt-BR"),
+      );
+  }
+  printRoomStudentReport() {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      this.showError(
+        null,
+        "Não foi possível abrir o relatório. Permita pop-ups para este site e tente novamente.",
+      );
+      return;
+    }
+
+    const event = this.selected || {};
+    const dateValue = event.date ? new Date(event.date) : null;
+    const eventDate =
+      dateValue && !Number.isNaN(dateValue.getTime())
+        ? dateValue.toLocaleDateString("pt-BR", { timeZone: "UTC" })
+        : "Não informada";
+    const rooms = this.roomStudentReportSpaces();
+    const totals = rooms.reduce(
+      (sum: any, room: any) => ({
+        studentsPresent: sum.studentsPresent + Number(room.studentsPresent || 0),
+        studentsAbsent: sum.studentsAbsent + Number(room.studentsAbsent || 0),
+        studentsIncluded: sum.studentsIncluded + Number(room.studentsIncluded || 0),
+        studentsTransferred:
+          sum.studentsTransferred + Number(room.studentsTransferred || 0),
+      }),
+      {
+        studentsPresent: 0,
+        studentsAbsent: 0,
+        studentsIncluded: 0,
+        studentsTransferred: 0,
+      },
+    );
+    const rows = rooms
+      .map(
+        (room: any) => `<tr>
+          <td>${this.escapePopupHtml(room.location)}</td>
+          <td class="number">${Number(room.studentCapacity || 0) || "—"}</td>
+          <td class="number">${Number(room.studentsPresent || 0)}</td>
+          <td class="number">${Number(room.studentsAbsent || 0)}</td>
+          <td class="number">${Number(room.studentsIncluded || 0)}</td>
+          <td class="number">${Number(room.studentsTransferred || 0)}</td>
+        </tr>`,
+      )
+      .join("");
+    const eventName = this.escapePopupHtml(event.name || "Evento");
+    const html = `<!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Relatório de alunos por sala - ${eventName}</title>
+          <style>
+            @page { size: A4 landscape; margin: 14mm; }
+            * { box-sizing: border-box; }
+            body { color: #172b4d; font: 12px Arial, sans-serif; margin: 0; }
+            h1 { font-size: 20px; margin: 0 0 5px; }
+            .subtitle { color: #526179; font-size: 13px; margin: 0 0 16px; }
+            .totals { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); margin: 0 0 18px; }
+            .total { border: 1px solid #cbd5e1; padding: 10px; }
+            .total strong { display: block; font-size: 17px; margin-top: 4px; }
+            table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+            thead { display: table-header-group; }
+            tfoot { display: table-row-group; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+            th, td { border: 1px solid #94a3b8; padding: 8px; text-align: left; }
+            th { background: #eef2f7; font-size: 11px; text-transform: uppercase; }
+            th:first-child { width: 46%; }
+            th:not(:first-child) { width: 10.8%; }
+            td.number { text-align: center; }
+            tfoot th, tfoot td { background: #eef2f7; font-weight: 700; }
+            @media screen { body { margin: 20px auto; max-width: 260mm; } }
+          </style>
+        </head>
+        <body>
+          <h1>Relatório de alunos por sala</h1>
+          <p class="subtitle">${eventName} · Data: ${this.escapePopupHtml(eventDate)}</p>
+          <section class="totals">
+            <div class="total">Presentes<strong>${totals.studentsPresent}</strong></div>
+            <div class="total">Ausentes<strong>${totals.studentsAbsent}</strong></div>
+            <div class="total">Incluídos<strong>${totals.studentsIncluded}</strong></div>
+            <div class="total">Transferidos<strong>${totals.studentsTransferred}</strong></div>
+          </section>
+          <table>
+            <thead>
+              <tr>
+                <th>Sala / localização</th>
+                <th>Capacidade</th>
+                <th>Presentes</th>
+                <th>Ausentes</th>
+                <th>Incluídos</th>
+                <th>Transferidos</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows || `<tr><td colspan="6">Nenhuma sala cadastrada no mapa do local.</td></tr>`}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total geral</th>
+                <td class="number">—</td>
+                <td class="number">${totals.studentsPresent}</td>
+                <td class="number">${totals.studentsAbsent}</td>
+                <td class="number">${totals.studentsIncluded}</td>
+                <td class="number">${totals.studentsTransferred}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </body>
+      </html>`;
+
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(() => {
+      if (!printWindow.closed) printWindow.print();
+    }, 250);
   }
   exportTeamSignatureList() {
     const printWindow = window.open("", "_blank");
