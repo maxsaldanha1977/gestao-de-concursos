@@ -2032,7 +2032,7 @@ import Swal from "sweetalert2";
                     </mat-card-actions>
                   </form>
 
-                  <div class="building-entry-wrap" *ngFor="let building of venue.buildings || []">
+                  <div class="building-entry-wrap" *ngFor="let building of sortedBuildings(venue)">
                     <mat-expansion-panel #buildingExpansionPanel class="building-entry">
                     <mat-expansion-panel-header class="structure-header">
                         <mat-panel-title class="structure-info">
@@ -2071,7 +2071,7 @@ import Swal from "sweetalert2";
                         </mat-card-actions>
                       </form>
 
-                      <div class="floor-entry-wrap" *ngFor="let floor of building.floors || []">
+                      <div class="floor-entry-wrap" *ngFor="let floor of sortedFloors(building)">
                         <mat-expansion-panel #floorExpansionPanel class="floor-entry">
                         <mat-expansion-panel-header class="structure-header">
                             <mat-panel-title class="structure-info">
@@ -3508,22 +3508,51 @@ export class AppComponent {
     totals.open = Math.max(totals.due - totals.paid, 0);
     return totals;
   }
+  private sortHierarchyByName(items: any[] | null | undefined) {
+    return [...(items || [])].sort((first, second) =>
+      String(first?.name || "").localeCompare(
+        String(second?.name || ""),
+        "pt-BR",
+        { numeric: true, sensitivity: "base" },
+      ),
+    );
+  }
+  sortedBuildings(venue: any) {
+    return this.sortHierarchyByName(venue?.buildings);
+  }
+  sortedFloors(building: any) {
+    return this.sortHierarchyByName(building?.floors);
+  }
+  private spaceTypeSortOrder(type: string | null | undefined) {
+    if (type === "SALA" || type === "SALA_COORDENACAO") return 0;
+    if (type === "CORREDOR") return 1;
+    if (type === "BANHEIRO") return 2;
+    return 3;
+  }
   floorSpaces(floor: any) {
-    return floor?.spaces?.length
+    const spaces: any[] = floor?.spaces?.length
       ? floor.spaces
-      : [
-          ...(floor?.sectors || []).flatMap(
-            (sector: any) => sector.spaces || [],
-          ),
-        ];
+      : (floor?.sectors || []).flatMap(
+          (sector: any) => sector.spaces || [],
+        );
+    return [...spaces].sort(
+      (first, second) =>
+        this.spaceTypeSortOrder(first?.type) -
+          this.spaceTypeSortOrder(second?.type) ||
+        String(first?.name || "").localeCompare(
+          String(second?.name || ""),
+          "pt-BR",
+          { numeric: true, sensitivity: "base" },
+        ),
+    );
   }
   floorRoomSpaces(floor: any) {
     return this.floorSpaces(floor).filter((space: any) => space.type === "SALA");
   }
   get availableSpaces() {
     return (this.selected?.venues || []).flatMap((venue: any) =>
-      (venue.buildings || []).flatMap((building: any) =>
-        (building.floors || []).flatMap((floor: any) =>
+      this.sortedBuildings(venue).flatMap((building: any) =>
+        this.sortedFloors(building).flatMap((floor: any) =>
           this.floorSpaces(floor).map((space: any) => ({
             id: space.id,
             name: space.name,
@@ -3539,9 +3568,9 @@ export class AppComponent {
   }
   get availableFloors(): any[] {
     const floors = (this.selected?.venues || []).flatMap((venue: any) => [
-      ...(venue.floors || []).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
-      ...(venue.buildings || []).flatMap((building: any) =>
-        (building.floors || []).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+      ...this.sortHierarchyByName(venue.floors).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
+      ...this.sortedBuildings(venue).flatMap((building: any) =>
+        this.sortedFloors(building).map((floor: any) => ({ id: floor.id, name: `${venue.name} · ${floor.name}` })),
       ),
     ]);
     return [...new Map(floors.map((floor: any) => [floor.id, floor])).values()];
@@ -3549,9 +3578,9 @@ export class AppComponent {
   get scaleVenues() {
     return (this.selected?.venues || []).map((venue: any) => ({
       ...venue,
-      buildings: (venue.buildings || []).map((building: any) => ({
+      buildings: this.sortedBuildings(venue).map((building: any) => ({
         ...building,
-        floors: (building.floors || []).map((floor: any) => ({
+        floors: this.sortedFloors(building).map((floor: any) => ({
           ...floor,
           spaces: this.floorSpaces(floor).map((space: any) => ({
             ...space,
@@ -6946,8 +6975,8 @@ export class AppComponent {
   private roomStudentReportSpaces() {
     return (this.selected?.venues || [])
       .flatMap((venue: any) =>
-        (venue.buildings || []).flatMap((building: any) =>
-          (building.floors || []).flatMap((floor: any) =>
+        this.sortedBuildings(venue).flatMap((building: any) =>
+          this.sortedFloors(building).flatMap((floor: any) =>
             this.floorSpaces(floor)
               .filter((space: any) => space.type === "SALA")
               .map((space: any) => ({
@@ -6965,7 +6994,10 @@ export class AppComponent {
         ),
       )
       .sort((first: any, second: any) =>
-        String(first.location).localeCompare(String(second.location), "pt-BR"),
+        String(first.location).localeCompare(String(second.location), "pt-BR", {
+          numeric: true,
+          sensitivity: "base",
+        }),
       );
   }
   printRoomStudentReport() {
