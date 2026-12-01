@@ -2203,7 +2203,7 @@ import Swal from "sweetalert2";
                                     <span>
                                       <mat-icon aria-hidden="true">groups</mat-icon>
                                       {{ spaceAssignedCount(space) }}/{{ space.requiredStaff }}
-                                      membros alocados
+                                      alocados
                                     </span>
                                   </span>
                                 </div>
