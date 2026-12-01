@@ -3618,7 +3618,7 @@ export class AppComponent {
   }
   mapFloorSpaces(floor: any) {
     return this.floorSpaces(floor).filter(
-        (space: any) => space.id !== this.selected?.coordinatorSpaceId,
+        (space: any) => space.type !== "SALA_COORDENACAO",
     );
   }
   floorRoomSpaces(floor: any) {
