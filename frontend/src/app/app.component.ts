@@ -1128,10 +1128,9 @@ import Swal from "sweetalert2";
                 [(ngModel)]="newCoordinatorFunctionSpaceType"
                 required
               >
-                <option value="SALA">Sala de aplicação</option>
+                <option value="SALA">Sala</option>
                 <option value="BANHEIRO">Banheiro</option>
                 <option value="CORREDOR">Corredor</option>
-                <option value="SALA_APOIO">Sala de apoio / fiscalização</option>
                 <option value="SALA_COORDENACAO">Sala de coordenação</option>
               </select></label
             >
@@ -1201,10 +1200,9 @@ import Swal from "sweetalert2";
                     [(ngModel)]="editingCoordinatorFunctionSpaceType"
                     required
                   >
-                    <option value="SALA">Sala de aplicação</option>
+                    <option value="SALA">Sala</option>
                     <option value="BANHEIRO">Banheiro</option>
                     <option value="CORREDOR">Corredor</option>
-                    <option value="SALA_APOIO">Sala de apoio / fiscalização</option>
                     <option value="SALA_COORDENACAO">Sala de coordenação</option>
                   </select></label
                 >
@@ -2127,16 +2125,11 @@ import Swal from "sweetalert2";
                                     name="edit-type-{{ space.id }}"
                                     [(ngModel)]="editingSpaceType"
                                   >
-                                    <option value="SALA">
-                                      Sala de aplicação
-                                    </option>
+                                    <option value="SALA">Sala</option>
                                     <option value="CORREDOR">Corredor</option>
                                     <option value="BANHEIRO">Banheiro</option>
                                     <option value="SALA_COORDENACAO">
                                       Sala de coordenação
-                                    </option>
-                                    <option value="SALA_APOIO">
-                                      Sala de apoio / fiscalização
                                     </option>
                                   </select></label
                                 ><label
@@ -2145,6 +2138,48 @@ import Swal from "sweetalert2";
                                     type="number"
                                     min="0"
                                     [(ngModel)]="editingSpaceStaff" /></label
+                                ><label *ngIf="editingSpaceType === 'SALA'"
+                                  >Capacidade de alunos<input
+                                    name="edit-student-capacity-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    [(ngModel)]="editingSpaceCapacity" /></label
+                                ><label *ngIf="editingSpaceType === 'SALA'"
+                                  >Presentes<input
+                                    name="edit-students-present-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    [(ngModel)]="editingSpacePresent" /></label
+                                ><label *ngIf="editingSpaceType === 'SALA'"
+                                  >Ausentes<input
+                                    name="edit-students-absent-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    [(ngModel)]="editingSpaceAbsent" /></label
+                                ><label *ngIf="editingSpaceType === 'SALA'"
+                                  >Incluídos<input
+                                    name="edit-students-included-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    [(ngModel)]="editingSpaceIncluded" /></label
+                                ><label *ngIf="editingSpaceType === 'SALA'"
+                                  >Transferidos para outras salas<input
+                                    name="edit-students-transferred-{{ space.id }}"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    [(ngModel)]="editingSpaceTransferred" /></label
+                                ><p
+                                  *ngIf="editingSpaceType === 'SALA'"
+                                  class="room-student-hint"
+                                >
+                                  Total considerado: presentes + ausentes + incluídos −
+                                  transferidos.
+                                </p
                                 ><label
                                   >Adicionar membro à equipe (opcional)<select
                                     name="edit-space-participant-{{ space.id }}"
@@ -2194,6 +2229,36 @@ import Swal from "sweetalert2";
                                       membros alocados
                                     </span>
                                   </span>
+                                </div>
+                                <div
+                                  class="room-student-summary"
+                                  *ngIf="space.type === 'SALA'"
+                                >
+                                  <span>
+                                    Capacidade:
+                                    {{ space.studentCapacity || "Não informada" }}
+                                  </span>
+                                  <span>Presentes: {{ space.studentsPresent || 0 }}</span>
+                                  <span>Ausentes: {{ space.studentsAbsent || 0 }}</span>
+                                  <span>Incluídos: {{ space.studentsIncluded || 0 }}</span>
+                                  <span>
+                                    Transferidos: {{ space.studentsTransferred || 0 }}
+                                  </span>
+                                  <span
+                                    class="room-student-total"
+                                    [class.over-capacity]="spaceCapacityExceeded(space)"
+                                  >
+                                    Total na sala: {{ spaceStudentOccupancy(space) }}
+                                    <ng-container *ngIf="space.studentCapacity">
+                                      / {{ space.studentCapacity }}
+                                    </ng-container>
+                                  </span>
+                                  <p
+                                    *ngIf="spaceCapacityExceeded(space)"
+                                    class="room-capacity-warning"
+                                  >
+                                    O total registrado excede a capacidade da sala.
+                                  </p>
                                 </div>
                                 <section
                                   class="space-participants-section"
@@ -2495,7 +2560,7 @@ import Swal from "sweetalert2";
                           class="danger-icon"
                           aria-label="Ativar ou desativar função"
                           matTooltip="Ativar ou desativar função"
-                          (click)="deleteFunction(fn)"
+                          (click)="toggleEventFunction(fn)"
                         >
                           <mat-icon>{{
                             fn.active ? "block" : "check_circle"
@@ -3152,6 +3217,11 @@ export class AppComponent {
   editingSpaceName = "";
   editingSpaceType = "SALA";
   editingSpaceStaff = 0;
+  editingSpaceCapacity = 0;
+  editingSpacePresent = 0;
+  editingSpaceAbsent = 0;
+  editingSpaceIncluded = 0;
+  editingSpaceTransferred = 0;
   editingSpaceParticipantId = "";
   editingFunctionId: string | null = null;
   editingFunctionPay: number | null = null;
@@ -3539,6 +3609,7 @@ export class AppComponent {
       .map((field) => {
         const label = this.escapePopupHtml(field.label);
         const id = `popup-${field.name}`;
+        let control: string;
         if (field.type === "select") {
           const placeholder = field.placeholder
             ? `<option value="" ${field.required ? "disabled" : ""} ${field.value ? "" : "selected"}>${this.escapePopupHtml(field.placeholder)}</option>`
@@ -3549,9 +3620,11 @@ export class AppComponent {
                 `<option value="${this.escapePopupHtml(option.value)}" ${String(field.value || "") === String(option.value) ? "selected" : ""}>${this.escapePopupHtml(option.label)}</option>`,
             )
             .join("");
-          return `<label class="swal-form-label" for="${id}">${label}</label><select id="${id}" class="swal2-select" ${field.required ? "required" : ""}>${placeholder}${options}</select>`;
+          control = `<label class="swal-form-label" for="${id}">${label}</label><select id="${id}" class="swal2-select" ${field.required ? "required" : ""}>${placeholder}${options}</select>`;
+        } else {
+          control = `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" ${field.inputmode ? `inputmode="${this.escapePopupHtml(field.inputmode)}"` : ""} ${Number.isInteger(field.maxlength) ? `maxlength="${field.maxlength}"` : ""} placeholder="${this.escapePopupHtml(field.placeholder || "")}" value="${this.escapePopupHtml(field.value ?? "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
         }
-        return `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" ${field.inputmode ? `inputmode="${this.escapePopupHtml(field.inputmode)}"` : ""} ${Number.isInteger(field.maxlength) ? `maxlength="${field.maxlength}"` : ""} placeholder="${this.escapePopupHtml(field.placeholder || "")}" value="${this.escapePopupHtml(field.value ?? "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
+        return `<div id="popup-field-${field.name}">${control}</div>`;
       })
       .join("")}</div>`;
     const result = await Swal.fire<Record<string, string>>({
@@ -3566,12 +3639,26 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Salvar",
       cancelButtonText: "Cancelar",
-      didOpen: () =>
+      didOpen: () => {
         document
           .querySelector<HTMLInputElement>(
             ".swal2-popup .swal2-input, .swal2-popup .swal2-select",
           )
-          ?.focus(),
+          ?.focus();
+        for (const field of fields) {
+          if (!field.visibleWhen) continue;
+          const source = document.getElementById(
+            `popup-${field.visibleWhen.field}`,
+          ) as HTMLInputElement | HTMLSelectElement | null;
+          const container = document.getElementById(`popup-field-${field.name}`);
+          const updateVisibility = () => {
+            if (container)
+              container.hidden = source?.value !== field.visibleWhen.value;
+          };
+          source?.addEventListener("change", updateVisibility);
+          updateVisibility();
+        }
+      },
       preConfirm: () => {
         const values: Record<string, string> = {};
         for (const field of fields) {
@@ -3580,7 +3667,10 @@ export class AppComponent {
             | HTMLSelectElement
             | null;
           const value = String(element?.value || "").trim();
-          if (field.required && !value) {
+          const isHidden =
+            document.getElementById(`popup-field-${field.name}`)?.hidden ||
+            false;
+          if (field.required && !value && !isHidden) {
             Swal.showValidationMessage(
               `Preencha o campo ${field.label.toLowerCase()}.`,
             );
@@ -4520,6 +4610,20 @@ export class AppComponent {
         .map((participant: any) => participant.id || participant.userId),
     ).size;
   }
+  spaceStudentOccupancy(space: any) {
+    return (
+      Number(space.studentsPresent || 0) +
+      Number(space.studentsAbsent || 0) +
+      Number(space.studentsIncluded || 0) -
+      Number(space.studentsTransferred || 0)
+    );
+  }
+  spaceCapacityExceeded(space: any) {
+    return (
+      Number(space.studentCapacity || 0) > 0 &&
+      this.spaceStudentOccupancy(space) > Number(space.studentCapacity)
+    );
+  }
   buildingAllocationSummary(building: any) {
     const spaces = (building.floors || []).flatMap((floor: any) =>
       this.floorSpaces(floor),
@@ -4545,11 +4649,10 @@ export class AppComponent {
     return (
       (
         {
-          SALA: "Sala de aplicação",
+          SALA: "Sala",
           CORREDOR: "Corredor",
           BANHEIRO: "Banheiro",
           SALA_COORDENACAO: "Sala de coordenação",
-          SALA_APOIO: "Sala de apoio / fiscalização",
         } as Record<string, string>
       )[type] || type
     );
@@ -5561,12 +5664,20 @@ export class AppComponent {
         type: "select",
         required: true,
         options: [
-          { value: "SALA", label: "Sala de aplicação" },
+          { value: "SALA", label: "Sala" },
           { value: "CORREDOR", label: "Corredor" },
           { value: "BANHEIRO", label: "Banheiro" },
           { value: "SALA_COORDENACAO", label: "Sala de coordenação" },
-          { value: "SALA_APOIO", label: "Sala de apoio / fiscalização" },
         ],
+      },
+      {
+        name: "studentCapacity",
+        label: "Capacidade de alunos",
+        type: "number",
+        min: 0,
+        step: 1,
+        value: 0,
+        visibleWhen: { field: "type", value: "SALA" },
       },
       {
         name: "requiredStaff",
@@ -5597,6 +5708,8 @@ export class AppComponent {
           type: values.type,
           requiredStaff:
             values.requiredStaff === "" ? 0 : Number(values.requiredStaff),
+          studentCapacity:
+            values.type === "SALA" ? Number(values.studentCapacity || 0) : 0,
           participationId: values.participationId || undefined,
         },
         { headers: this.headers() },
@@ -5619,12 +5732,22 @@ export class AppComponent {
     this.editingSpaceName = space.name;
     this.editingSpaceType = space.type;
     this.editingSpaceStaff = space.requiredStaff;
+    this.editingSpaceCapacity = space.studentCapacity || 0;
+    this.editingSpacePresent = space.studentsPresent || 0;
+    this.editingSpaceAbsent = space.studentsAbsent || 0;
+    this.editingSpaceIncluded = space.studentsIncluded || 0;
+    this.editingSpaceTransferred = space.studentsTransferred || 0;
     this.editingSpaceParticipantId = "";
   }
   cancelEditSpace() {
     this.editingSpaceId = null;
     this.editingSpaceName = "";
     this.editingSpaceStaff = 0;
+    this.editingSpaceCapacity = 0;
+    this.editingSpacePresent = 0;
+    this.editingSpaceAbsent = 0;
+    this.editingSpaceIncluded = 0;
+    this.editingSpaceTransferred = 0;
     this.editingSpaceParticipantId = "";
   }
   saveSpace(floor: any, space: any) {
@@ -5632,6 +5755,11 @@ export class AppComponent {
       name: this.editingSpaceName.trim(),
       type: this.editingSpaceType,
       requiredStaff: Number(this.editingSpaceStaff),
+      studentCapacity: Number(this.editingSpaceCapacity),
+      studentsPresent: Number(this.editingSpacePresent),
+      studentsAbsent: Number(this.editingSpaceAbsent),
+      studentsIncluded: Number(this.editingSpaceIncluded),
+      studentsTransferred: Number(this.editingSpaceTransferred),
       participationId: this.editingSpaceParticipantId || undefined,
     };
     this.http
@@ -6185,15 +6313,17 @@ export class AppComponent {
         error: (e) => this.showError(e, "Não foi possível atualizar a função."),
       });
   }
-  async deleteFunction(fn: any) {
+  async toggleEventFunction(fn: any) {
     const confirmation = await Swal.fire({
       icon: "warning",
-      title: "Excluir função?",
-      text: `A função ${fn.name} será desativada. As escalas já registradas serão preservadas.`,
+      title: fn.active ? "Desativar função?" : "Reativar função?",
+      text: fn.active
+        ? `A função ${fn.name} deixará de ficar disponível para novas alocações. As escalas já registradas serão preservadas.`
+        : `${fn.name} ficará disponível para novas alocações neste evento.`,
       showCancelButton: true,
-      confirmButtonText: "Excluir",
+      confirmButtonText: fn.active ? "Desativar" : "Reativar",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      confirmButtonColor: fn.active ? "#b42318" : undefined,
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -6206,11 +6336,12 @@ export class AppComponent {
         next: (r) => {
           this.showSavedFunction(r);
           this.successAlert(
-            fn.active ? "Função ativada" : "Função desativada",
+            fn.active ? "Função desativada" : "Função reativada",
             `${fn.name} foi atualizada.`,
           );
         },
-        error: (e) => this.showError(e, "Não foi possível excluir a função."),
+        error: (e) =>
+          this.showError(e, "Não foi possível atualizar o status da função."),
       });
   }
   isAssistant(p: any) {

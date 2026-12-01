@@ -30,45 +30,44 @@ enum SpaceType {
   CORREDOR
   BANHEIRO
   SALA_COORDENACAO
-  SALA_APOIO
 }
 
 model User {
-  id                    String                   @id @default(uuid())
-  email                 String                   @unique
-  name                  String
-  passwordHash          String
-  mustChangePassword    Boolean                  @default(false)
-  cpf                   String?                  @unique
-  phone                 String?
-  pixKey                String?
-  pixKeyType            String?
-  participantRegistrationFormUrl  String?
-  participantRegistrationSheetUrl String?
+  id                                 String                           @id @default(uuid())
+  email                              String                           @unique
+  name                               String
+  passwordHash                       String
+  mustChangePassword                 Boolean                          @default(false)
+  cpf                                String?                          @unique
+  phone                              String?
+  pixKey                             String?
+  pixKeyType                         String?
+  participantRegistrationFormUrl     String?
+  participantRegistrationSheetUrl    String?
   participantRegistrationFormEditUrl String?
-  participantRegistrationFormId String?
-  participantGoogleRefreshToken String?
-  participantGoogleLastSyncAt DateTime?
-  participantGoogleSyncError String?
-  participantGoogleQuestionMap Json?
-  participantFormTokenHash String?                  @unique
-  role                  AccessRole               @default(PARTICIPANTE)
-  active                Boolean                  @default(true)
-  deletionRequestedAt   DateTime?
-  monthlyFee            Decimal?                 @db.Decimal(10, 2)
-  subscriptionPaidUntil DateTime?
-  vipAccess             Boolean                  @default(false)
-  vipGrantedAt          DateTime?
-  createdAt             DateTime                 @default(now())
-  ownedEvents           Event[]                  @relation("Coordinator")
-  assistantEvents       EventAssistant[]
-  participations        Participation[]
-  coordinatorRoster     CoordinatorParticipant[] @relation("CoordinatorRoster")
-  participantRosters    CoordinatorParticipant[] @relation("ParticipantRoster")
-  registrationRequestsReceived ParticipantRegistrationRequest[] @relation("RegistrationRequestCoordinator")
-  registrationRequests         ParticipantRegistrationRequest[] @relation("RegistrationRequestParticipant")
-  coordinatorFunctions  CoordinatorFunction[]
-  subscriptionInvoices  SubscriptionInvoice[]
+  participantRegistrationFormId      String?
+  participantGoogleRefreshToken      String?
+  participantGoogleLastSyncAt        DateTime?
+  participantGoogleSyncError         String?
+  participantGoogleQuestionMap       Json?
+  participantFormTokenHash           String?                          @unique
+  role                               AccessRole                       @default(PARTICIPANTE)
+  active                             Boolean                          @default(true)
+  deletionRequestedAt                DateTime?
+  monthlyFee                         Decimal?                         @db.Decimal(10, 2)
+  subscriptionPaidUntil              DateTime?
+  vipAccess                          Boolean                          @default(false)
+  vipGrantedAt                       DateTime?
+  createdAt                          DateTime                         @default(now())
+  ownedEvents                        Event[]                          @relation("Coordinator")
+  assistantEvents                    EventAssistant[]
+  participations                     Participation[]
+  coordinatorRoster                  CoordinatorParticipant[]         @relation("CoordinatorRoster")
+  participantRosters                 CoordinatorParticipant[]         @relation("ParticipantRoster")
+  registrationRequestsReceived       ParticipantRegistrationRequest[] @relation("RegistrationRequestCoordinator")
+  registrationRequests               ParticipantRegistrationRequest[] @relation("RegistrationRequestParticipant")
+  coordinatorFunctions               CoordinatorFunction[]
+  subscriptionInvoices               SubscriptionInvoice[]
 }
 
 model CoordinatorParticipant {
@@ -85,7 +84,7 @@ model ParticipantRegistrationRequest {
   id                           String                        @id @default(uuid())
   coordinatorId                String
   participantId                String?
-  sourceResponseId              String?                       @unique
+  sourceResponseId             String?                       @unique
   name                         String?
   email                        String?
   cpf                          String?
@@ -94,8 +93,8 @@ model ParticipantRegistrationRequest {
   pixKeyType                   String?
   status                       ParticipantRegistrationStatus @default(PENDING)
   createdAccount               Boolean                       @default(false)
-  coordinatorNotificationError  String?
-  credentialEmailError          String?
+  coordinatorNotificationError String?
+  credentialEmailError         String?
   createdAt                    DateTime                      @default(now())
   reviewedAt                   DateTime?
   coordinator                  User                          @relation("RegistrationRequestCoordinator", fields: [coordinatorId], references: [id], onDelete: Cascade)
@@ -110,8 +109,8 @@ model CoordinatorFunction {
   coordinatorId  String
   name           String
   spaceType      SpaceType     @default(SALA)
-  active         Boolean      @default(true)
-  coordinator    User         @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
+  active         Boolean       @default(true)
+  coordinator    User          @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
   eventFunctions JobFunction[]
 
   @@unique([coordinatorId, name])
@@ -234,15 +233,20 @@ model Sector {
 }
 
 model Space {
-  id            String       @id @default(uuid())
-  floorId       String
-  sectorId      String?
-  name          String
-  type          SpaceType
-  requiredStaff Int          @default(0)
-  floor         Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
-  sector        Sector?      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
-  assignments   Assignment[]
+  id                  String       @id @default(uuid())
+  floorId             String
+  sectorId            String?
+  name                String
+  type                SpaceType
+  requiredStaff       Int          @default(0)
+  studentCapacity     Int          @default(0)
+  studentsPresent     Int          @default(0)
+  studentsAbsent      Int          @default(0)
+  studentsIncluded    Int          @default(0)
+  studentsTransferred Int          @default(0)
+  floor               Floor        @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  sector              Sector?      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  assignments         Assignment[]
 }
 
 model JobFunction {

@@ -1354,6 +1354,32 @@ input:focus {
 .space-edit-form label {
   margin: 0;
 }
+.room-student-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #64716a;
+  font-size: 12px;
+}
+.room-student-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 0 2px;
+  color: #445149;
+  font-size: 13px;
+}
+.room-student-total {
+  font-weight: 700;
+}
+.room-student-total.over-capacity,
+.room-capacity-warning {
+  color: #b42318;
+}
+.room-capacity-warning {
+  width: 100%;
+  margin: 0;
+  font-weight: 600;
+}
 .location-panel {
   margin: 26px 0;
 }

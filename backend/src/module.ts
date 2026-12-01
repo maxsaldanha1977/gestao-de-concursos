@@ -121,9 +121,49 @@ const spaceTypeValues = [
   "CORREDOR",
   "BANHEIRO",
   "SALA_COORDENACAO",
-  "SALA_APOIO",
 ] as const;
 type SpaceTypeValue = (typeof spaceTypeValues)[number];
+type RoomStudentCounts = {
+  studentCapacity: number;
+  studentsPresent: number;
+  studentsAbsent: number;
+  studentsIncluded: number;
+  studentsTransferred: number;
+};
+function parseRoomStudentCounts(
+  body: any,
+  current?: RoomStudentCounts,
+): RoomStudentCounts {
+  const parseCount = (field: keyof RoomStudentCounts, label: string) => {
+    const value =
+      body[field] === undefined
+        ? (current?.[field] ?? 0)
+        : Number(body[field]);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 2147483647)
+      throw new BadRequestException(
+        `${label} deve ser um inteiro igual ou maior que zero.`,
+      );
+    return value;
+  };
+  return {
+    studentCapacity: parseCount("studentCapacity", "A capacidade de alunos"),
+    studentsPresent: parseCount("studentsPresent", "O número de presentes"),
+    studentsAbsent: parseCount("studentsAbsent", "O número de ausentes"),
+    studentsIncluded: parseCount("studentsIncluded", "O número de incluídos"),
+    studentsTransferred: parseCount(
+      "studentsTransferred",
+      "O número de transferidos",
+    ),
+  };
+}
+function roomStudentOccupancy(counts: RoomStudentCounts) {
+  return (
+    counts.studentsPresent +
+    counts.studentsAbsent +
+    counts.studentsIncluded -
+    counts.studentsTransferred
+  );
+}
 const defaultCoordinatorFunctions: {
   name: string;
   spaceType: SpaceTypeValue;
@@ -134,9 +174,9 @@ const defaultCoordinatorFunctions: {
   { name: "Aplicador de prova", spaceType: "SALA" },
   { name: "Fiscal Volante", spaceType: "CORREDOR" },
   { name: "Fiscal de Banheiro", spaceType: "BANHEIRO" },
-  { name: "Fiscal ledor", spaceType: "SALA_APOIO" },
-  { name: "Fiscal transcritor", spaceType: "SALA_APOIO" },
-  { name: "Técnico de informática", spaceType: "SALA_APOIO" },
+  { name: "Fiscal ledor", spaceType: "SALA" },
+  { name: "Fiscal transcritor", spaceType: "SALA" },
+  { name: "Técnico de informática", spaceType: "SALA" },
 ];
 function isSpaceType(value: unknown): value is SpaceTypeValue {
   return (
@@ -151,7 +191,6 @@ function defaultFunctionNameForSpace(type: SpaceTypeValue) {
       CORREDOR: "Fiscal Volante",
       BANHEIRO: "Fiscal de Banheiro",
       SALA_COORDENACAO: "",
-      SALA_APOIO: "Fiscal ledor",
     } as Record<SpaceTypeValue, string>
   )[type];
 }
@@ -1323,6 +1362,11 @@ class EventsController {
       where: { id: floorId, venue: { eventId: id } },
     });
     if (!floor) throw new ForbiddenException("Andar não pertence ao evento");
+    const studentCounts = parseRoomStudentCounts(b);
+    if (b.type === "SALA" && roomStudentOccupancy(studentCounts) < 0)
+      throw new BadRequestException(
+        "O número de transferidos não pode superar o total de alunos da sala.",
+      );
     if (
       !isSpaceType(b.type) ||
       !Number.isInteger(Number(b.requiredStaff)) ||
@@ -1394,6 +1438,7 @@ class EventsController {
           name,
           type: b.type,
           requiredStaff: Number(b.requiredStaff),
+          ...(b.type === "SALA" ? studentCounts : {}),
         },
       });
       if (participation && jobFunction)
@@ -1421,6 +1466,11 @@ class EventsController {
       where: { id: spaceId, floorId, floor: { venue: { eventId: id } } },
     });
     if (!space) throw new ForbiddenException("Ambiente não pertence ao andar");
+    const studentCounts = parseRoomStudentCounts(b, space);
+    if (b.type === "SALA" && roomStudentOccupancy(studentCounts) < 0)
+      throw new BadRequestException(
+        "O número de transferidos não pode superar o total de alunos da sala.",
+      );
     if (
       !isSpaceType(b.type) ||
       !Number.isInteger(Number(b.requiredStaff)) ||
@@ -1454,6 +1504,7 @@ class EventsController {
           name,
           type: b.type,
           requiredStaff: Number(b.requiredStaff),
+          ...studentCounts,
         },
       });
       if (b.participationId) {
