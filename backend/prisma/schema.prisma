@@ -58,6 +58,7 @@ model User {
   participantGoogleLastSyncAt        DateTime?
   participantGoogleSyncError         String?
   participantGoogleQuestionMap       Json?
+  rpaTemplate                        Json?
   participantFormTokenHash           String?                          @unique
   role                               AccessRole                       @default(PARTICIPANTE)
   active                             Boolean                          @default(true)

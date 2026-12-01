@@ -48,6 +48,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
   isEmail,
   Min,
   MinLength,
@@ -559,6 +560,12 @@ class ProfileDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() pixKey?: string;
   @IsOptional() @IsString() pixKeyType?: string;
+}
+class RpaTemplateDto {
+  @IsString() @MaxLength(120) title!: string;
+  @IsString() @MaxLength(2000) paidStatement!: string;
+  @IsString() @MaxLength(2000) pendingStatement!: string;
+  @IsString() @MaxLength(2000) fiscalNote!: string;
 }
 class ParticipantRegistrationLinksDto {
   @IsString() @MinLength(12) participantRegistrationFormUrl!: string;
@@ -4415,6 +4422,37 @@ class ProfileController {
       };
     }
     return profile;
+  }
+  @Get("rpa-template")
+  async readRpaTemplate(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const profile = await this.db.user.findUniqueOrThrow({
+      where: { id: r.user.sub },
+      select: { rpaTemplate: true },
+    });
+    return { rpaTemplate: profile.rpaTemplate };
+  }
+  @Put("rpa-template")
+  async updateRpaTemplate(@Req() r: any, @Body() d: RpaTemplateDto) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const rpaTemplate = {
+      title: d.title.trim(),
+      paidStatement: d.paidStatement.trim(),
+      pendingStatement: d.pendingStatement.trim(),
+      fiscalNote: d.fiscalNote.trim(),
+    };
+    if (!rpaTemplate.title)
+      throw new BadRequestException("Informe um título para o modelo de RPA.");
+    if (!rpaTemplate.paidStatement || !rpaTemplate.pendingStatement)
+      throw new BadRequestException(
+        "Informe os textos de declaração do RPA.",
+      );
+    const profile = await this.db.user.update({
+      where: { id: r.user.sub },
+      data: { rpaTemplate },
+      select: { rpaTemplate: true },
+    });
+    return { rpaTemplate: profile.rpaTemplate };
   }
   @Patch() async update(@Req() r: any, @Body() d: ProfileDto) {
     if (

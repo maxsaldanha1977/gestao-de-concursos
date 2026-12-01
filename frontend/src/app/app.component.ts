@@ -10,6 +10,23 @@ import { MatExpansionModule } from "@angular/material/expansion";
 import { firstValueFrom, type Observable } from "rxjs";
 import Swal from "sweetalert2";
 
+interface RpaTemplateConfig {
+  title: string;
+  paidStatement: string;
+  pendingStatement: string;
+  fiscalNote: string;
+}
+
+const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
+  title: "Recibo de Pagamento a Autônomo",
+  paidStatement:
+    "Declaro ter recebido o valor total de {{valor_total}}, referente aos serviços discriminados neste recibo.",
+  pendingStatement:
+    "Documento emitido para processamento do pagamento. A declaração de recebimento e a assinatura devem ocorrer somente após a quitação do valor.",
+  fiscalNote:
+    "Modelo imprimível sem cálculo de retenções fiscais. Confirme com a contabilidade os dados e recolhimentos necessários antes de utilizar como documento fiscal.",
+};
+
 @Component({
   selector: "app-root",
   standalone: true,
@@ -1632,6 +1649,91 @@ import Swal from "sweetalert2";
           *ngIf="activeSection === 'payments' && user?.role === 'COORDENADOR'"
           aria-label="Relatório de pagamentos"
         >
+          <mat-expansion-panel class="payment-rpa-template-panel">
+            <mat-expansion-panel-header>
+              <mat-panel-title>
+                <mat-icon aria-hidden="true">description</mat-icon>
+                Modelo do RPA
+              </mat-panel-title>
+              <mat-panel-description>
+                Personalize os textos dos recibos
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <p *ngIf="rpaTemplateLoading" class="muted">
+              Carregando modelo do RPA…
+            </p>
+            <form class="rpa-template-form" (ngSubmit)="saveRpaTemplate()">
+              <label>
+                Título do recibo
+                <input
+                  type="text"
+                  name="rpa-template-title"
+                  maxlength="120"
+                  required
+                  [(ngModel)]="rpaTemplate.title"
+                />
+              </label>
+              <label>
+                Declaração para pagamento confirmado
+                <textarea
+                  name="rpa-template-paid-statement"
+                  rows="3"
+                  maxlength="2000"
+                  required
+                  [(ngModel)]="rpaTemplate.paidStatement"
+                ></textarea>
+              </label>
+              <label>
+                Texto para pagamento pendente
+                <textarea
+                  name="rpa-template-pending-statement"
+                  rows="3"
+                  maxlength="2000"
+                  required
+                  [(ngModel)]="rpaTemplate.pendingStatement"
+                ></textarea>
+              </label>
+              <label>
+                Observação fiscal
+                <textarea
+                  name="rpa-template-fiscal-note"
+                  rows="3"
+                  maxlength="2000"
+                  [(ngModel)]="rpaTemplate.fiscalNote"
+                ></textarea>
+              </label>
+              <p class="muted rpa-template-tokens">
+                  Campos disponíveis: <code>{{ '{{nome}}' }}</code>,
+                  <code>{{ '{{cpf}}' }}</code>,
+                  <code>{{ '{{evento}}' }}</code>,
+                  <code>{{ '{{data_evento}}' }}</code>,
+                  <code>{{ '{{funcao}}' }}</code>,
+                  <code>{{ '{{ambiente}}' }}</code>,
+                  <code>{{ '{{valor_base}}' }}</code>,
+                  <code>{{ '{{adicional}}' }}</code>,
+                  <code>{{ '{{valor_total}}' }}</code> e
+                  <code>{{ '{{status}}' }}</code>.
+              </p>
+              <div class="rpa-template-actions">
+                <button
+                  class="primary save-action"
+                  type="submit"
+                  [disabled]="rpaTemplateLoading || rpaTemplateSaving"
+                >
+                  <mat-icon aria-hidden="true">save</mat-icon>
+                  {{ rpaTemplateSaving ? "Salvando…" : "Salvar modelo" }}
+                </button>
+                <button
+                  class="secondary-action"
+                  type="button"
+                  [disabled]="rpaTemplateLoading || rpaTemplateSaving"
+                  (click)="restoreDefaultRpaTemplate()"
+                >
+                  Restaurar padrão
+                </button>
+              </div>
+            </form>
+          </mat-expansion-panel>
           <div class="payment-report-summary">
             <article class="payment-indicator">
               <span class="stats-label"><mat-icon aria-hidden="true">payments</mat-icon>Total a pagar</span>
@@ -3211,6 +3313,9 @@ export class AppComponent {
   editingRosterParticipantPixKey = "";
   editingRosterParticipantPixKeyType = "";
   paymentSaving: Record<string, boolean> = {};
+  rpaTemplate: RpaTemplateConfig = { ...DEFAULT_RPA_TEMPLATE };
+  rpaTemplateLoading = false;
+  rpaTemplateSaving = false;
   selected: any = null;
   dashboard: any = null;
   personal: any = null;
@@ -3589,6 +3694,73 @@ export class AppComponent {
   get eventsWithoutDate() {
     return this.events.filter((e) => !e.date);
   }
+  private normalizeRpaTemplate(
+    template: Partial<RpaTemplateConfig> | null | undefined,
+  ): RpaTemplateConfig {
+    return {
+      title:
+        typeof template?.title === "string"
+          ? template.title
+          : DEFAULT_RPA_TEMPLATE.title,
+      paidStatement:
+        typeof template?.paidStatement === "string"
+          ? template.paidStatement
+          : DEFAULT_RPA_TEMPLATE.paidStatement,
+      pendingStatement:
+        typeof template?.pendingStatement === "string"
+          ? template.pendingStatement
+          : DEFAULT_RPA_TEMPLATE.pendingStatement,
+      fiscalNote:
+        typeof template?.fiscalNote === "string"
+          ? template.fiscalNote
+          : DEFAULT_RPA_TEMPLATE.fiscalNote,
+    };
+  }
+  loadRpaTemplate() {
+    this.rpaTemplateLoading = true;
+    this.http
+      .get<{ rpaTemplate: Partial<RpaTemplateConfig> | null }>(
+        `${this.api}/users/me/rpa-template`,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (response) => {
+          this.rpaTemplate = this.normalizeRpaTemplate(response.rpaTemplate);
+          this.rpaTemplateLoading = false;
+        },
+        error: (e) => {
+          this.rpaTemplateLoading = false;
+          this.showError(e, "Não foi possível carregar o modelo do RPA.");
+        },
+      });
+  }
+  saveRpaTemplate() {
+    this.rpaTemplateSaving = true;
+    this.http
+      .put<{ rpaTemplate: Partial<RpaTemplateConfig> }>(
+        `${this.api}/users/me/rpa-template`,
+        this.rpaTemplate,
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (response) => {
+          this.rpaTemplate = this.normalizeRpaTemplate(response.rpaTemplate);
+          this.rpaTemplateSaving = false;
+          this.successAlert(
+            "Modelo salvo",
+            "O modelo do RPA será usado nas próximas impressões.",
+          );
+        },
+        error: (e) => {
+          this.rpaTemplateSaving = false;
+          this.showError(e, "Não foi possível salvar o modelo do RPA.");
+        },
+      });
+  }
+  restoreDefaultRpaTemplate() {
+    this.rpaTemplate = { ...DEFAULT_RPA_TEMPLATE };
+    this.saveRpaTemplate();
+  }
   get paymentEvents() {
     return this.user?.role === "COORDENADOR"
       ? this.events.filter((event) => Array.isArray(event.participations))
@@ -3663,6 +3835,19 @@ export class AppComponent {
     }
     return { due, paid, open: Math.max(due - paid, 0), paidCount, pendingCount, unknownCount };
   }
+  private renderRpaTemplateText(
+    text: string,
+    values: Record<string, string>,
+    singleLine = false,
+  ): string {
+    let rendered = this.escapePopupHtml(text);
+    for (const [key, value] of Object.entries(values))
+      rendered = rendered.replaceAll(
+        `{{${key}}}`,
+        this.escapePopupHtml(value),
+      );
+    return singleLine ? rendered.replace(/\r?\n/g, " ") : rendered.replace(/\r?\n/g, "<br>");
+  }
   private participantRpaMarkup(event: any, participant: any): string | null {
     const total = this.participantPaymentAmount(event, participant);
     if (total === null) return null;
@@ -3703,11 +3888,21 @@ export class AppComponent {
     const paymentStatus = participant.paymentDone
       ? "PAGAMENTO CONFIRMADO"
       : "PAGAMENTO PENDENTE";
-    const receiptStatement = participant.paymentDone
-      ? `Declaro ter recebido o valor total de ${currency(total)}, referente aos serviços discriminados neste recibo.`
-      : `Documento emitido para processamento do pagamento. A declaração de recebimento e a assinatura devem ocorrer somente após a quitação do valor.`;
+    const templateValues = {
+      nome: participantName,
+      cpf: this.formatBrazilianCpf(participant.user?.cpf) || "Não informado",
+      evento: event.name || "Evento",
+      data_evento: eventDate,
+      funcao: functionName,
+      ambiente: location || "Não informado",
+      valor_base: currency(baseAmount),
+      adicional: currency(additionalAmount),
+      valor_total: currency(total),
+      status: paymentStatus,
+    };
+    const template = this.normalizeRpaTemplate(this.rpaTemplate);
     return `<article class="rpa-document">
-          <h1>Recibo de Pagamento a Autônomo</h1>
+          <h1>${this.renderRpaTemplateText(template.title, templateValues, true)}</h1>
           <p class="subtitle">RPA · ${this.escapePopupHtml(event.name || "Evento")}</p>
           <p class="status">${paymentStatus}</p>
           <section class="section">
@@ -3736,12 +3931,17 @@ export class AppComponent {
             </tbody>
             <tfoot><tr><th>Total bruto</th><td class="amount">${currency(total)}</td></tr></tfoot>
           </table>
-          <p class="statement">${this.escapePopupHtml(receiptStatement)}</p>
+          <p class="statement">${this.renderRpaTemplateText(
+            participant.paymentDone
+              ? template.paidStatement
+              : template.pendingStatement,
+            templateValues,
+          )}</p>
           <div class="signatures">
             <div class="signature">${this.escapePopupHtml(participantName)}<br>Prestador(a) do serviço</div>
             <div class="signature">${this.escapePopupHtml(coordinatorName)}<br>Contratante</div>
           </div>
-          <p class="note">Modelo imprimível sem cálculo de retenções fiscais. Confirme com a contabilidade os dados e recolhimentos necessários antes de utilizar como documento fiscal.</p>
+          <p class="note">${this.renderRpaTemplateText(template.fiscalNote, templateValues)}</p>
           <p class="note">Emitido em ${this.escapePopupHtml(new Date().toLocaleDateString("pt-BR"))}.</p>
         </article>`;
   }
@@ -4455,8 +4655,10 @@ export class AppComponent {
     }
     if (section === "participants") this.loadParticipantRoster();
     if (section === "functions") this.loadCoordinatorFunctions();
-    if (section === "payments")
+    if (section === "payments") {
+      this.loadRpaTemplate();
       for (const event of this.paymentEvents) this.loadNotifications(event);
+    }
     if (section !== "operations") {
       this.pendingCrudSection = null;
       localStorage.removeItem("selectedEventId");
