@@ -1399,14 +1399,20 @@ class EventsController {
       throw new BadRequestException(
         "O número de transferidos não pode superar o total de alunos da sala.",
       );
+    const requiredStaff =
+      b.type === "SALA_COORDENACAO" ? 0 : Number(b.requiredStaff);
     if (
       !isSpaceType(b.type) ||
-      !Number.isInteger(Number(b.requiredStaff)) ||
-      Number(b.requiredStaff) < 0 ||
+      !Number.isInteger(requiredStaff) ||
+      requiredStaff < 0 ||
       !String(b.name || "").trim()
     )
       throw new BadRequestException(
         "Tipo de ambiente ou fiscais inválidos",
+      );
+    if (b.type === "SALA_COORDENACAO" && b.participationId)
+      throw new BadRequestException(
+        "Salas de coordenação não podem ter participantes alocados.",
       );
     const name = String(b.name).trim();
     return this.db.$transaction(async (tx) => {
@@ -1469,7 +1475,7 @@ class EventsController {
           floorId,
           name,
           type: b.type,
-          requiredStaff: Number(b.requiredStaff),
+          requiredStaff,
           ...(b.type === "SALA" ? studentCounts : {}),
         },
       });
@@ -1508,15 +1514,30 @@ class EventsController {
       throw new BadRequestException(
         "O número de transferidos não pode superar o total de alunos da sala.",
       );
+    const requiredStaff =
+      b.type === "SALA_COORDENACAO" ? 0 : Number(b.requiredStaff);
     if (
       !isSpaceType(b.type) ||
-      !Number.isInteger(Number(b.requiredStaff)) ||
-      Number(b.requiredStaff) < 0 ||
+      !Number.isInteger(requiredStaff) ||
+      requiredStaff < 0 ||
       !String(b.name || "").trim()
     )
       throw new BadRequestException(
         "Informe ambiente, tipo e quantidade de fiscais válidos",
       );
+    if (b.type === "SALA_COORDENACAO" && b.participationId)
+      throw new BadRequestException(
+        "Salas de coordenação não podem ter participantes alocados.",
+      );
+    if (b.type === "SALA_COORDENACAO") {
+      const assignmentCount = await this.db.assignment.count({
+        where: { spaceId },
+      });
+      if (assignmentCount)
+        throw new BadRequestException(
+          "Desaloque os participantes antes de definir este ambiente como sala de coordenação.",
+        );
+    }
     if (space.type !== b.type) {
       const currentAssignments = await this.db.assignment.findMany({
         where: { spaceId },
@@ -1540,7 +1561,7 @@ class EventsController {
           sectorId: null,
           name,
           type: b.type,
-          requiredStaff: Number(b.requiredStaff),
+          requiredStaff,
           ...studentCounts,
         },
       });
@@ -1820,6 +1841,10 @@ class EventsController {
     });
     if (!space)
       throw new BadRequestException("Selecione um espaço deste evento");
+    if (space.type === "SALA_COORDENACAO")
+      throw new BadRequestException(
+        "Salas de coordenação não aceitam participantes alocados.",
+      );
     const selectedFunction = await this.db.jobFunction.findFirst({
       where: {
         eventId: id,
@@ -2110,6 +2135,10 @@ class EventsController {
       throw new BadRequestException(
         "Selecione um espaço e uma função ativa deste evento",
       );
+    if (!assistant && space?.type === "SALA_COORDENACAO")
+      throw new BadRequestException(
+        "Salas de coordenação não aceitam participantes alocados.",
+      );
     if (
       !assistant &&
       space &&
@@ -2317,6 +2346,10 @@ class EventsController {
       throw new ForbiddenException(
         "Atribuição precisa usar participante, espaço e função ativa do mesmo evento",
       );
+    if (space.type === "SALA_COORDENACAO")
+      throw new BadRequestException(
+        "Salas de coordenação não aceitam participantes alocados.",
+      );
     if (fn.coordinatorFunction?.spaceType !== space.type)
       throw new BadRequestException(
         "A função selecionada não é compatível com o tipo do ambiente.",
@@ -2398,15 +2431,20 @@ class EventsController {
       v.buildings.flatMap((b) => b.floors),
     );
     const spaces = floors.flatMap((f) => f.spaces);
-    const needed = spaces.reduce((s, x) => s + x.requiredStaff, 0);
+    const staffSpaces = spaces.filter(
+      (space) => space.type !== "SALA_COORDENACAO",
+    );
+    const needed = staffSpaces.reduce((s, x) => s + x.requiredStaff, 0);
     const assigned = new Set(
-      spaces.flatMap((x) => x.assignments.map((a) => a.participationId)),
+      staffSpaces.flatMap((x) =>
+        x.assignments.map((a) => a.participationId),
+      ),
     ).size;
     return {
       event: e.name,
       participantsNeeded: needed,
       participantsAssigned: assigned,
-      spaces: spaces.map((x) => {
+      spaces: staffSpaces.map((x) => {
         const count = new Set(x.assignments.map((a) => a.participationId)).size;
         return {
           id: x.id,

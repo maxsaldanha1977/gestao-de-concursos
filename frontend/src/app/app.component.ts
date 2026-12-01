@@ -2149,6 +2149,7 @@ import Swal from "sweetalert2";
                                     </option>
                                   </select></label
                                 ><label
+                                  *ngIf="editingSpaceType !== 'SALA_COORDENACAO'"
                                   >Equipe necessária<input
                                     name="edit-staff-{{ space.id }}"
                                     type="number"
@@ -2162,6 +2163,7 @@ import Swal from "sweetalert2";
                                     step="1"
                                     [(ngModel)]="editingSpaceCapacity" /></label
                                 ><label
+                                  *ngIf="editingSpaceType !== 'SALA_COORDENACAO'"
                                   >Adicionar membro à equipe (opcional)<select
                                     name="edit-space-participant-{{ space.id }}"
                                     [(ngModel)]="editingSpaceParticipantId"
@@ -2780,7 +2782,7 @@ import Swal from "sweetalert2";
                       required
                     >
                       <option
-                        *ngFor="let space of availableSpaces"
+                        *ngFor="let space of assignableSpaces"
                         [value]="space.id"
                       >
                         {{ space.venue }} · {{ space.building }} ·
@@ -3481,7 +3483,7 @@ export class AppComponent {
     return (this.selected?.functions || []).filter((f: any) => f.active);
   }
   functionsForSpace(spaceId: string) {
-    const space = this.availableSpaces.find(
+    const space = this.assignableSpaces.find(
       (entry: any) => entry.id === spaceId,
     );
     if (!space) return [];
@@ -3639,6 +3641,11 @@ export class AppComponent {
           })),
         ),
       ),
+    );
+  }
+  get assignableSpaces() {
+    return this.availableSpaces.filter(
+      (space: any) => space.type !== "SALA_COORDENACAO",
     );
   }
   get coordinatorRoomSpaces() {
@@ -3864,14 +3871,18 @@ export class AppComponent {
           )
           ?.focus();
         for (const field of fields) {
-          if (!field.visibleWhen) continue;
+          const rule = field.visibleWhen || field.hiddenWhen;
+          if (!rule) continue;
           const source = document.getElementById(
-            `popup-${field.visibleWhen.field}`,
+            `popup-${rule.field}`,
           ) as HTMLInputElement | HTMLSelectElement | null;
           const container = document.getElementById(`popup-field-${field.name}`);
           const updateVisibility = () => {
             if (container)
-              container.hidden = source?.value !== field.visibleWhen.value;
+              container.hidden =
+                field.hiddenWhen
+                  ? source?.value === rule.value
+                  : source?.value !== rule.value;
           };
           source?.addEventListener("change", updateVisibility);
           updateVisibility();
@@ -3895,6 +3906,7 @@ export class AppComponent {
             return false;
           }
           if (
+            !isHidden &&
             field.type === "number" &&
             value !== "" &&
             (!Number.isFinite(Number(value)) ||
@@ -3957,16 +3969,20 @@ export class AppComponent {
         );
         const attachVisibilityHandlers = (row: HTMLElement) => {
           for (const field of fields) {
-            if (!field.visibleWhen) continue;
+            const rule = field.visibleWhen || field.hiddenWhen;
+            if (!rule) continue;
             const source = row.querySelector<HTMLSelectElement | HTMLInputElement>(
-              `[data-field-name="${field.visibleWhen.field}"]`,
+              `[data-field-name="${rule.field}"]`,
             );
             const wrapper = row.querySelector<HTMLElement>(
               `[data-field-wrapper="${field.name}"]`,
             );
             const updateVisibility = () => {
               if (wrapper)
-                wrapper.hidden = source?.value !== field.visibleWhen.value;
+                wrapper.hidden =
+                  field.hiddenWhen
+                    ? source?.value === rule.value
+                    : source?.value !== rule.value;
             };
             source?.addEventListener("change", updateVisibility);
             updateVisibility();
@@ -4030,7 +4046,7 @@ export class AppComponent {
               validRow = false;
               break;
             }
-            if (field.type === "number" && value !== "") {
+            if (!isHidden && field.type === "number" && value !== "") {
               const numberValue = Number(value);
               if (
                 !Number.isFinite(numberValue) ||
@@ -5063,7 +5079,9 @@ export class AppComponent {
   }
   buildingAllocationSummary(building: any) {
     const spaces = (building.floors || []).flatMap((floor: any) =>
-      this.floorSpaces(floor),
+      this.floorSpaces(floor).filter(
+        (space: any) => space.type !== "SALA_COORDENACAO",
+      ),
     );
     const needed = spaces.reduce(
       (total: number, space: any) => total + Number(space.requiredStaff || 0),
@@ -5666,11 +5684,11 @@ export class AppComponent {
       });
       return;
     }
-    if (!this.availableSpaces.length) {
+    if (!this.assignableSpaces.length) {
       void Swal.fire({
         icon: "warning",
-        title: "Nenhum espaço cadastrado",
-        text: "Cadastre um espaço neste evento antes de alocar participantes.",
+        title: "Nenhum ambiente disponível para alocação",
+        text: "Cadastre um ambiente diferente de sala de coordenação antes de alocar participantes.",
         confirmButtonText: "Entendi",
       });
       return;
@@ -5681,7 +5699,7 @@ export class AppComponent {
           `<option value="${this.escapePopupHtml(participant.id)}">${this.escapePopupHtml(participant.name)} · ${this.escapePopupHtml(participant.email)}</option>`,
       )
       .join("");
-    const spaces = this.availableSpaces
+    const spaces = this.assignableSpaces
       .map(
         (space: any) =>
           `<option value="${this.escapePopupHtml(space.id)}">${this.escapePopupHtml(`${space.venue} · ${space.building} · ${space.floor} · ${space.name} (${this.spaceTypeLabel(space.type)})`)}</option>`,
@@ -5720,7 +5738,7 @@ export class AppComponent {
         const updateFunctions = () => {
           if (!functionSelect) return;
           const currentValue = functionSelect.value;
-          const selectedSpace = this.availableSpaces.find(
+          const selectedSpace = this.assignableSpaces.find(
             (space: any) => space.id === spaceSelect?.value,
           );
           const compatibleFunctions = selectedSpace
@@ -6153,6 +6171,7 @@ export class AppComponent {
         min: 0,
         step: 1,
         integer: true,
+        hiddenWhen: { field: "type", value: "SALA_COORDENACAO" },
       },
       {
         name: "participationId",
@@ -6166,6 +6185,7 @@ export class AppComponent {
             label: p.user?.name || "Membro da equipe",
           })),
         unique: true,
+        hiddenWhen: { field: "type", value: "SALA_COORDENACAO" },
       },
     ]);
     if (!values) return;
@@ -6179,16 +6199,26 @@ export class AppComponent {
             name: row.name,
             type: row.type,
             requiredStaff:
-              row.requiredStaff === "" ? 0 : Number(row.requiredStaff),
+              row.type === "SALA_COORDENACAO" || row.requiredStaff === ""
+                ? 0
+                : Number(row.requiredStaff),
             studentCapacity:
               row.type === "SALA" ? Number(row.studentCapacity || 0) : 0,
-            participationId: row.participationId || undefined,
+            participationId:
+              row.type === "SALA_COORDENACAO"
+                ? undefined
+                : row.participationId || undefined,
           },
           { headers: this.headers() },
         ),
       (space, row) => {
         floor.spaces = [...(floor.spaces || []), space];
-        if (this.selected?.id !== eventId || !row.participationId) return;
+        if (
+          this.selected?.id !== eventId ||
+          row.type === "SALA_COORDENACAO" ||
+          !row.participationId
+        )
+          return;
         const assignment = space.assignments?.find(
           (item: any) => item.participationId === row.participationId,
         );
@@ -6203,7 +6233,9 @@ export class AppComponent {
       },
     );
     if (!created) return;
-    const assignmentsCreated = values.some((row) => row.participationId);
+    const assignmentsCreated = values.some(
+      (row) => row.type !== "SALA_COORDENACAO" && row.participationId,
+    );
     this.successAlert(
       "Ambientes cadastrados",
       `${created.length} ${created.length === 1 ? "ambiente foi adicionado" : "ambientes foram adicionados"} a ${floor.name}.${assignmentsCreated ? " As alocações selecionadas também foram criadas." : ""}`,
@@ -6407,12 +6439,16 @@ export class AppComponent {
     this.editingSpaceParticipantId = "";
   }
   saveSpace(floor: any, space: any) {
+    const isCoordinatorSpace =
+      this.editingSpaceType === "SALA_COORDENACAO";
     const payload = {
       name: this.editingSpaceName.trim(),
       type: this.editingSpaceType,
-      requiredStaff: Number(this.editingSpaceStaff),
+      requiredStaff: isCoordinatorSpace ? 0 : Number(this.editingSpaceStaff),
       studentCapacity: Number(this.editingSpaceCapacity),
-      participationId: this.editingSpaceParticipantId || undefined,
+      participationId: isCoordinatorSpace
+        ? undefined
+        : this.editingSpaceParticipantId || undefined,
     };
     this.http
       .put<any>(
@@ -6425,7 +6461,12 @@ export class AppComponent {
           Object.assign(space, r);
           this.cancelEditSpace();
           this.refreshSelectedEvent();
-          this.successAlert("Espaço atualizado", `${r.name} foi salvo.`);
+          this.successAlert(
+            "Espaço atualizado",
+            isCoordinatorSpace
+              ? `${r.name} foi salvo sem equipe necessária ou participante alocado.`
+              : `${r.name} foi salvo.`,
+          );
         },
         error: (e) => this.showError(e, "Não foi possível atualizar o espaço."),
       });
