@@ -109,8 +109,9 @@ model CoordinatorFunction {
   id             String        @id @default(uuid())
   coordinatorId  String
   name           String
-  active         Boolean       @default(true)
-  coordinator    User          @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
+  spaceType      SpaceType     @default(SALA)
+  active         Boolean      @default(true)
+  coordinator    User         @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
   eventFunctions JobFunction[]
 
   @@unique([coordinatorId, name])

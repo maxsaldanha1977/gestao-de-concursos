@@ -1122,6 +1122,19 @@ import Swal from "sweetalert2";
                 placeholder="Ex.: Fiscal de sala"
                 required
             /></label>
+            <label
+              >Tipo de ambiente<select
+                name="newCoordinatorFunctionSpaceType"
+                [(ngModel)]="newCoordinatorFunctionSpaceType"
+                required
+              >
+                <option value="SALA">Sala de aplicação</option>
+                <option value="BANHEIRO">Banheiro</option>
+                <option value="CORREDOR">Corredor</option>
+                <option value="SALA_APOIO">Sala de apoio / fiscalização</option>
+                <option value="SALA_COORDENACAO">Sala de coordenação</option>
+              </select></label
+            >
             <button class="primary save-action" type="submit">
               Adicionar função
             </button>
@@ -1142,6 +1155,7 @@ import Swal from "sweetalert2";
                   {{ fn.name }}
                 </mat-panel-title>
                 <mat-panel-description>
+                  {{ spaceTypeLabel(fn.spaceType) }} ·
                   {{ fn.active ? "Disponível para novos eventos" : "Inativa" }}
                 </mat-panel-description>
                 <div class="participant-header-actions">
@@ -1181,6 +1195,19 @@ import Swal from "sweetalert2";
                     [(ngModel)]="editingCoordinatorFunctionName"
                     required
                 /></label>
+                <label
+                  >Tipo de ambiente<select
+                    name="edit-coordinator-function-space-type-{{ fn.id }}"
+                    [(ngModel)]="editingCoordinatorFunctionSpaceType"
+                    required
+                  >
+                    <option value="SALA">Sala de aplicação</option>
+                    <option value="BANHEIRO">Banheiro</option>
+                    <option value="CORREDOR">Corredor</option>
+                    <option value="SALA_APOIO">Sala de apoio / fiscalização</option>
+                    <option value="SALA_COORDENACAO">Sala de coordenação</option>
+                  </select></label
+                >
                 <mat-card-actions class="participant-edit-actions" align="end">
                   <button
                     class="quiet cancel-action"
@@ -1197,7 +1224,8 @@ import Swal from "sweetalert2";
                 *ngIf="editingCoordinatorFunctionId !== fn.id"
               >
                 <p class="muted">
-                  O nome será usado como opção nos eventos. Os valores já
+                  A função só poderá ser alocada em ambientes do tipo
+                  {{ spaceTypeLabel(fn.spaceType) }}. Os valores já
                   configurados nos eventos não serão alterados.
                 </p>
               </div>
@@ -2441,6 +2469,7 @@ import Swal from "sweetalert2";
                     <ng-container *ngIf="editingFunctionId !== fn.id"
                       ><div class="function-item-copy">
                         <strong>{{ fn.name }}</strong>
+                        <small>{{ spaceTypeLabel(fn.coordinatorFunction?.spaceType) }}</small>
                         <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
                         <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
                           <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
@@ -2627,6 +2656,7 @@ import Swal from "sweetalert2";
                       class="hierarchy-name"
                       name="edit-participant-space-{{ p.userId }}"
                       [(ngModel)]="editingParticipantSpaceId"
+                      (ngModelChange)="onParticipantSpaceChanged()"
                       required
                     >
                       <option
@@ -2634,7 +2664,7 @@ import Swal from "sweetalert2";
                         [value]="space.id"
                       >
                         {{ space.venue }} · {{ space.building }} ·
-                        {{ space.floor }} · {{ space.name }}
+                        {{ space.floor }} · {{ space.name }} ({{ spaceTypeLabel(space.type) }})
                       </option>
                     </select></label
                   ><label *ngIf="!isAssistant(p)"
@@ -2643,11 +2673,20 @@ import Swal from "sweetalert2";
                       [(ngModel)]="editingParticipantFunctionId"
                       required
                     >
+                      <option value="" disabled>
+                        Selecione uma função compatível
+                      </option>
                       <option
-                        *ngFor="let fn of activeFunctions"
+                        *ngFor="let fn of functionsForSpace(editingParticipantSpaceId)"
                         [value]="fn.id"
                       >
                         {{ fn.name }}
+                      </option>
+                      <option
+                        *ngIf="!functionsForSpace(editingParticipantSpaceId).length"
+                        disabled
+                      >
+                        Nenhuma função compatível neste evento
                       </option>
                     </select></label
                   >                  <mat-card-actions class="participant-edit-actions" align="end">
@@ -2992,9 +3031,11 @@ export class AppComponent {
   coordinatorFunctions: any[] = [];
   loadingCoordinatorFunctions = false;
   newCoordinatorFunctionName = "";
+  newCoordinatorFunctionSpaceType = "SALA";
   coordinatorFunctionPanelExpanded: Record<string, boolean> = {};
   editingCoordinatorFunctionId: string | null = null;
   editingCoordinatorFunctionName = "";
+  editingCoordinatorFunctionSpaceType = "SALA";
   rosterPanelExpanded: Record<string, boolean> = {};
   editingRosterParticipantId: string | null = null;
   editingRosterParticipantName = "";
@@ -3258,6 +3299,26 @@ export class AppComponent {
   }
   get activeFunctions() {
     return (this.selected?.functions || []).filter((f: any) => f.active);
+  }
+  functionsForSpace(spaceId: string) {
+    const space = this.availableSpaces.find(
+      (entry: any) => entry.id === spaceId,
+    );
+    if (!space) return [];
+    return this.activeFunctions.filter(
+      (fn: any) => fn.coordinatorFunction?.spaceType === space.type,
+    );
+  }
+  onParticipantSpaceChanged() {
+    const compatibleFunctions = this.functionsForSpace(
+      this.editingParticipantSpaceId,
+    );
+    if (
+      !compatibleFunctions.some(
+        (fn: any) => fn.id === this.editingParticipantFunctionId,
+      )
+    )
+      this.editingParticipantFunctionId = "";
   }
   get sortedTeamFunctions() {
     return [...(this.selected?.functions || [])].sort((first: any, second: any) =>
@@ -4479,7 +4540,8 @@ export class AppComponent {
       .filter(Boolean)
       .join("-");
   }
-  spaceTypeLabel(type: string) {
+  spaceTypeLabel(type: string | null | undefined) {
+    if (!type) return "Tipo não definido";
     return (
       (
         {
@@ -4516,6 +4578,12 @@ export class AppComponent {
     this.editingParticipantSpaceId = this.participantSpaceIdFor(participant);
     this.editingParticipantFunctionId =
       assignment?.functionId || assignment?.function?.id || "";
+    if (
+      !this.functionsForSpace(this.editingParticipantSpaceId).some(
+        (fn: any) => fn.id === this.editingParticipantFunctionId,
+      )
+    )
+      this.editingParticipantFunctionId = "";
     this.editingParticipantFloorId = this.assistantFor(participant)?.floor?.id || "";
     this.editingParticipantArrivalTime = assignment?.arrivalTime || "";
   }
@@ -4793,13 +4861,14 @@ export class AppComponent {
     this.http
       .post<any>(
         `${this.api}/functions`,
-        { name },
+        { name, spaceType: this.newCoordinatorFunctionSpaceType },
         { headers: this.headers() },
       )
       .subscribe({
         next: (fn) => {
           this.coordinatorFunctions = [...this.coordinatorFunctions, fn];
           this.newCoordinatorFunctionName = "";
+          this.newCoordinatorFunctionSpaceType = "SALA";
           this.successAlert("Função adicionada", `${fn.name} está no catálogo geral.`);
         },
         error: (e) =>
@@ -4810,10 +4879,12 @@ export class AppComponent {
     this.coordinatorFunctionPanelExpanded[fn.id] = true;
     this.editingCoordinatorFunctionId = fn.id;
     this.editingCoordinatorFunctionName = fn.name;
+    this.editingCoordinatorFunctionSpaceType = fn.spaceType || "SALA";
   }
   cancelEditCoordinatorFunction() {
     this.editingCoordinatorFunctionId = null;
     this.editingCoordinatorFunctionName = "";
+    this.editingCoordinatorFunctionSpaceType = "SALA";
   }
   saveCoordinatorFunction(fn: any) {
     const name = this.editingCoordinatorFunctionName.trim();
@@ -4821,7 +4892,10 @@ export class AppComponent {
     this.http
       .put<any>(
         `${this.api}/functions/${fn.id}`,
-        { name },
+        {
+          name,
+          spaceType: this.editingCoordinatorFunctionSpaceType,
+        },
         { headers: this.headers() },
       )
       .subscribe({
@@ -5063,13 +5137,7 @@ export class AppComponent {
     const spaces = this.availableSpaces
       .map(
         (space: any) =>
-          `<option value="${this.escapePopupHtml(space.id)}">${this.escapePopupHtml(`${space.venue} · ${space.building} · ${space.floor} · ${space.name}`)}</option>`,
-      )
-      .join("");
-    const functions = this.activeFunctions
-      .map(
-        (fn: any) =>
-          `<option value="${this.escapePopupHtml(fn.id)}">${this.escapePopupHtml(fn.name)}</option>`,
+          `<option value="${this.escapePopupHtml(space.id)}">${this.escapePopupHtml(`${space.venue} · ${space.building} · ${space.floor} · ${space.name} (${this.spaceTypeLabel(space.type)})`)}</option>`,
       )
       .join("");
     const result = await Swal.fire<Record<string, string>>({
@@ -5079,10 +5147,10 @@ export class AppComponent {
         <input id="roster-search" class="swal2-input" type="search" placeholder="Nome ou e-mail">
         <label class="swal-form-label" for="roster-participant">Participante</label>
         <select id="roster-participant" class="swal2-select"><option value="">Selecione</option>${options}</select>
-        <label class="swal-form-label" for="roster-function">Função</label>
-        <select id="roster-function" class="swal2-select"><option value="">Fiscal de sala (padrão)</option>${functions}</select>
         <label class="swal-form-label" for="roster-space">Unidade, prédio, andar e ambiente</label>
         <select id="roster-space" class="swal2-select"><option value="">Selecione o espaço</option>${spaces}</select>
+        <label class="swal-form-label" for="roster-function">Função compatível com o ambiente</label>
+        <select id="roster-function" class="swal2-select"><option value="">Selecione primeiro o ambiente</option></select>
       </div>`,
       customClass: {
         popup: "swal-form-popup",
@@ -5098,6 +5166,38 @@ export class AppComponent {
           document.querySelector<HTMLInputElement>("#roster-search");
         const select =
           document.querySelector<HTMLSelectElement>("#roster-participant");
+        const spaceSelect =
+          document.querySelector<HTMLSelectElement>("#roster-space");
+        const functionSelect =
+          document.querySelector<HTMLSelectElement>("#roster-function");
+        const updateFunctions = () => {
+          if (!functionSelect) return;
+          const currentValue = functionSelect.value;
+          const selectedSpace = this.availableSpaces.find(
+            (space: any) => space.id === spaceSelect?.value,
+          );
+          const compatibleFunctions = selectedSpace
+            ? this.activeFunctions.filter(
+                (fn: any) =>
+                  fn.coordinatorFunction?.spaceType === selectedSpace.type,
+              )
+            : [];
+          functionSelect.innerHTML = `<option value="">${selectedSpace ? "Selecione a função" : "Selecione primeiro o ambiente"}</option>${compatibleFunctions
+            .map(
+              (fn: any) =>
+                `<option value="${this.escapePopupHtml(fn.id)}">${this.escapePopupHtml(fn.name)}</option>`,
+            )
+            .join("")}`;
+          if (
+            compatibleFunctions.some((fn: any) => fn.id === currentValue)
+          )
+            functionSelect.value = currentValue;
+          else if (selectedSpace && !compatibleFunctions.length)
+            functionSelect.innerHTML =
+              '<option value="">Nenhuma função compatível neste evento</option>';
+        };
+        spaceSelect?.addEventListener("change", updateFunctions);
+        updateFunctions();
         search?.focus();
         search?.addEventListener("input", () => {
           const query = search.value.trim().toLocaleLowerCase("pt-BR");
@@ -5115,18 +5215,18 @@ export class AppComponent {
         )?.value;
         const spaceId =
           document.querySelector<HTMLSelectElement>("#roster-space")?.value;
-        if (!participantId || !spaceId) {
+        const functionId =
+          document.querySelector<HTMLSelectElement>("#roster-function")?.value;
+        if (!participantId || !spaceId || !functionId) {
           Swal.showValidationMessage(
-            "Selecione o participante e o espaço da alocação.",
+            "Selecione o participante, o ambiente e uma função compatível.",
           );
           return false;
         }
         return {
           userId: participantId,
           spaceId,
-          functionId:
-            document.querySelector<HTMLSelectElement>("#roster-function")
-              ?.value || "",
+          functionId,
         };
       },
     });
@@ -5981,7 +6081,10 @@ export class AppComponent {
   }
   private async promptAddEventFunction(catalog: any[]) {
     const inputOptions = Object.fromEntries(
-      catalog.map((jobFunction) => [jobFunction.id, jobFunction.name]),
+      catalog.map((jobFunction) => [
+        jobFunction.id,
+        `${jobFunction.name} — ${this.spaceTypeLabel(jobFunction.spaceType)}`,
+      ]),
     );
     const result = await Swal.fire({
       title: "Adicionar função ao evento",

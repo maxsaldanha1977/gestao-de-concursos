@@ -116,13 +116,45 @@ class Db extends PrismaClient implements OnModuleInit {
     });
   }
 }
-const defaultCoordinatorFunctionNames = [
-  "Fiscal de Sala",
-  "Chefe de Sala",
-  "Fiscal Volante",
-  "Fiscal de Banheiro",
-  "Fiscal Aplicador",
+const spaceTypeValues = [
+  "SALA",
+  "CORREDOR",
+  "BANHEIRO",
+  "SALA_COORDENACAO",
+  "SALA_APOIO",
+] as const;
+type SpaceTypeValue = (typeof spaceTypeValues)[number];
+const defaultCoordinatorFunctions: {
+  name: string;
+  spaceType: SpaceTypeValue;
+}[] = [
+  { name: "Fiscal de Sala", spaceType: "SALA" },
+  { name: "Chefe de Sala", spaceType: "SALA" },
+  { name: "Fiscal de prova", spaceType: "SALA" },
+  { name: "Aplicador de prova", spaceType: "SALA" },
+  { name: "Fiscal Volante", spaceType: "CORREDOR" },
+  { name: "Fiscal de Banheiro", spaceType: "BANHEIRO" },
+  { name: "Fiscal ledor", spaceType: "SALA_APOIO" },
+  { name: "Fiscal transcritor", spaceType: "SALA_APOIO" },
+  { name: "Técnico de informática", spaceType: "SALA_APOIO" },
 ];
+function isSpaceType(value: unknown): value is SpaceTypeValue {
+  return (
+    typeof value === "string" &&
+    spaceTypeValues.includes(value as SpaceTypeValue)
+  );
+}
+function defaultFunctionNameForSpace(type: SpaceTypeValue) {
+  return (
+    {
+      SALA: "Fiscal de Sala",
+      CORREDOR: "Fiscal Volante",
+      BANHEIRO: "Fiscal de Banheiro",
+      SALA_COORDENACAO: "",
+      SALA_APOIO: "Fiscal ledor",
+    } as Record<SpaceTypeValue, string>
+  )[type];
+}
 async function getCoordinatorFunctions(db: Db, coordinatorId: string) {
   let functions = await db.coordinatorFunction.findMany({
     where: { coordinatorId },
@@ -130,9 +162,10 @@ async function getCoordinatorFunctions(db: Db, coordinatorId: string) {
   });
   if (!functions.length) {
     await db.coordinatorFunction.createMany({
-      data: defaultCoordinatorFunctionNames.map((name) => ({
+      data: defaultCoordinatorFunctions.map(({ name, spaceType }) => ({
         coordinatorId,
         name,
+        spaceType,
       })),
       skipDuplicates: true,
     });
@@ -904,7 +937,9 @@ class EventsController {
           },
         },
         checklist: true,
-        functions: true,
+        functions: {
+          include: { coordinatorFunction: true },
+        },
       },
       orderBy: { date: "desc" },
     });
@@ -1288,15 +1323,8 @@ class EventsController {
       where: { id: floorId, venue: { eventId: id } },
     });
     if (!floor) throw new ForbiddenException("Andar não pertence ao evento");
-    const types = [
-      "SALA",
-      "CORREDOR",
-      "BANHEIRO",
-      "SALA_COORDENACAO",
-      "SALA_APOIO",
-    ];
     if (
-      !types.includes(b.type) ||
+      !isSpaceType(b.type) ||
       !Number.isInteger(Number(b.requiredStaff)) ||
       Number(b.requiredStaff) < 0 ||
       !String(b.name || "").trim()
@@ -1336,19 +1364,29 @@ class EventsController {
             event,
             participation.userId,
           );
-        if (participation)
-          jobFunction =
-            (await tx.jobFunction.findFirst({
-              where: { eventId: id, active: true, name: "Fiscal de Sala" },
-            })) ||
-            (await tx.jobFunction.findFirst({
-              where: { eventId: id, active: true },
-              orderBy: { name: "asc" },
-            }));
-        if (participation && !jobFunction)
-          jobFunction = await tx.jobFunction.create({
-            data: { eventId: id, name: "Fiscal de Sala" },
+        if (participation) {
+          const compatibleFunctions = await tx.jobFunction.findMany({
+            where: {
+              eventId: id,
+              active: true,
+              coordinatorFunction: { spaceType: b.type },
+            },
+            orderBy: { name: "asc" },
           });
+          const preferredName = defaultFunctionNameForSpace(b.type);
+          jobFunction =
+            compatibleFunctions.find(
+              (fn) =>
+                fn.name.toLocaleLowerCase("pt-BR") ===
+                preferredName.toLocaleLowerCase("pt-BR"),
+            ) ||
+            compatibleFunctions[0] ||
+            null;
+          if (!jobFunction)
+            throw new BadRequestException(
+              "Adicione ao evento uma função compatível com este tipo de ambiente antes de alocar o membro.",
+            );
+        }
       }
       const space = await tx.space.create({
         data: {
@@ -1383,15 +1421,8 @@ class EventsController {
       where: { id: spaceId, floorId, floor: { venue: { eventId: id } } },
     });
     if (!space) throw new ForbiddenException("Ambiente não pertence ao andar");
-    const types = [
-      "SALA",
-      "CORREDOR",
-      "BANHEIRO",
-      "SALA_COORDENACAO",
-      "SALA_APOIO",
-    ];
     if (
-      !types.includes(b.type) ||
+      !isSpaceType(b.type) ||
       !Number.isInteger(Number(b.requiredStaff)) ||
       Number(b.requiredStaff) < 0 ||
       !String(b.name || "").trim()
@@ -1399,6 +1430,21 @@ class EventsController {
       throw new BadRequestException(
         "Informe ambiente, tipo e quantidade de fiscais válidos",
       );
+    if (space.type !== b.type) {
+      const currentAssignments = await this.db.assignment.findMany({
+        where: { spaceId },
+        include: { function: { include: { coordinatorFunction: true } } },
+      });
+      if (
+        currentAssignments.some(
+          (assignment) =>
+            assignment.function.coordinatorFunction?.spaceType !== b.type,
+        )
+      )
+        throw new BadRequestException(
+          "Altere ou remova as alocações incompatíveis antes de mudar o tipo do ambiente.",
+        );
+    }
     const name = String(b.name).trim();
     return this.db.$transaction(async (tx) => {
       const updated = await tx.space.update({
@@ -1438,18 +1484,27 @@ class EventsController {
           event,
           participation.userId,
         );
-        let jobFunction =
-          (await tx.jobFunction.findFirst({
-            where: { eventId: id, active: true, name: "Fiscal de Sala" },
-          })) ||
-          (await tx.jobFunction.findFirst({
-            where: { eventId: id, active: true },
-            orderBy: { name: "asc" },
-          }));
+        const compatibleFunctions = await tx.jobFunction.findMany({
+          where: {
+            eventId: id,
+            active: true,
+            coordinatorFunction: { spaceType: updated.type },
+          },
+          orderBy: { name: "asc" },
+        });
+        const preferredName = defaultFunctionNameForSpace(updated.type);
+        const jobFunction =
+          compatibleFunctions.find(
+            (fn) =>
+              fn.name.toLocaleLowerCase("pt-BR") ===
+              preferredName.toLocaleLowerCase("pt-BR"),
+          ) ||
+          compatibleFunctions[0] ||
+          null;
         if (!jobFunction)
-          jobFunction = await tx.jobFunction.create({
-            data: { eventId: id, name: "Fiscal de Sala" },
-          });
+          throw new BadRequestException(
+            "Adicione ao evento uma função compatível com este tipo de ambiente antes de alocar o membro.",
+          );
         await tx.assignment.create({
           data: {
             participationId: participation.id,
@@ -1521,6 +1576,7 @@ class EventsController {
         name: coordinatorFunction.name,
         payAmount,
       },
+      include: { coordinatorFunction: true },
     });
   }
   @Put(":id/functions/:functionId") async updateFunction(
@@ -1614,16 +1670,19 @@ class EventsController {
     });
     if (!space)
       throw new BadRequestException("Selecione um espaço deste evento");
-    let selectedFunction: any = null;
-    if (d.functionId) {
-      selectedFunction = await this.db.jobFunction.findFirst({
-        where: { id: d.functionId, eventId: id, active: true },
-      });
-      if (!selectedFunction)
-        throw new BadRequestException(
-          "A função selecionada não pertence a este evento",
-        );
-    }
+    const selectedFunction = await this.db.jobFunction.findFirst({
+      where: {
+        eventId: id,
+        active: true,
+        ...(d.functionId ? { id: d.functionId } : {}),
+        coordinatorFunction: { spaceType: space.type },
+      },
+      include: { coordinatorFunction: true },
+    });
+    if (!selectedFunction)
+      throw new BadRequestException(
+        "Selecione uma função ativa compatível com o tipo do ambiente.",
+      );
     const assistant = await this.db.eventAssistant.findUnique({
       where: { eventId_userId: { eventId: id, userId: user.id } },
     });
@@ -1640,15 +1699,7 @@ class EventsController {
         "Este participante já está alocado neste evento.",
       );
     await this.ensureNoScheduleConflict(event, user.id);
-    let jobFunction = selectedFunction;
-    if (!jobFunction)
-      jobFunction = await this.db.jobFunction.findFirst({
-        where: { eventId: id, name: "Fiscal de Sala", active: true },
-      });
-    if (!jobFunction)
-      jobFunction = await this.db.jobFunction.create({
-        data: { eventId: id, name: "Fiscal de sala" },
-      });
+    const jobFunction = selectedFunction;
     const result = await this.db.$transaction(async (tx) => {
       const participation = await tx.participation.upsert({
         where: { eventId_userId: { eventId: id, userId: user.id } },
@@ -1896,10 +1947,19 @@ class EventsController {
       ? null
       : await this.db.jobFunction.findFirst({
           where: { id: d.functionId, eventId: id, active: true },
+          include: { coordinatorFunction: true },
         });
     if (!assistant && (!space || !jobFunction))
       throw new BadRequestException(
         "Selecione um espaço e uma função ativa deste evento",
+      );
+    if (
+      !assistant &&
+      space &&
+      jobFunction?.coordinatorFunction?.spaceType !== space.type
+    )
+      throw new BadRequestException(
+        "A função selecionada não é compatível com o tipo do ambiente.",
       );
     if (!assistant)
       await this.ensureNoScheduleConflict(event, userId);
@@ -2091,10 +2151,15 @@ class EventsController {
     });
     const fn = await this.db.jobFunction.findFirst({
       where: { id: String(b.functionId), eventId: id, active: true },
+      include: { coordinatorFunction: true },
     });
     if (!participation || !space || !fn)
       throw new ForbiddenException(
         "Atribuição precisa usar participante, espaço e função ativa do mesmo evento",
+      );
+    if (fn.coordinatorFunction?.spaceType !== space.type)
+      throw new BadRequestException(
+        "A função selecionada não é compatível com o tipo do ambiente.",
       );
     const assistant = await this.db.eventAssistant.findUnique({
       where: { eventId_userId: { eventId: id, userId: participation.userId } },
@@ -3669,6 +3734,8 @@ class CoordinatorFunctionsController {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const name = String(b.name || "").trim();
     if (!name) throw new BadRequestException("Informe o nome da função.");
+    if (!isSpaceType(b.spaceType))
+      throw new BadRequestException("Selecione um tipo de ambiente válido.");
     const duplicate = await this.db.coordinatorFunction.findFirst({
       where: {
         coordinatorId: r.user.sub,
@@ -3678,7 +3745,7 @@ class CoordinatorFunctionsController {
     if (duplicate)
       throw new ConflictException("Esta função já existe no catálogo.");
     return this.db.coordinatorFunction.create({
-      data: { coordinatorId: r.user.sub, name },
+      data: { coordinatorId: r.user.sub, name, spaceType: b.spaceType },
     });
   }
   @Put(":functionId") async update(
@@ -3703,10 +3770,32 @@ class CoordinatorFunctionsController {
     });
     if (duplicate)
       throw new ConflictException("Esta função já existe no catálogo.");
+    if (b.spaceType !== undefined && !isSpaceType(b.spaceType))
+      throw new BadRequestException("Selecione um tipo de ambiente válido.");
+    if (isSpaceType(b.spaceType) && b.spaceType !== fn.spaceType) {
+      const eventFunctions = await this.db.jobFunction.findMany({
+        where: { coordinatorFunctionId: functionId },
+        select: { id: true },
+      });
+      const assigned = eventFunctions.length
+        ? await this.db.assignment.findFirst({
+            where: {
+              functionId: { in: eventFunctions.map((entry) => entry.id) },
+              space: { type: { not: b.spaceType } },
+            },
+            select: { id: true },
+          })
+        : null;
+      if (assigned)
+        throw new BadRequestException(
+          "Não é possível alterar o tipo enquanto houver membros alocados em ambientes incompatíveis.",
+        );
+    }
     return this.db.coordinatorFunction.update({
       where: { id: functionId },
       data: {
         name,
+        spaceType: isSpaceType(b.spaceType) ? b.spaceType : undefined,
         active: typeof b.active === "boolean" ? b.active : undefined,
       },
     });
