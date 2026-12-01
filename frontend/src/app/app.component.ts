@@ -2041,10 +2041,13 @@ import Swal from "sweetalert2";
                     <mat-expansion-panel-header class="structure-header">
                         <mat-panel-title class="structure-info">
                           <mat-icon aria-hidden="true">add_business</mat-icon>
-                          <span class="hierarchy-name">{{ building.name }}</span>
+                          <div class="structure-info-copy">
+                            <span class="hierarchy-name">{{ building.name }}</span>
+                            <small class="structure-allocation-summary">{{ buildingAllocationSummary(building) }}</small>
+                          </div>
                         </mat-panel-title>
                         <mat-panel-description class="structure-description">
-                          Prédio · {{ buildingAllocationSummary(building) }}
+                          Prédio
                         </mat-panel-description>
                     </mat-expansion-panel-header>
                     <mat-card-content>
@@ -2080,10 +2083,11 @@ import Swal from "sweetalert2";
                         <mat-expansion-panel-header class="structure-header">
                             <mat-panel-title class="structure-info">
                               <mat-icon aria-hidden="true">layers</mat-icon>
-                              <span class="hierarchy-name">{{ floor.name }}</span>
-                              <small *ngIf="floor.code">
-                                · {{ floor.code }}</small
-                              >
+                              <div class="structure-info-copy">
+                                <span class="hierarchy-name">{{ floor.name }}</span>
+                                <small *ngIf="floor.code">Código · {{ floor.code }}</small>
+                                <small class="structure-allocation-summary">{{ floorAllocationSummary(floor) }}</small>
+                              </div>
                             </mat-panel-title>
                             <mat-panel-description class="structure-description">Andar / pavimento</mat-panel-description>
                         </mat-expansion-panel-header>
@@ -5091,7 +5095,21 @@ export class AppComponent {
       (total: number, space: any) => total + this.spaceAssignedCount(space),
       0,
     );
-    return `${assigned}/${needed} membros da equipe alocados`;
+    return `${assigned}/${needed} alocados`;
+  }
+  floorAllocationSummary(floor: any) {
+    const spaces = this.floorSpaces(floor).filter(
+      (space: any) => space.type !== "SALA_COORDENACAO",
+    );
+    const needed = spaces.reduce(
+      (total: number, space: any) => total + Number(space.requiredStaff || 0),
+      0,
+    );
+    const assigned = spaces.reduce(
+      (total: number, space: any) => total + this.spaceAssignedCount(space),
+      0,
+    );
+    return `${assigned}/${needed} alocados`;
   }
   fullLocationCode(...parts: any[]) {
     return parts
