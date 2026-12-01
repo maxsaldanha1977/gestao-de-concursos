@@ -2123,7 +2123,7 @@ import Swal from "sweetalert2";
                           <mat-card
                             class="space-card"
                             appearance="outlined"
-                            *ngFor="let space of floorSpaces(floor)"
+                            *ngFor="let space of mapFloorSpaces(floor)"
                             ><mat-card-content>
                               <form
                                 class="space-edit-form"
@@ -2295,7 +2295,7 @@ import Swal from "sweetalert2";
                               </button></mat-card-actions
                             ></mat-card
                           >
-                          <p *ngIf="!floorSpaces(floor).length" class="muted">
+                          <p *ngIf="!mapFloorSpaces(floor).length" class="muted">
                             Nenhum ambiente neste andar.
                           </p>
                         </mat-card-content>
@@ -3614,6 +3614,11 @@ export class AppComponent {
           "pt-BR",
           { numeric: true, sensitivity: "base" },
         ),
+    );
+  }
+  mapFloorSpaces(floor: any) {
+    return this.floorSpaces(floor).filter(
+        (space: any) => space.id !== this.selected?.coordinatorSpaceId,
     );
   }
   floorRoomSpaces(floor: any) {
