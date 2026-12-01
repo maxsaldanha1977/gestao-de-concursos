@@ -32,6 +32,14 @@ enum SpaceType {
   SALA_COORDENACAO
 }
 
+enum CoordinatorFunctionSpaceType {
+  SALA
+  CORREDOR
+  BANHEIRO
+  SALA_COORDENACAO
+  ANDAR
+}
+
 model User {
   id                                 String                           @id @default(uuid())
   email                              String                           @unique
@@ -105,12 +113,12 @@ model ParticipantRegistrationRequest {
 }
 
 model CoordinatorFunction {
-  id             String        @id @default(uuid())
+  id             String                       @id @default(uuid())
   coordinatorId  String
   name           String
-  spaceType      SpaceType     @default(SALA)
-  active         Boolean       @default(true)
-  coordinator    User          @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
+  spaceType      CoordinatorFunctionSpaceType @default(SALA)
+  active         Boolean                      @default(true)
+  coordinator    User                         @relation(fields: [coordinatorId], references: [id], onDelete: Cascade)
   eventFunctions JobFunction[]
 
   @@unique([coordinatorId, name])
@@ -178,15 +186,27 @@ model Event {
 }
 
 model EventAssistant {
-  eventId   String
-  userId    String
-  floorId   String?
-  allFloors Boolean @default(false)
-  event     Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  floor     Floor?  @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  eventId          String
+  userId           String
+  floorId          String?
+  allFloors        Boolean               @default(false)
+  event            Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  floor            Floor?                @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floorAssignments EventAssistantFloor[]
 
   @@id([eventId, userId])
+}
+
+model EventAssistantFloor {
+  eventId   String
+  userId    String
+  floorId   String
+  assistant EventAssistant @relation(fields: [eventId, userId], references: [eventId, userId], onDelete: Cascade)
+  floor     Floor          @relation(fields: [floorId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId, floorId])
+  @@index([floorId])
 }
 
 model Venue {
@@ -209,16 +229,17 @@ model Building {
 }
 
 model Floor {
-  id         String           @id @default(uuid())
-  venueId    String
-  name       String
-  code       String?
-  buildingId String?
-  venue      Venue            @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  building   Building?        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
-  spaces     Space[]
-  sectors    Sector[]
-  assistants EventAssistant[]
+  id                        String                @id @default(uuid())
+  venueId                   String
+  name                      String
+  code                      String?
+  buildingId                String?
+  venue                     Venue                 @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  building                  Building?             @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  spaces                    Space[]
+  sectors                   Sector[]
+  assistants                EventAssistant[]
+  assistantFloorAssignments EventAssistantFloor[]
 
   @@unique([buildingId, code])
 }
@@ -242,6 +263,7 @@ model Space {
   name                String
   type                SpaceType
   requiredStaff       Int          @default(0)
+  hasAdditionalTime   Boolean      @default(false)
   studentCapacity     Int          @default(0)
   studentsPresent     Int          @default(0)
   studentsAbsent      Int          @default(0)
@@ -254,16 +276,17 @@ model Space {
 }
 
 model JobFunction {
-  id                    String               @id @default(uuid())
-  eventId               String
-  coordinatorFunctionId String?
-  name                  String
-  description           String?
-  payAmount             Decimal?
-  active                Boolean              @default(true)
-  event                 Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  coordinatorFunction   CoordinatorFunction? @relation(fields: [coordinatorFunctionId], references: [id], onDelete: SetNull)
-  assignments           Assignment[]
+  id                        String               @id @default(uuid())
+  eventId                   String
+  coordinatorFunctionId     String?
+  name                      String
+  description               String?
+  payAmount                 Decimal?
+  legacyAdditionalPayAmount Decimal?             @map("additionalPayAmount")
+  active                    Boolean              @default(true)
+  event                     Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  coordinatorFunction       CoordinatorFunction? @relation(fields: [coordinatorFunctionId], references: [id], onDelete: SetNull)
+  assignments               Assignment[]
 
   @@index([coordinatorFunctionId])
 }
@@ -295,14 +318,16 @@ model PaymentReceipt {
 }
 
 model Assignment {
-  id              String        @id @default(uuid())
-  participationId String
-  spaceId         String
-  functionId      String
-  arrivalTime     String?
-  participation   Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
-  space           Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  function        JobFunction   @relation(fields: [functionId], references: [id])
+  id                  String        @id @default(uuid())
+  participationId     String
+  spaceId             String
+  functionId          String
+  arrivalTime         String?
+  additionalTime      Boolean       @default(false)
+  additionalPayAmount Decimal?
+  participation       Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  space               Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  function            JobFunction   @relation(fields: [functionId], references: [id])
 
   @@unique([participationId])
 }

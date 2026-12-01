@@ -3,7 +3,7 @@ SELECT
     gen_random_uuid()::text,
     u."id",
     default_function."name",
-    default_function."spaceType"::"SpaceType",
+    default_function."spaceType"::"CoordinatorFunctionSpaceType",
     true
 FROM "User" u
 CROSS JOIN (
@@ -28,7 +28,7 @@ WHERE u."role" = 'COORDENADOR'
 ON CONFLICT ("coordinatorId", "name") DO NOTHING;
 
 UPDATE "CoordinatorFunction" cf
-SET "spaceType" = default_function."spaceType"::"SpaceType"
+SET "spaceType" = default_function."spaceType"::"CoordinatorFunctionSpaceType"
 FROM (
     VALUES
         ('Fiscal de Sala', 'SALA'),
@@ -60,7 +60,7 @@ SELECT
             'tecnico de informatica'
         ) THEN 'SALA'
         ELSE 'SALA'
-    END::"SpaceType",
+    END::"CoordinatorFunctionSpaceType",
     true
 FROM (
     SELECT DISTINCT ON (e."coordinatorId", lower(jf."name"))
@@ -148,3 +148,19 @@ WHERE cf."active" = true
       WHERE event_function."eventId" = e."id"
         AND event_function."coordinatorFunctionId" = cf."id"
   );
+
+UPDATE "CoordinatorFunction" cf
+SET "active" = false
+WHERE cf."active" = true
+  AND EXISTS (
+      SELECT 1
+      FROM "JobFunction" event_function
+      WHERE event_function."coordinatorFunctionId" = cf."id"
+        AND event_function."active" = false
+  );
+
+UPDATE "JobFunction" event_function
+SET "active" = coordinator_function."active"
+FROM "CoordinatorFunction" coordinator_function
+WHERE event_function."coordinatorFunctionId" = coordinator_function."id"
+  AND event_function."active" IS DISTINCT FROM coordinator_function."active";

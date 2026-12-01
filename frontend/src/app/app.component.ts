@@ -1071,10 +1071,10 @@ import Swal from "sweetalert2";
                     <strong>{{ participantPixDisplay(participant) }}</strong>
                   </div>
                 </div>
-                <h3>Concursos e pagamentos</h3>
+                <h3>Concursos</h3>
                 <div class="participant-list">
                   <article
-                    class="payment-participant-row"
+                    class="participant-event-row"
                     *ngFor="let participation of participant.participations"
                   >
                     <div>
@@ -1085,7 +1085,6 @@ import Swal from "sweetalert2";
                           : "Data a definir" }}
                       </small>
                     </div>
-                    <strong>{{ participation.paymentDone ? "Pago" : "Pendente" }}</strong>
                   </article>
                 </div>
                 <p
@@ -1124,7 +1123,7 @@ import Swal from "sweetalert2";
                 required
             /></label>
             <label
-              >Tipo de ambiente<select
+              >Tipo de ambiente ou escopo<select
                 name="newCoordinatorFunctionSpaceType"
                 [(ngModel)]="newCoordinatorFunctionSpaceType"
                 required
@@ -1133,6 +1132,7 @@ import Swal from "sweetalert2";
                 <option value="BANHEIRO">Banheiro</option>
                 <option value="CORREDOR">Corredor</option>
                 <option value="SALA_COORDENACAO">Sala de coordenação</option>
+                <option value="ANDAR">Andar (escopo de atuação)</option>
               </select></label
             >
             <button class="primary save-action" type="submit">
@@ -1142,94 +1142,47 @@ import Swal from "sweetalert2";
           <p *ngIf="loadingCoordinatorFunctions" role="status">
             Carregando funções…
           </p>
-          <div class="participant-list participant-expansion-list">
-            <mat-expansion-panel
-              class="participant-entry"
+          <ul class="function-catalog-list">
+            <li
+              class="function-catalog-item"
               *ngFor="let fn of sortedCoordinatorFunctions"
-              [expanded]="coordinatorFunctionPanelExpanded[fn.id] || editingCoordinatorFunctionId === fn.id"
-              (expandedChange)="coordinatorFunctionPanelExpanded[fn.id] = $event"
             >
-              <mat-expansion-panel-header class="participant-panel-header">
-                <mat-panel-title class="participant-panel-title">
+              <div class="function-catalog-info">
+                <strong class="function-catalog-name">
                   <mat-icon aria-hidden="true">badge</mat-icon>
                   {{ fn.name }}
-                </mat-panel-title>
-                <mat-panel-description>
-                  {{ spaceTypeLabel(fn.spaceType) }} ·
-                  {{ fn.active ? "Disponível para novos eventos" : "Inativa" }}
-                </mat-panel-description>
-                <div class="participant-header-actions">
-                  <button
-                    mat-icon-button
-                    type="button"
-                    *ngIf="user?.role === 'COORDENADOR'"
-                    class="action-icon-button edit-icon-action"
-                    [attr.aria-label]="'Editar função ' + fn.name"
-                    matTooltip="Editar nome"
-                    (click)="$event.stopPropagation(); editCoordinatorFunction(fn)"
-                  >
-                    <mat-icon>edit</mat-icon>
-                  </button>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    class="action-icon-button"
-                    [class.danger-icon]="fn.active"
-                    [class.assistant-icon-action]="!fn.active"
-                    [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
-                    [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
-                    (click)="$event.stopPropagation(); toggleCoordinatorFunction(fn)"
-                  >
-                    <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
-                  </button>
-                </div>
-              </mat-expansion-panel-header>
-              <form
-                class="participant-edit-form"
-                *ngIf="editingCoordinatorFunctionId === fn.id"
-                (ngSubmit)="saveCoordinatorFunction(fn)"
-              >
-                <label
-                  >Nome da função<input
-                    name="edit-coordinator-function-name-{{ fn.id }}"
-                    [(ngModel)]="editingCoordinatorFunctionName"
-                    required
-                /></label>
-                <label
-                  >Tipo de ambiente<select
-                    name="edit-coordinator-function-space-type-{{ fn.id }}"
-                    [(ngModel)]="editingCoordinatorFunctionSpaceType"
-                    required
-                  >
-                    <option value="SALA">Sala</option>
-                    <option value="BANHEIRO">Banheiro</option>
-                    <option value="CORREDOR">Corredor</option>
-                    <option value="SALA_COORDENACAO">Sala de coordenação</option>
-                  </select></label
-                >
-                <mat-card-actions class="participant-edit-actions" align="end">
-                  <button
-                    class="quiet cancel-action"
-                    type="button"
-                    (click)="cancelEditCoordinatorFunction()"
-                  >
-                    Cancelar
-                  </button>
-                  <button class="primary save-action" type="submit">Salvar</button>
-                </mat-card-actions>
-              </form>
-              <div
-                class="participant-body"
-                *ngIf="editingCoordinatorFunctionId !== fn.id"
-              >
-                <p class="muted">
-                  A função só poderá ser alocada em ambientes do tipo
-                  {{ spaceTypeLabel(fn.spaceType) }}. Os valores já
-                  configurados nos eventos não serão alterados.
-                </p>
+                </strong>
+                <span>
+                  {{ spaceTypeLabel(fn.spaceType) }}
+                  <ng-container *ngIf="!fn.active"> · Inativa</ng-container>
+                </span>
               </div>
-            </mat-expansion-panel>
-          </div>
+              <div class="participant-header-actions">
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="action-icon-button edit-icon-action"
+                  [attr.aria-label]="'Editar função ' + fn.name"
+                  matTooltip="Editar"
+                  (click)="editCoordinatorFunction(fn)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="action-icon-button"
+                  [class.danger-icon]="fn.active"
+                  [class.assistant-icon-action]="!fn.active"
+                  [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
+                  [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
+                  (click)="toggleCoordinatorFunction(fn)"
+                >
+                  <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
+                </button>
+              </div>
+            </li>
+          </ul>
           <p
             *ngIf="!loadingCoordinatorFunctions && !coordinatorFunctions.length"
             class="empty"
@@ -1569,7 +1522,7 @@ import Swal from "sweetalert2";
                   </div>
                   <div class="assistant-card-allocation">
                     <mat-icon aria-hidden="true">location_on</mat-icon>
-                    <span>Alocação: {{ assistant.allFloors ? "Todos os andares" : assistant.floor ? assistant.floor.venue + " · " + assistant.floor.name : "Andar não definido" }}</span>
+                    <span>Alocação: {{ assistantFloorLabel(assistant) }}</span>
                   </div>
                 </li>
               </ul>
@@ -1749,27 +1702,47 @@ import Swal from "sweetalert2";
                         <mat-icon>content_copy</mat-icon>
                       </button>
                     </div>
-                    <small>{{ participant.assignments?.[0]?.function?.name || "Função não definida" }}</small>
+                    <small>{{ participantPaymentFunctionName(event, participant) }}</small>
                   </div>
                   <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone">
                     {{ participant.paymentDone ? "Pago" : "Pendente" }}
                   </span>
                   <div class="payment-participant-amounts">
-                    <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(participant) === null ? "Não definido" : (participantPaymentAmount(participant) | currency: "BRL") }}</strong></span>
-                    <span><small>Valor pago</small><strong>{{ participantPaymentAmount(participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
+                    <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(event, participant) === null ? "Não definido" : (participantPaymentAmount(event, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
+                    <span><small>Valor pago</small><strong>{{ participantPaymentAmount(event, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(event, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
                   </div>
                   <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
                     {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
                   </span>
-                  <button
-                    class="payment-confirm-button"
-                    [class.confirmed]="participant.paymentDone"
-                    type="button"
-                    [disabled]="paymentSaving[event.id + ':' + participant.userId]"
-                    (click)="setPaymentFromReport(event, participant, !participant.paymentDone)"
-                  >
-                    {{ paymentSaving[event.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
-                  </button>
+                  <div class="payment-participant-actions">
+                    <button
+                      class="payment-rpa-button"
+                      type="button"
+                      [disabled]="participantPaymentAmount(event, participant) === null"
+                      matTooltip="Defina um valor base para gerar o RPA"
+                      (click)="printParticipantRpa(event, participant)"
+                    >
+                      <mat-icon aria-hidden="true">print</mat-icon>
+                      Gerar / imprimir RPA
+                    </button>
+                    <button
+                      mat-button
+                      type="button"
+                      *ngIf="participant.paymentNotificationFailed"
+                      (click)="retryPaymentNotification(event, participant)"
+                    >
+                      Reenviar aviso de pagamento
+                    </button>
+                    <button
+                      class="payment-confirm-button"
+                      [class.confirmed]="participant.paymentDone"
+                      type="button"
+                      [disabled]="paymentSaving[event.id + ':' + participant.userId]"
+                      (click)="setPaymentFromReport(event, participant, !participant.paymentDone)"
+                    >
+                      {{ paymentSaving[event.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
+                    </button>
+                  </div>
                 </article>
                 <p class="muted" *ngIf="!event.participations?.length">Nenhum participante cadastrado neste evento.</p>
               </div>
@@ -2166,6 +2139,32 @@ import Swal from "sweetalert2";
                                     min="0"
                                     step="1"
                                     [(ngModel)]="editingSpaceCapacity" /></label
+                                ><div
+                                  *ngIf="editingSpaceType === 'SALA'"
+                                  class="space-time-setting"
+                                >
+                                  <span>Tempo adicional</span>
+                                  <div
+                                    class="space-time-toggle"
+                                    role="group"
+                                    aria-label="Tempo adicional na sala"
+                                  >
+                                    <button
+                                      mat-button
+                                      type="button"
+                                      [class.selected]="!editingSpaceHasAdditionalTime"
+                                      [attr.aria-pressed]="!editingSpaceHasAdditionalTime"
+                                      (click)="editingSpaceHasAdditionalTime = false"
+                                    >Não</button>
+                                    <button
+                                      mat-button
+                                      type="button"
+                                      [class.selected]="editingSpaceHasAdditionalTime"
+                                      [attr.aria-pressed]="editingSpaceHasAdditionalTime"
+                                      (click)="editingSpaceHasAdditionalTime = true"
+                                    >Sim</button>
+                                  </div>
+                                </div
                                 ><label
                                   *ngIf="editingSpaceType !== 'SALA_COORDENACAO'"
                                   >Adicionar membro à equipe (opcional)<select
@@ -2221,6 +2220,9 @@ import Swal from "sweetalert2";
                                   class="room-student-summary"
                                   *ngIf="space.type === 'SALA'"
                                 >
+                                  <span>
+                                    Tempo adicional: {{ space.hasAdditionalTime ? "Sim" : "Não" }}
+                                  </span>
                                   <span>
                                     Capacidade:
                                     {{ space.studentCapacity || "Não informada" }}
@@ -2547,7 +2549,7 @@ import Swal from "sweetalert2";
                         </div>
                       </div>
                       <span class="space-assignee-row" *ngFor="let p of participantsAtSpace(s)">
-                        <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + formatBrazilianTime(p.arrivalTime) : "" }}</small>
+                        <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + formatBrazilianTime(p.arrivalTime) : "" }}<ng-container *ngIf="p.additionalTime && p.additionalPayAmount > 0"> · Tempo adicional (+{{ p.additionalPayAmount | currency: "BRL" }})</ng-container></small>
                         <button mat-button type="button" *ngIf="user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="unassignOnPointerDown($event, p)" (click)="unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
                       </span>
                     </div>
@@ -2576,7 +2578,7 @@ import Swal from "sweetalert2";
                       (ngSubmit)="saveFunction(fn)"
                     >
                       <label
-                        >Valor do pagamento no evento (R$)<input
+                        >Valor base no evento (R$)<input
                           name="edit-function-pay-{{ fn.id }}"
                           type="number"
                           min="0"
@@ -2598,9 +2600,9 @@ import Swal from "sweetalert2";
                         <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
                         <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
                           <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
-                          {{ fn.payAmount | currency: "BRL" }}
+                          Base: {{ fn.payAmount | currency: "BRL" }}
                         </small>
-                        <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor não informado</small>
+                        <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor base não informado</small>
                       </div>
                       <div
                         class="participant-actions"
@@ -2618,13 +2620,11 @@ import Swal from "sweetalert2";
                           mat-icon-button
                           type="button"
                           class="danger-icon"
-                          aria-label="Ativar ou desativar função"
-                          matTooltip="Ativar ou desativar função"
-                          (click)="toggleEventFunction(fn)"
+                          aria-label="Excluir função deste evento"
+                          matTooltip="Excluir função deste evento"
+                          (click)="deleteEventFunction(fn)"
                         >
-                          <mat-icon>{{
-                            fn.active ? "block" : "check_circle"
-                          }}</mat-icon>
+                          <mat-icon>delete</mat-icon>
                         </button>
                       </div></ng-container
                     >
@@ -2767,16 +2767,31 @@ import Swal from "sweetalert2";
                     >Chave Pix<input
                       name="edit-participant-pix-key-{{ p.userId }}"
                       [(ngModel)]="editingParticipantPixKey" /></label
-                  ><label *ngIf="isAssistant(p)"
-                    >Unidade, prédio e andar de atuação<select
-                      class="hierarchy-name"
-                      name="edit-participant-floor-{{ p.userId }}"
-                      [(ngModel)]="editingParticipantFloorId"
-                      required
-                    >
-                      <option [value]="allFloorsOption">Todos os andares</option>
-                      <option *ngFor="let floor of availableFloors" [value]="floor.id">{{ floor.name }}</option>
-                    </select></label
+                  ><fieldset
+                    class="assistant-floor-editor"
+                    *ngIf="isAssistant(p)"
+                  >
+                    <legend>Andares de atuação</legend>
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="edit-participant-all-floors-{{ p.userId }}"
+                        [ngModel]="editingParticipantAllFloors"
+                        (ngModelChange)="editingParticipantAllFloors = $event"
+                      />
+                      Todos os andares
+                    </label>
+                    <label *ngFor="let floor of availableFloors">
+                      <input
+                        type="checkbox"
+                        name="edit-participant-floor-{{ p.userId }}-{{ floor.id }}"
+                        [checked]="editingParticipantFloorIds.includes(floor.id)"
+                        [disabled]="editingParticipantAllFloors"
+                        (change)="toggleEditingParticipantFloor(floor.id, $event)"
+                      />
+                      {{ floor.name }}
+                    </label>
+                  </fieldset
                   ><label *ngIf="!isAssistant(p)"
                     >Local, andar e espaço<select
                       class="hierarchy-name"
@@ -2797,6 +2812,7 @@ import Swal from "sweetalert2";
                     >Função<select
                       name="edit-participant-function-{{ p.userId }}"
                       [(ngModel)]="editingParticipantFunctionId"
+
                       required
                     >
                       <option value="" disabled>
@@ -2815,7 +2831,38 @@ import Swal from "sweetalert2";
                         Nenhuma função compatível neste evento
                       </option>
                     </select></label
-                  >                  <mat-card-actions class="participant-edit-actions" align="end">
+                  ><label
+                    class="additional-time-field"
+                    *ngIf="
+                      !isAssistant(p) &&
+                      spaceHasAdditionalTime(editingParticipantSpaceId)
+                    "
+                  >
+                    <input
+                      type="checkbox"
+                      name="edit-participant-additional-time-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantAdditionalTime"
+                    />
+                    Receber adicional de tempo
+                  </label>
+                  <label
+                    *ngIf="
+                      !isAssistant(p) &&
+                      editingParticipantAdditionalTime &&
+                      spaceHasAdditionalTime(editingParticipantSpaceId)
+                    "
+                  >
+                    Valor adicional para este participante (R$)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      name="edit-participant-additional-pay-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantAdditionalPayAmount"
+                    />
+                  </label>
+                  <mat-card-actions class="participant-edit-actions" align="end">
                     <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
                       Cancelar
                     </button>
@@ -2926,19 +2973,6 @@ import Swal from "sweetalert2";
                         <mat-icon aria-hidden="true">restart_alt</mat-icon>
                       </button>
                     </div>
-                    <label
-                    class="participant-status"
-                    *ngIf="canManageSelectedEvent"
-                    >
-                    <mat-icon aria-hidden="true" matTooltip="Pagamento" matTooltipPosition="above">payments</mat-icon>
-                    <input
-                      type="checkbox"
-                      [checked]="p.paymentDone"
-                      [disabled]="p.attendance !== 'PRESENTE' && !p.paymentDone"
-                      [attr.aria-label]="'Pagamento de ' + (p.user?.name || 'membro da equipe')"
-                      (change)="changePayment(p, $any($event.target).checked, $any($event.target))"
-                    />
-                    <span>Pago</span></label>
                   </div>
                 </div>
                 <mat-card-actions
@@ -2946,14 +2980,6 @@ import Swal from "sweetalert2";
                   class="participant-credentials-actions"
                   *ngIf="user?.role === 'COORDENADOR'"
                 >
-                  <button
-                    mat-button
-                    type="button"
-                    *ngIf="p.paymentNotificationFailed"
-                    (click)="retryPaymentNotification(p)"
-                  >
-                    Reenviar aviso de pagamento
-                  </button>
                   <button
                     mat-button
                     type="button"
@@ -3162,10 +3188,6 @@ export class AppComponent {
   loadingCoordinatorFunctions = false;
   newCoordinatorFunctionName = "";
   newCoordinatorFunctionSpaceType = "SALA";
-  coordinatorFunctionPanelExpanded: Record<string, boolean> = {};
-  editingCoordinatorFunctionId: string | null = null;
-  editingCoordinatorFunctionName = "";
-  editingCoordinatorFunctionSpaceType = "SALA";
   rosterPanelExpanded: Record<string, boolean> = {};
   editingRosterParticipantId: string | null = null;
   editingRosterParticipantName = "";
@@ -3267,7 +3289,10 @@ export class AppComponent {
   editingParticipantPixKeyType = "";
   editingParticipantSpaceId = "";
   editingParticipantFunctionId = "";
-  editingParticipantFloorId = "";
+  editingParticipantAdditionalTime = false;
+  editingParticipantAdditionalPayAmount: number | null = null;
+  editingParticipantFloorIds: string[] = [];
+  editingParticipantAllFloors = false;
   readonly allFloorsOption = "__ALL_FLOORS__";
   editingParticipantArrivalTime = "";
   editingVenueId: string | null = null;
@@ -3284,6 +3309,7 @@ export class AppComponent {
   editingSpaceType = "SALA";
   editingSpaceStaff = 0;
   editingSpaceCapacity = 0;
+  editingSpaceHasAdditionalTime = false;
   editingSpaceParticipantId = "";
   editingFunctionId: string | null = null;
   editingFunctionPay: number | null = null;
@@ -3495,7 +3521,18 @@ export class AppComponent {
       (fn: any) => fn.coordinatorFunction?.spaceType === space.type,
     );
   }
+  spaceHasAdditionalTime(spaceId: string): boolean {
+    const space = this.assignableSpaces.find(
+      (entry: any) => entry.id === spaceId,
+    );
+    return (
+      space?.type === "SALA" &&
+      space.hasAdditionalTime === true
+    );
+  }
   onParticipantSpaceChanged() {
+    this.editingParticipantAdditionalTime = false;
+    this.editingParticipantAdditionalPayAmount = null;
     const compatibleFunctions = this.functionsForSpace(
       this.editingParticipantSpaceId,
     );
@@ -3503,8 +3540,9 @@ export class AppComponent {
       !compatibleFunctions.some(
         (fn: any) => fn.id === this.editingParticipantFunctionId,
       )
-    )
+    ) {
       this.editingParticipantFunctionId = "";
+    }
   }
   get sortedTeamFunctions() {
     return [...(this.selected?.functions || [])].sort((first: any, second: any) =>
@@ -3542,12 +3580,55 @@ export class AppComponent {
       ? this.events.filter((event) => Array.isArray(event.participations))
       : [];
   }
-  participantPaymentAmount(participant: any): number | null {
-    const rawAmount = participant?.assignments?.[0]?.function?.payAmount;
+  private participantPaymentFunction(event: any, participant: any) {
+    const assignment = participant?.assignments?.[0];
+    if (assignment?.function) return assignment.function;
+    const isAssistant = (event?.assistants || []).some(
+      (assistant: any) => assistant.userId === participant?.userId,
+    );
+    if (!isAssistant) return null;
+    const floorFunctions = (event?.functions || []).filter(
+      (fn: any) => fn.coordinatorFunction?.spaceType === "ANDAR",
+    );
+    const normalize = (value: unknown) =>
+      String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR");
+    const assistantFunction = floorFunctions.find((fn: any) =>
+      [fn.name, fn.coordinatorFunction?.name].some((name) =>
+        normalize(name).includes("assistente da coordenacao"),
+      ),
+    );
+    return assistantFunction || (floorFunctions.length === 1 ? floorFunctions[0] : null);
+  }
+  participantPaymentFunctionName(event: any, participant: any): string {
+    return (
+      this.participantPaymentFunction(event, participant)?.name ||
+      "Função não definida"
+    );
+  }
+  participantPaymentAmount(event: any, participant: any): number | null {
+    const paymentFunction = this.participantPaymentFunction(event, participant);
+    const rawAmount = paymentFunction?.payAmount;
     if (rawAmount === null || rawAmount === undefined || rawAmount === "")
       return null;
     const amount = Number(rawAmount);
-    return Number.isFinite(amount) && amount >= 0 ? amount : null;
+    if (!Number.isFinite(amount) || amount < 0) return null;
+    return amount + this.participantAdditionalPayAmount(participant);
+  }
+  participantAdditionalPayAmount(participant: any): number {
+    const assignment = participant?.assignments?.[0];
+    if (!assignment?.additionalTime) return 0;
+    const rawAdditional = assignment?.additionalPayAmount;
+    if (
+      rawAdditional === null ||
+      rawAdditional === undefined ||
+      rawAdditional === ""
+    )
+      return 0;
+    const amount = Number(rawAdditional);
+    return Number.isFinite(amount) && amount >= 0 ? amount : 0;
   }
   paymentSummary(event: any) {
     const participants = event?.participations || [];
@@ -3557,7 +3638,7 @@ export class AppComponent {
     let pendingCount = 0;
     let unknownCount = 0;
     for (const participant of participants) {
-      const amount = this.participantPaymentAmount(participant);
+      const amount = this.participantPaymentAmount(event, participant);
       if (amount === null) unknownCount++;
       else {
         due += amount;
@@ -3567,6 +3648,139 @@ export class AppComponent {
       else pendingCount++;
     }
     return { due, paid, open: Math.max(due - paid, 0), paidCount, pendingCount, unknownCount };
+  }
+  printParticipantRpa(event: any, participant: any) {
+    const total = this.participantPaymentAmount(event, participant);
+    if (total === null) {
+      this.showError(
+        null,
+        "Defina o valor base da função antes de gerar o RPA.",
+      );
+      return;
+    }
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      this.showError(
+        null,
+        "Não foi possível abrir o RPA. Permita pop-ups para este site e tente novamente.",
+      );
+      return;
+    }
+    const assignment = participant.assignments?.[0];
+    const paymentFunction = this.participantPaymentFunction(event, participant);
+    const assistant = (event.assistants || []).find(
+      (entry: any) => entry.userId === participant?.userId,
+    );
+    const space = assignment?.space;
+    const baseAmount = Number(paymentFunction?.payAmount);
+    const additionalAmount = this.participantAdditionalPayAmount(participant);
+    const currency = (amount: number) =>
+      new Intl.NumberFormat("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }).format(amount);
+    const eventDate = event.date
+      ? new Date(event.date).toLocaleDateString("pt-BR", { timeZone: "UTC" })
+      : "Não informada";
+    const location = space
+      ? [
+          space.floor?.venue?.name,
+          space.floor?.building?.name,
+          space.floor?.name,
+          space.name,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : assistant
+        ? this.assistantFloorLabel(assistant)
+        : "";
+    const participantName =
+      participant.user?.name || "Participante sem nome";
+    const functionName =
+      paymentFunction?.name || "Função não definida";
+    const coordinatorName =
+      event.coordinator?.name || this.user?.name || "Não informado";
+    const paymentStatus = participant.paymentDone
+      ? "PAGAMENTO CONFIRMADO"
+      : "PAGAMENTO PENDENTE";
+    const receiptStatement = participant.paymentDone
+      ? `Declaro ter recebido o valor total de ${currency(total)}, referente aos serviços discriminados neste recibo.`
+      : `Documento emitido para processamento do pagamento. A declaração de recebimento e a assinatura devem ocorrer somente após a quitação do valor.`;
+    const html = `<!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>RPA - ${this.escapePopupHtml(participantName)}</title>
+          <style>
+            @page { size: A4 portrait; margin: 18mm; }
+            * { box-sizing: border-box; }
+            body { color: #172b4d; font: 13px Arial, sans-serif; margin: 0; }
+            h1 { font-size: 21px; margin: 0 0 6px; text-align: center; }
+            .subtitle { color: #526179; margin: 0 0 22px; text-align: center; }
+            .status { border: 1px solid #94a3b8; font-size: 11px; font-weight: 700; margin: 0 auto 20px; padding: 8px; text-align: center; width: max-content; }
+            .section { border: 1px solid #cbd5e1; margin: 0 0 14px; padding: 12px; }
+            .section h2 { font-size: 12px; margin: 0 0 10px; text-transform: uppercase; }
+            .details { display: grid; gap: 8px 18px; grid-template-columns: 1fr 1fr; }
+            .details p { margin: 0; overflow-wrap: anywhere; }
+            table { border-collapse: collapse; width: 100%; }
+            th, td { border: 1px solid #94a3b8; padding: 10px; text-align: left; }
+            th { background: #eef2f7; }
+            td.amount, tfoot td { text-align: right; white-space: nowrap; }
+            tfoot th, tfoot td { background: #eef2f7; font-weight: 700; }
+            .statement { line-height: 1.6; margin: 22px 0 30px; }
+            .signatures { display: grid; gap: 38px; grid-template-columns: 1fr 1fr; margin-top: 54px; }
+            .signature { border-top: 1px solid #475569; padding-top: 8px; text-align: center; }
+            .note { color: #526179; font-size: 10px; line-height: 1.5; margin-top: 24px; }
+            @media screen { body { margin: 20px auto; max-width: 180mm; } }
+          </style>
+        </head>
+        <body>
+          <h1>Recibo de Pagamento a Autônomo</h1>
+          <p class="subtitle">RPA · ${this.escapePopupHtml(event.name || "Evento")}</p>
+          <p class="status">${paymentStatus}</p>
+          <section class="section">
+            <h2>Prestador(a) do serviço</h2>
+            <div class="details">
+              <p><strong>Nome:</strong> ${this.escapePopupHtml(participantName)}</p>
+              <p><strong>CPF:</strong> ${this.escapePopupHtml(this.formatBrazilianCpf(participant.user?.cpf) || "Não informado")}</p>
+              <p><strong>E-mail:</strong> ${this.escapePopupHtml(participant.user?.email || "Não informado")}</p>
+              <p><strong>Contratante:</strong> ${this.escapePopupHtml(coordinatorName)}</p>
+            </div>
+          </section>
+          <section class="section">
+            <h2>Identificação do serviço</h2>
+            <div class="details">
+              <p><strong>Evento:</strong> ${this.escapePopupHtml(event.name || "Não informado")}</p>
+              <p><strong>Data do evento:</strong> ${this.escapePopupHtml(eventDate)}</p>
+              <p><strong>Função:</strong> ${this.escapePopupHtml(functionName)}</p>
+              <p><strong>Ambiente:</strong> ${this.escapePopupHtml(location || "Não informado")}</p>
+            </div>
+          </section>
+          <table>
+            <thead><tr><th>Discriminação do pagamento</th><th class="amount">Valor</th></tr></thead>
+            <tbody>
+              <tr><td>Serviço de ${this.escapePopupHtml(functionName)}</td><td class="amount">${currency(baseAmount)}</td></tr>
+              ${additionalAmount > 0 ? `<tr><td>Adicional por tempo adicional</td><td class="amount">${currency(additionalAmount)}</td></tr>` : ""}
+            </tbody>
+            <tfoot><tr><th>Total bruto</th><td class="amount">${currency(total)}</td></tr></tfoot>
+          </table>
+          <p class="statement">${this.escapePopupHtml(receiptStatement)}</p>
+          <div class="signatures">
+            <div class="signature">${this.escapePopupHtml(participantName)}<br>Prestador(a) do serviço</div>
+            <div class="signature">${this.escapePopupHtml(coordinatorName)}<br>Contratante</div>
+          </div>
+          <p class="note">Modelo imprimível sem cálculo de retenções fiscais. Confirme com a contabilidade os dados e recolhimentos necessários antes de utilizar como documento fiscal.</p>
+          <p class="note">Emitido em ${this.escapePopupHtml(new Date().toLocaleDateString("pt-BR"))}.</p>
+        </body>
+      </html>`;
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(() => {
+      if (!printWindow.closed) printWindow.print();
+    }, 250);
   }
   get paymentTotals() {
     const totals = this.paymentEvents.reduce(
@@ -3936,7 +4150,10 @@ export class AppComponent {
       const label = this.escapePopupHtml(field.label);
       const id = `multi-popup-${rowIndex}-${field.name}`;
       let control: string;
-      if (field.type === "select") {
+      if (field.type === "toggle") {
+        const value = String(field.value ?? "false");
+        control = `<span class="swal-form-label">${label}</span><input id="${id}" type="hidden" data-field-name="${field.name}" value="${this.escapePopupHtml(value)}"><div class="multi-form-toggle" role="group" aria-label="${label}"><button type="button" data-toggle-value="false" aria-pressed="${value === "false"}" class="${value === "false" ? "selected" : ""}">Não</button><button type="button" data-toggle-value="true" aria-pressed="${value === "true"}" class="${value === "true" ? "selected" : ""}">Sim</button></div>`;
+      } else if (field.type === "select") {
         const placeholder = field.placeholder
           ? `<option value="" ${field.required ? "disabled" : ""} selected>${this.escapePopupHtml(field.placeholder)}</option>`
           : "";
@@ -3972,6 +4189,36 @@ export class AppComponent {
           ".swal2-popup .multi-form-rows",
         );
         const attachVisibilityHandlers = (row: HTMLElement) => {
+          row.querySelectorAll<HTMLElement>(".multi-form-toggle").forEach(
+            (toggle) => {
+              toggle.addEventListener("click", (event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return;
+                const button = target.closest<HTMLButtonElement>(
+                  "[data-toggle-value]",
+                );
+                const fieldName = toggle
+                  .closest<HTMLElement>(".multi-form-field")
+                  ?.dataset.fieldWrapper;
+                const input = fieldName
+                  ? row.querySelector<HTMLInputElement>(
+                      `[data-field-name="${fieldName}"]`,
+                    )
+                  : null;
+                if (!button || !input) return;
+                input.value = button.dataset.toggleValue || "false";
+                toggle
+                  .querySelectorAll<HTMLButtonElement>("[data-toggle-value]")
+                  .forEach((option) => {
+                    const selected =
+                      option.dataset.toggleValue === input.value;
+                    option.classList.toggle("selected", selected);
+                    option.setAttribute("aria-pressed", String(selected));
+                  });
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+              });
+            },
+          );
           for (const field of fields) {
             const rule = field.visibleWhen || field.hiddenWhen;
             if (!rule) continue;
@@ -4155,6 +4402,8 @@ export class AppComponent {
     }
     if (section === "participants") this.loadParticipantRoster();
     if (section === "functions") this.loadCoordinatorFunctions();
+    if (section === "payments")
+      for (const event of this.paymentEvents) this.loadNotifications(event);
     if (section !== "operations") {
       this.pendingCrudSection = null;
       localStorage.removeItem("selectedEventId");
@@ -5037,6 +5286,8 @@ export class AppComponent {
           name: p.user?.name || "Membro da equipe",
           function: a?.function?.name || "Função não informada",
           arrivalTime: a?.arrivalTime,
+          additionalTime: a?.additionalTime === true,
+          additionalPayAmount: Number(a?.additionalPayAmount) || 0,
         };
       });
   }
@@ -5126,6 +5377,7 @@ export class AppComponent {
           CORREDOR: "Corredor",
           BANHEIRO: "Banheiro",
           SALA_COORDENACAO: "Sala de coordenação",
+          ANDAR: "Andar",
         } as Record<string, string>
       )[type] || type
     );
@@ -5154,16 +5406,33 @@ export class AppComponent {
     this.editingParticipantSpaceId = this.participantSpaceIdFor(participant);
     this.editingParticipantFunctionId =
       assignment?.functionId || assignment?.function?.id || "";
-    if (
-      !this.functionsForSpace(this.editingParticipantSpaceId).some(
-        (fn: any) => fn.id === this.editingParticipantFunctionId,
-      )
-    )
+    const hasCompatibleFunction = this.functionsForSpace(
+      this.editingParticipantSpaceId,
+    ).some((fn: any) => fn.id === this.editingParticipantFunctionId);
+    if (!hasCompatibleFunction) {
       this.editingParticipantFunctionId = "";
+      this.editingParticipantAdditionalTime = false;
+      this.editingParticipantAdditionalPayAmount = null;
+    } else {
+      this.editingParticipantAdditionalTime =
+        assignment?.additionalTime === true &&
+        this.spaceHasAdditionalTime(this.editingParticipantSpaceId);
+      this.editingParticipantAdditionalPayAmount =
+        this.editingParticipantAdditionalTime &&
+        assignment?.additionalPayAmount !== null &&
+        assignment?.additionalPayAmount !== undefined
+          ? Number(assignment.additionalPayAmount)
+          : null;
+    }
     const assistant = this.assistantFor(participant);
-    this.editingParticipantFloorId = assistant?.allFloors
-      ? this.allFloorsOption
-      : assistant?.floor?.id || "";
+    this.editingParticipantFloorIds = assistant?.allFloors
+      ? []
+      : assistant?.floorIds?.length
+        ? [...assistant.floorIds]
+        : assistant?.floor?.id
+          ? [assistant.floor.id]
+          : [];
+    this.editingParticipantAllFloors = assistant?.allFloors === true;
     this.editingParticipantArrivalTime = assignment?.arrivalTime || "";
   }
   participantPixDisplay(participant: any): string {
@@ -5212,10 +5481,30 @@ export class AppComponent {
     this.editingParticipantPixKeyType = "";
     this.editingParticipantSpaceId = "";
     this.editingParticipantFunctionId = "";
-    this.editingParticipantFloorId = "";
+    this.editingParticipantAdditionalTime = false;
+    this.editingParticipantAdditionalPayAmount = null;
+    this.editingParticipantFloorIds = [];
+    this.editingParticipantAllFloors = false;
     this.editingParticipantArrivalTime = "";
   }
   saveParticipant(participant: any) {
+    if (
+      this.isAssistant(participant) &&
+      !this.editingParticipantAllFloors &&
+      !this.editingParticipantFloorIds.length
+    ) {
+      this.showError(null, "Selecione um ou mais andares de atuação.");
+      return;
+    }
+    if (
+      this.editingParticipantAdditionalTime &&
+      (this.editingParticipantAdditionalPayAmount === null ||
+        !Number.isFinite(Number(this.editingParticipantAdditionalPayAmount)) ||
+        Number(this.editingParticipantAdditionalPayAmount) < 0)
+    ) {
+      this.showError(null, "Informe um valor válido para o adicional.");
+      return;
+    }
     this.http
       .put<any>(
         `${this.api}/events/${this.selected.id}/participants/${participant.userId}`,
@@ -5228,12 +5517,16 @@ export class AppComponent {
           pixKeyType: this.editingParticipantPixKeyType,
           spaceId: this.editingParticipantSpaceId,
           functionId: this.editingParticipantFunctionId,
+          additionalTime: this.editingParticipantAdditionalTime,
+          additionalPayAmount: this.editingParticipantAdditionalPayAmount,
           arrivalTime: this.editingParticipantArrivalTime || "",
-          floorId:
-            this.editingParticipantFloorId === this.allFloorsOption
-              ? ""
-              : this.editingParticipantFloorId,
-          allFloors: this.editingParticipantFloorId === this.allFloorsOption,
+          floorId: this.editingParticipantAllFloors
+            ? ""
+            : this.editingParticipantFloorIds[0] || "",
+          floorIds: this.editingParticipantAllFloors
+            ? []
+            : this.editingParticipantFloorIds,
+          allFloors: this.editingParticipantAllFloors,
         },
         { headers: this.headers() },
       )
@@ -5458,26 +5751,42 @@ export class AppComponent {
           this.showError(e, "Não foi possível adicionar a função ao catálogo."),
       });
   }
-  editCoordinatorFunction(fn: any) {
-    this.coordinatorFunctionPanelExpanded[fn.id] = true;
-    this.editingCoordinatorFunctionId = fn.id;
-    this.editingCoordinatorFunctionName = fn.name;
-    this.editingCoordinatorFunctionSpaceType = fn.spaceType || "SALA";
+  async editCoordinatorFunction(fn: any) {
+    const values = await this.formPopup(`Editar função ${fn.name}`, [
+      {
+        name: "name",
+        label: "Nome da função",
+        type: "text",
+        value: fn.name,
+        required: true,
+      },
+      {
+        name: "spaceType",
+        label: "Tipo de ambiente ou escopo",
+        type: "select",
+        value: fn.spaceType || "SALA",
+        required: true,
+        options: [
+          { value: "SALA", label: "Sala" },
+          { value: "BANHEIRO", label: "Banheiro" },
+          { value: "CORREDOR", label: "Corredor" },
+          { value: "SALA_COORDENACAO", label: "Sala de coordenação" },
+          { value: "ANDAR", label: "Andar (escopo de atuação)" },
+        ],
+      },
+    ]);
+    if (!values) return;
+    this.saveCoordinatorFunction(fn, values.name, values.spaceType);
   }
-  cancelEditCoordinatorFunction() {
-    this.editingCoordinatorFunctionId = null;
-    this.editingCoordinatorFunctionName = "";
-    this.editingCoordinatorFunctionSpaceType = "SALA";
-  }
-  saveCoordinatorFunction(fn: any) {
-    const name = this.editingCoordinatorFunctionName.trim();
-    if (!name) return;
+  saveCoordinatorFunction(fn: any, name: string, spaceType: string) {
+    const normalizedName = name.trim();
+    if (!normalizedName) return;
     this.http
       .put<any>(
         `${this.api}/functions/${fn.id}`,
         {
-          name,
-          spaceType: this.editingCoordinatorFunctionSpaceType,
+          name: normalizedName,
+          spaceType,
         },
         { headers: this.headers() },
       )
@@ -5486,7 +5795,6 @@ export class AppComponent {
           this.coordinatorFunctions = this.coordinatorFunctions.map(
             (entry) => (entry.id === updated.id ? updated : entry),
           );
-          this.cancelEditCoordinatorFunction();
           this.successAlert(
             "Função atualizada",
             `${updated.name} foi atualizada no catálogo geral.`,
@@ -5497,18 +5805,20 @@ export class AppComponent {
       });
   }
   async toggleCoordinatorFunction(fn: any) {
-    if (fn.active) {
-      const confirmation = await Swal.fire({
-        icon: "warning",
-        title: "Desativar função do catálogo?",
-        text: `${fn.name} deixará de aparecer em novos eventos. A função e os valores já configurados nos eventos serão preservados.`,
-        showCancelButton: true,
-        confirmButtonText: "Desativar",
-        cancelButtonText: "Cancelar",
-        confirmButtonColor: "#b42318",
-      });
-      if (!confirmation.isConfirmed) return;
-    }
+    const confirmation = await Swal.fire({
+      icon: fn.active ? "warning" : "question",
+      title: fn.active
+        ? "Desativar função em todos os eventos?"
+        : "Reativar função em todos os eventos?",
+      text: fn.active
+        ? `${fn.name} será desativada no catálogo permanente e em todos os eventos existentes. As alocações já registradas serão preservadas.`
+        : `${fn.name} será reativada no catálogo permanente e em todos os eventos associados.`,
+      showCancelButton: true,
+      confirmButtonText: fn.active ? "Desativar" : "Reativar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: fn.active ? "#b42318" : undefined,
+    });
+    if (!confirmation.isConfirmed) return;
     const request = fn.active
       ? this.http.delete<any>(`${this.api}/functions/${fn.id}`, {
           headers: this.headers(),
@@ -5525,7 +5835,7 @@ export class AppComponent {
         );
         this.successAlert(
           fn.active ? "Função desativada" : "Função reativada",
-          `${fn.name} foi atualizada no catálogo geral.`,
+          `${fn.name} foi atualizada no catálogo permanente e nos eventos.`,
         );
       },
       error: (e) =>
@@ -6183,6 +6493,13 @@ export class AppComponent {
         visibleWhen: { field: "type", value: "SALA" },
       },
       {
+        name: "hasAdditionalTime",
+        label: "Tempo adicional",
+        type: "toggle",
+        value: "false",
+        visibleWhen: { field: "type", value: "SALA" },
+      },
+      {
         name: "requiredStaff",
         label: "Equipe necessária",
         type: "number",
@@ -6222,6 +6539,8 @@ export class AppComponent {
                 : Number(row.requiredStaff),
             studentCapacity:
               row.type === "SALA" ? Number(row.studentCapacity || 0) : 0,
+            hasAdditionalTime:
+              row.type === "SALA" && row.hasAdditionalTime === "true",
             participationId:
               row.type === "SALA_COORDENACAO"
                 ? undefined
@@ -6447,6 +6766,7 @@ export class AppComponent {
     this.editingSpaceType = space.type;
     this.editingSpaceStaff = space.requiredStaff;
     this.editingSpaceCapacity = space.studentCapacity || 0;
+    this.editingSpaceHasAdditionalTime = space.hasAdditionalTime === true;
     this.editingSpaceParticipantId = "";
   }
   cancelEditSpace() {
@@ -6454,6 +6774,7 @@ export class AppComponent {
     this.editingSpaceName = "";
     this.editingSpaceStaff = 0;
     this.editingSpaceCapacity = 0;
+    this.editingSpaceHasAdditionalTime = false;
     this.editingSpaceParticipantId = "";
   }
   saveSpace(floor: any, space: any) {
@@ -6464,6 +6785,9 @@ export class AppComponent {
       type: this.editingSpaceType,
       requiredStaff: isCoordinatorSpace ? 0 : Number(this.editingSpaceStaff),
       studentCapacity: Number(this.editingSpaceCapacity),
+      hasAdditionalTime:
+        this.editingSpaceType === "SALA" &&
+        this.editingSpaceHasAdditionalTime,
       participationId: isCoordinatorSpace
         ? undefined
         : this.editingSpaceParticipantId || undefined,
@@ -6514,14 +6838,15 @@ export class AppComponent {
         error: (e) => this.showError(e, "Não foi possível excluir o ambiente."),
       });
   }
-  loadNotifications() {
+  loadNotifications(event: any = this.selected) {
+    if (!event?.id) return;
     this.http
       .get<
         any[]
-      >(`${this.api}/events/${this.selected.id}/notifications`, { headers: this.headers() })
+      >(`${this.api}/events/${event.id}/notifications`, { headers: this.headers() })
       .subscribe({
         next: (rows) => {
-          for (const p of this.selected?.participations || []) {
+          for (const p of event.participations || []) {
             p.credentialsDeliveryFailed = rows.some(
               (n: any) =>
                 n.userId === p.userId &&
@@ -6863,10 +7188,10 @@ export class AppComponent {
         error: (e) => this.showError(e, "Não foi possível reabrir a operação."),
       });
   }
-  retryPaymentNotification(p: any) {
+  retryPaymentNotification(event: any, p: any) {
     this.http
       .post<any>(
-        `${this.api}/events/${this.selected.id}/participants/${p.userId}/payment-notification/retry`,
+        `${this.api}/events/${event.id}/participants/${p.userId}/payment-notification/retry`,
         {},
         { headers: this.headers() },
       )
@@ -6930,7 +7255,7 @@ export class AppComponent {
       input: "select",
       inputOptions,
       inputPlaceholder: "Selecione uma função do catálogo",
-      html: '<div class="swal-form-fields"><label class="swal-form-label" for="event-function-pay">Valor do pagamento neste evento (R$)</label><input id="event-function-pay" class="swal2-input" type="number" min="0" step="0.01" placeholder="Opcional"></div>',
+      html: '<div class="swal-form-fields"><label class="swal-form-label" for="event-function-pay">Valor base no evento (R$)</label><input id="event-function-pay" class="swal2-input" type="number" min="0" step="0.01" placeholder="Opcional"></div>',
       customClass: { popup: "swal-form-popup" },
       focusConfirm: false,
       showCancelButton: true,
@@ -6969,7 +7294,7 @@ export class AppComponent {
           this.refreshSelectedEvent();
           this.successAlert(
             "Função adicionada ao evento",
-            `${fn.name} e seu valor foram configurados para este evento.`,
+            `${fn.name} e seu valor base foram configurados para este evento.`,
           );
         },
         error: (e) =>
@@ -7010,7 +7335,7 @@ export class AppComponent {
     this.http
       .put<any>(
         `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
-        { payAmount, active: fn.active },
+        { payAmount },
         { headers: this.headers() },
       )
       .subscribe({
@@ -7018,41 +7343,46 @@ export class AppComponent {
           this.showSavedFunction(r);
           this.successAlert(
             "Valor atualizado",
-            `O pagamento de ${r.name} neste evento foi salvo.`,
+            `O valor base de ${r.name} neste evento foi salvo.`,
           );
         },
         error: (e) => this.showError(e, "Não foi possível atualizar a função."),
       });
   }
-  async toggleEventFunction(fn: any) {
+  async deleteEventFunction(fn: any) {
+    const eventId = this.selected?.id;
+    if (!eventId) return;
     const confirmation = await Swal.fire({
       icon: "warning",
-      title: fn.active ? "Desativar função?" : "Reativar função?",
-      text: fn.active
-        ? `A função ${fn.name} deixará de ficar disponível para novas alocações. As escalas já registradas serão preservadas.`
-        : `${fn.name} ficará disponível para novas alocações neste evento.`,
+      title: "Excluir função deste evento?",
+      text: `${fn.name} será removida somente deste evento. As alocações vinculadas também serão excluídas; o cadastro permanente e os demais eventos não serão alterados.`,
       showCancelButton: true,
-      confirmButtonText: fn.active ? "Desativar" : "Reativar",
+      confirmButtonText: "Excluir do evento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: fn.active ? "#b42318" : undefined,
+      confirmButtonColor: "#b42318",
     });
     if (!confirmation.isConfirmed) return;
     this.http
-      .put<any>(
-        `${this.api}/events/${this.selected.id}/functions/${fn.id}`,
-        { active: !fn.active },
+      .delete<{ id: string; removedAssignments: number }>(
+        `${this.api}/events/${eventId}/functions/${fn.id}`,
         { headers: this.headers() },
       )
       .subscribe({
         next: (r) => {
-          this.showSavedFunction(r);
+          if (this.selected?.id === eventId)
+            this.selected.functions = (this.selected.functions || []).filter(
+              (entry: any) => entry.id !== r.id,
+            );
+          this.load();
           this.successAlert(
-            fn.active ? "Função desativada" : "Função reativada",
-            `${fn.name} foi atualizada.`,
+            "Função excluída do evento",
+            r.removedAssignments
+              ? `${fn.name} e ${r.removedAssignments} alocação(ões) vinculada(s) foram removidas.`
+              : `${fn.name} foi removida somente deste evento.`,
           );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível atualizar o status da função."),
+          this.showError(e, "Não foi possível excluir a função do evento."),
       });
   }
   isAssistant(p: any) {
@@ -7067,50 +7397,96 @@ export class AppComponent {
   }
   assistantFloorLabel(assistant: any) {
     if (assistant?.allFloors) return "Todos os andares";
-    const floor = assistant?.floor;
-    const selectedFloor = this.availableFloors.find(
-      (entry: any) =>
-        entry.id === (assistant?.floorId || assistant?.floor?.id),
-    );
-    if (selectedFloor) return selectedFloor.name;
-    if (floor) {
-      const venue =
-        typeof floor.venue === "string" ? floor.venue : floor.venue?.name;
-      const building =
-        typeof floor.building === "string"
-          ? floor.building
-          : floor.building?.name;
-      return [venue, building || "Sem prédio", floor.name]
-        .filter(Boolean)
-        .join(" · ");
-    }
+    const assignedFloors = Array.isArray(assistant?.floors) && assistant.floors.length
+      ? assistant.floors
+      : assistant?.floor
+        ? [assistant.floor]
+        : [];
+    if (assignedFloors.length)
+      return assignedFloors
+        .map((floor: any) => {
+          const venue =
+            typeof floor.venue === "string" ? floor.venue : floor.venue?.name;
+          const building =
+            typeof floor.building === "string"
+              ? floor.building
+              : floor.building?.name;
+          return [venue, building || "Sem prédio", floor.name]
+            .filter(Boolean)
+            .join(" · ");
+        })
+        .join("; ");
     return "Andar não definido";
+  }
+  private async promptAssistantFloors(
+    title: string,
+    selectedFloorIds: string[] = [],
+    allFloors = false,
+  ): Promise<{ floorIds: string[]; allFloors: boolean } | null> {
+    if (!this.availableFloors.length) {
+      this.showError(
+        null,
+        "Cadastre um andar antes de definir a alocação do assistente.",
+      );
+      return null;
+    }
+    const floorOptions = this.availableFloors
+      .map(
+        (floor: any) =>
+          `<label class="assistant-floor-option"><input class="assistant-floor-choice" type="checkbox" value="${this.escapePopupHtml(floor.id)}" ${selectedFloorIds.includes(floor.id) ? "checked" : ""}><span>${this.escapePopupHtml(floor.name)}</span></label>`,
+      )
+      .join("");
+    const result = await Swal.fire<{
+      floorIds: string[];
+      allFloors: boolean;
+    }>({
+      title,
+      html: `<div class="assistant-floor-picker"><label class="assistant-floor-option"><input id="assistant-all-floors" type="checkbox" ${allFloors ? "checked" : ""}><span>Todos os andares</span></label>${floorOptions}</div>`,
+      customClass: {
+        popup: "swal-form-popup",
+        confirmButton: "save-action",
+        cancelButton: "cancel-action",
+      },
+      showCancelButton: true,
+      confirmButtonText: "Salvar",
+      cancelButtonText: "Cancelar",
+      focusConfirm: false,
+      preConfirm: () => {
+        const popup = Swal.getPopup();
+        const selectAll =
+          popup?.querySelector<HTMLInputElement>("#assistant-all-floors")
+            ?.checked === true;
+        const floorIds = Array.from(
+          popup?.querySelectorAll<HTMLInputElement>(
+            ".assistant-floor-choice:checked",
+          ) || [],
+        ).map((input) => input.value);
+        if (!selectAll && !floorIds.length) {
+          Swal.showValidationMessage(
+            "Selecione um ou mais andares ou todos os andares.",
+          );
+          return false;
+        }
+        return { floorIds: selectAll ? [] : floorIds, allFloors: selectAll };
+      },
+    });
+    return result.isConfirmed ? result.value || null : null;
+  }
+  toggleEditingParticipantFloor(floorId: string, event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.editingParticipantFloorIds = checked
+      ? [...new Set([...this.editingParticipantFloorIds, floorId])]
+      : this.editingParticipantFloorIds.filter((id) => id !== floorId);
   }
   async toggleAssistant(p: any) {
     const wasAssistant = this.isAssistant(p);
-    let floorId: string | undefined;
-    let allFloors = false;
+    let floorSelection: { floorIds: string[]; allFloors: boolean } | null =
+      null;
     if (!wasAssistant) {
-      const values = await this.formPopup(
+      floorSelection = await this.promptAssistantFloors(
         `Definir alocação para ${p.user?.name || "assistente"}`,
-        [{
-          name: "floorId",
-          label: "Unidade · prédio · andar",
-          type: "select",
-          placeholder: "Selecione unidade, prédio e andar",
-          required: true,
-          options: [
-            { value: this.allFloorsOption, label: "Todos os andares" },
-            ...this.availableFloors.map((floor: any) => ({
-              value: floor.id,
-              label: floor.name,
-            })),
-          ],
-        }],
       );
-      if (!values) return;
-      allFloors = values.floorId === this.allFloorsOption;
-      floorId = allFloors ? undefined : values.floorId;
+      if (!floorSelection) return;
     }
     const req = wasAssistant
       ? this.http.delete(
@@ -7119,7 +7495,7 @@ export class AppComponent {
         )
       : this.http.post(
           `${this.api}/events/${this.selected.id}/assistants`,
-          { userId: p.userId, floorId, allFloors },
+            { userId: p.userId, ...floorSelection },
           { headers: this.headers() },
         );
     req.subscribe({
@@ -7145,39 +7521,21 @@ export class AppComponent {
     this.editParticipant(participant);
   }
   async selectAssistantFloor(assistant: any) {
-    const floors = this.availableFloors;
-    if (!floors.length) {
-      this.showError(null, "Cadastre um andar antes de definir a alocação do assistente.");
-      return;
-    }
     const eventId = this.selected.id;
-    const values = await this.formPopup(
+    const floorSelection = await this.promptAssistantFloors(
       `Definir alocação para ${assistant.user?.name || "assistente"}`,
-      [
-        {
-          name: "floorId",
-          label: "Unidade · prédio · andar",
-          type: "select",
-          required: true,
-          value: assistant.allFloors
-            ? this.allFloorsOption
-            : assistant.floorId || assistant.floor?.id || "",
-          options: [
-            { value: this.allFloorsOption, label: "Todos os andares" },
-            ...floors.map((floor: any) => ({
-              value: floor.id,
-              label: floor.name,
-            })),
-          ],
-        },
-      ],
+      assistant.floorIds?.length
+        ? assistant.floorIds
+        : assistant.floor?.id
+          ? [assistant.floor.id]
+          : [],
+      assistant.allFloors === true,
     );
-    if (!values) return;
-    const allFloors = values.floorId === this.allFloorsOption;
+    if (!floorSelection) return;
     this.http
       .put<any>(
         `${this.api}/events/${eventId}/assistants/${assistant.userId}/floor`,
-        { floorId: allFloors ? null : values.floorId, allFloors },
+        floorSelection,
         { headers: this.headers() },
       )
       .subscribe({
@@ -7577,21 +7935,6 @@ export class AppComponent {
       participant.attendance === "PRESENTE" ? "FALTOU" : "PRESENTE",
     );
   }
-  changePayment(
-    participant: any,
-    paymentDone: boolean,
-    input: HTMLInputElement,
-  ) {
-    const previousPaymentStatus = !!participant.paymentDone;
-    input.checked = previousPaymentStatus;
-    if (!this.selected?.id) return;
-    if (paymentDone === previousPaymentStatus) return;
-    if (paymentDone) {
-      void this.setPaymentFromReport(this.selected, participant, true);
-      return;
-    }
-    this.savePaymentStatus(this.selected.id, participant, false);
-  }
   async setPaymentFromReport(event: any, participant: any, paymentDone: boolean) {
     if (!paymentDone) {
       this.savePaymentStatus(event.id, participant, false);
@@ -7700,12 +8043,11 @@ export class AppComponent {
               this.selected.participations,
             );
           this.paymentSaving[saveKey] = false;
-          this.load();
           if (notificationFailed)
             void Swal.fire({
               icon: "warning",
               title: "Pagamento salvo; e-mail pendente",
-              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} O aviso por e-mail não foi enviado; verifique SMTP e tente novamente.`,
+              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} Não foi possível confirmar o envio do aviso por e-mail; tente reenviá-lo na tela Pagamentos.`,
               confirmButtonText: "OK",
             });
           else

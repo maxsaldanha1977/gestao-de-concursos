@@ -28,7 +28,7 @@ import {
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { tap } from "rxjs/operators";
 import { JwtModule, JwtService } from "@nestjs/jwt";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import * as nodemailer from "nodemailer";
 import {
@@ -40,6 +40,7 @@ import {
 } from "node:crypto";
 import { Type } from "class-transformer";
 import {
+  IsArray,
   IsEmail,
   IsBoolean,
   IsInt,
@@ -124,6 +125,13 @@ const spaceTypeValues = [
   "SALA_COORDENACAO",
 ] as const;
 type SpaceTypeValue = (typeof spaceTypeValues)[number];
+const coordinatorFunctionSpaceTypeValues = [
+  ...spaceTypeValues,
+  "ANDAR",
+] as const;
+type CoordinatorFunctionSpaceTypeValue =
+  (typeof coordinatorFunctionSpaceTypeValues)[number];
+type AssistantFloorSelection = { floorIds: string[]; allFloors: boolean };
 type RoomStudentCounts = {
   studentCapacity: number;
   studentsPresent: number;
@@ -167,7 +175,7 @@ function roomStudentOccupancy(counts: RoomStudentCounts) {
 }
 const defaultCoordinatorFunctions: {
   name: string;
-  spaceType: SpaceTypeValue;
+  spaceType: CoordinatorFunctionSpaceTypeValue;
 }[] = [
   { name: "Fiscal de Sala", spaceType: "SALA" },
   { name: "Chefe de Sala", spaceType: "SALA" },
@@ -184,6 +192,77 @@ function isSpaceType(value: unknown): value is SpaceTypeValue {
     typeof value === "string" &&
     spaceTypeValues.includes(value as SpaceTypeValue)
   );
+}
+function isCoordinatorFunctionSpaceType(
+  value: unknown,
+): value is CoordinatorFunctionSpaceTypeValue {
+  return (
+    typeof value === "string" &&
+    coordinatorFunctionSpaceTypeValues.includes(
+      value as CoordinatorFunctionSpaceTypeValue,
+    )
+  );
+}
+async function resolveAssistantFloorSelection(
+  db: PrismaClient,
+  eventId: string,
+  body: any,
+): Promise<AssistantFloorSelection> {
+  if (body.allFloors === true) return { floorIds: [], allFloors: true };
+  if (body.floorIds !== undefined && !Array.isArray(body.floorIds))
+    throw new BadRequestException("Selecione andares de atuação válidos.");
+
+  const rawFloorIds: unknown[] = Array.isArray(body.floorIds)
+    ? body.floorIds
+    : body.floorId
+      ? [body.floorId]
+      : [];
+  const stringFloorIds = rawFloorIds.filter(
+    (floorId): floorId is string => typeof floorId === "string",
+  );
+  if (stringFloorIds.length !== rawFloorIds.length)
+    throw new BadRequestException("Selecione andares de atuação válidos.");
+  const floorIds = [
+    ...new Set(
+      stringFloorIds.map((floorId) => floorId.trim()).filter(Boolean),
+    ),
+  ];
+  if (!floorIds.length)
+    throw new BadRequestException(
+      "Selecione um ou mais andares ou todos os andares.",
+    );
+
+  const floors = await db.floor.findMany({
+    where: { id: { in: floorIds }, venue: { eventId } },
+    select: { id: true },
+  });
+  if (floors.length !== floorIds.length)
+    throw new BadRequestException(
+      "Todos os andares selecionados devem pertencer a este evento.",
+    );
+  return { floorIds, allFloors: false };
+}
+async function replaceAssistantFloorAssignments(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  userId: string,
+  floorIds: string[],
+) {
+  await tx.eventAssistantFloor.deleteMany({ where: { eventId, userId } });
+  if (floorIds.length)
+    await tx.eventAssistantFloor.createMany({
+      data: floorIds.map((floorId) => ({ eventId, userId, floorId })),
+    });
+}
+async function synchronizeCoordinatorFunctionEvents(
+  tx: Prisma.TransactionClient,
+  coordinatorFunctionId: string,
+  active: boolean,
+) {
+  await tx.jobFunction.updateMany({
+    where: { coordinatorFunctionId },
+    data: { active },
+  });
 }
 function defaultFunctionNameForSpace(type: SpaceTypeValue) {
   return (
@@ -225,6 +304,48 @@ function parseFunctionPayAmount(value: any): number | null | undefined {
       "O valor do pagamento deve ser zero ou maior.",
     );
   return amount;
+}
+function parseAdditionalTime(value: unknown): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean")
+    throw new BadRequestException(
+      "A indicação de tempo adicional deve ser verdadeira ou falsa.",
+    );
+  return value;
+}
+function parseSpaceHasAdditionalTime(
+  type: unknown,
+  hasAdditionalTimeValue: unknown,
+): boolean {
+  if (type !== "SALA") return false;
+  return parseAdditionalTime(hasAdditionalTimeValue) ?? false;
+}
+function parseAssignmentAdditionalPay(
+  additionalTimeValue: unknown,
+  additionalPayAmountValue: unknown,
+) {
+  const additionalTime = parseAdditionalTime(additionalTimeValue);
+  if (additionalTime === undefined) {
+    if (
+      additionalPayAmountValue !== undefined &&
+      additionalPayAmountValue !== null &&
+      additionalPayAmountValue !== ""
+    )
+      throw new BadRequestException(
+        "Marque o tempo adicional antes de informar seu valor.",
+      );
+    return { additionalTime: undefined, additionalPayAmount: undefined };
+  }
+  if (!additionalTime)
+    return { additionalTime: false, additionalPayAmount: null };
+  const additionalPayAmount = parseFunctionPayAmount(
+    additionalPayAmountValue,
+  );
+  if (additionalPayAmount === null || additionalPayAmount === undefined)
+    throw new BadRequestException(
+      "Informe o valor do adicional de tempo para esta sala.",
+    );
+  return { additionalTime: true, additionalPayAmount };
 }
 class LoginDto {
   @IsEmail() email!: string;
@@ -270,6 +391,8 @@ class AssignEventParticipantDto {
   @IsString() userId!: string;
   @IsString() spaceId!: string;
   @IsOptional() @IsString() functionId?: string;
+  @IsOptional() @IsBoolean() additionalTime?: boolean;
+  @IsOptional() @IsNumber() @Min(0) additionalPayAmount?: number;
 }
 class UpdateEventParticipantDto {
   @IsEmail() email!: string;
@@ -281,8 +404,11 @@ class UpdateEventParticipantDto {
   @IsString() spaceId!: string;
   @IsString() functionId!: string;
   @IsOptional() @IsString() floorId?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) floorIds?: string[];
   @IsOptional() @IsBoolean() allFloors?: boolean;
   @IsOptional() @IsString() arrivalTime?: string;
+  @IsOptional() @IsBoolean() additionalTime?: boolean;
+  @IsOptional() @IsNumber() @Min(0) additionalPayAmount?: number;
 }
 class ChecklistItemDto {
   @IsString() description!: string;
@@ -923,6 +1049,9 @@ class EventsController {
           include: {
             user: { select: { id: true, name: true } },
             floor: { include: { venue: true, building: true } },
+            floorAssignments: {
+              include: { floor: { include: { venue: true, building: true } } },
+            },
           },
         },
         venues: {
@@ -1024,20 +1153,32 @@ class EventsController {
         };
       return {
         ...e,
-        assistants: e.assistants.map((a) => ({
-          userId: a.userId,
-          floorId: a.floorId,
-          allFloors: a.allFloors,
-          user: a.user,
-          floor: a.floor
-            ? {
-                id: a.floor.id,
-                name: a.floor.name,
-                venue: a.floor.venue.name,
-                building: a.floor.building?.name || "Prédio A",
-              }
-            : null,
-        })),
+        assistants: e.assistants.map((a) => {
+          const firstFloor = a.floorAssignments[0]?.floor || a.floor;
+          return {
+            userId: a.userId,
+            floorId: a.floorAssignments[0]?.floorId || a.floorId,
+            floorIds: a.floorAssignments.map(
+              (assignment) => assignment.floorId,
+            ),
+            allFloors: a.allFloors,
+            user: a.user,
+            floors: a.floorAssignments.map(({ floor }) => ({
+              id: floor.id,
+              name: floor.name,
+              venue: floor.venue.name,
+              building: floor.building?.name || "Prédio A",
+            })),
+            floor: firstFloor
+              ? {
+                  id: firstFloor.id,
+                  name: firstFloor.name,
+                  venue: firstFloor.venue.name,
+                  building: firstFloor.building?.name || "Prédio A",
+                }
+              : null,
+          };
+        }),
         participations: e.participations.map((p: any) => {
           const { paymentReceipt, ...participation } = p;
           return {
@@ -1401,6 +1542,10 @@ class EventsController {
       );
     const requiredStaff =
       b.type === "SALA_COORDENACAO" ? 0 : Number(b.requiredStaff);
+    const hasAdditionalTime = parseSpaceHasAdditionalTime(
+      b.type,
+      b.hasAdditionalTime,
+    );
     if (
       !isSpaceType(b.type) ||
       !Number.isInteger(requiredStaff) ||
@@ -1476,6 +1621,7 @@ class EventsController {
           name,
           type: b.type,
           requiredStaff,
+          hasAdditionalTime,
           ...(b.type === "SALA" ? studentCounts : {}),
         },
       });
@@ -1516,6 +1662,10 @@ class EventsController {
       );
     const requiredStaff =
       b.type === "SALA_COORDENACAO" ? 0 : Number(b.requiredStaff);
+    const hasAdditionalTime = parseSpaceHasAdditionalTime(
+      b.type,
+      b.hasAdditionalTime,
+    );
     if (
       !isSpaceType(b.type) ||
       !Number.isInteger(requiredStaff) ||
@@ -1562,9 +1712,15 @@ class EventsController {
           name,
           type: b.type,
           requiredStaff,
+          hasAdditionalTime,
           ...studentCounts,
         },
       });
+      if (!hasAdditionalTime)
+        await tx.assignment.updateMany({
+          where: { spaceId },
+          data: { additionalTime: false, additionalPayAmount: null },
+        });
       if (b.participationId) {
         const participation = await tx.participation.findFirst({
           where: { id: String(b.participationId), eventId: id },
@@ -1762,11 +1918,12 @@ class EventsController {
     });
     if (!fn) throw new ForbiddenException("Função não pertence ao evento");
     const payAmount = parseFunctionPayAmount(b.payAmount);
+    const active = typeof b.active === "boolean" ? b.active : undefined;
     return this.db.jobFunction.update({
       where: { id: functionId },
       data: {
         payAmount,
-        active: typeof b.active === "boolean" ? b.active : undefined,
+        active,
       },
     });
   }
@@ -1780,9 +1937,15 @@ class EventsController {
       where: { id: functionId, eventId: id },
     });
     if (!fn) throw new ForbiddenException("Função não pertence ao evento");
-    return this.db.jobFunction.update({
-      where: { id: functionId },
-      data: { active: false },
+    return this.db.$transaction(async (tx) => {
+      const deletedAssignments = await tx.assignment.deleteMany({
+        where: { functionId },
+      });
+      await tx.jobFunction.delete({ where: { id: functionId } });
+      return {
+        id: functionId,
+        removedAssignments: deletedAssignments.count,
+      };
     });
   }
   @Post(":id/participations") async addParticipant(
@@ -1845,6 +2008,14 @@ class EventsController {
       throw new BadRequestException(
         "Salas de coordenação não aceitam participantes alocados.",
       );
+    const additionalPay = parseAssignmentAdditionalPay(
+      d.additionalTime,
+      d.additionalPayAmount,
+    );
+    if (additionalPay.additionalTime && !space.hasAdditionalTime)
+      throw new BadRequestException(
+        "O ambiente selecionado não está configurado para tempo adicional.",
+      );
     const selectedFunction = await this.db.jobFunction.findFirst({
       where: {
         eventId: id,
@@ -1886,6 +2057,7 @@ class EventsController {
           participationId: participation.id,
           spaceId: space.id,
           functionId: jobFunction.id,
+          ...additionalPay,
         },
         include: {
           space: {
@@ -1926,32 +2098,42 @@ class EventsController {
       throw new BadRequestException(
         "O assistente precisa estar cadastrado como participante do evento",
       );
-    const allFloors = b.allFloors === true;
-    const floor = allFloors
-      ? null
-      : await this.db.floor.findFirst({
-          where: { id: String(b.floorId || ""), venue: { eventId: id } },
-        });
-    if (!allFloors && !floor)
-      throw new BadRequestException(
-        "Selecione um andar de atuação deste evento",
-      );
+    const floorSelection = await resolveAssistantFloorSelection(this.db, id, b);
     return this.db.$transaction(async (tx) => {
       await tx.assignment.deleteMany({
         where: { participationId: participation.id },
       });
-      return tx.eventAssistant.upsert({
+      await tx.eventAssistant.upsert({
         where: {
           eventId_userId: { eventId: id, userId: participation.userId },
         },
         create: {
           eventId: id,
           userId: participation.userId,
-          floorId: floor?.id ?? null,
-          allFloors,
+          floorId: floorSelection.floorIds[0] ?? null,
+          allFloors: floorSelection.allFloors,
         },
-        update: { floorId: floor?.id ?? null, allFloors },
-        include: { floor: { include: { venue: true, building: true } } },
+        update: {
+          floorId: floorSelection.floorIds[0] ?? null,
+          allFloors: floorSelection.allFloors,
+        },
+      });
+      await replaceAssistantFloorAssignments(
+        tx,
+        id,
+        participation.userId,
+        floorSelection.floorIds,
+      );
+      return tx.eventAssistant.findUniqueOrThrow({
+        where: {
+          eventId_userId: { eventId: id, userId: participation.userId },
+        },
+        include: {
+          floor: { include: { venue: true, building: true } },
+          floorAssignments: {
+            include: { floor: { include: { venue: true, building: true } } },
+          },
+        },
       });
     });
   }
@@ -1982,24 +2164,32 @@ class EventsController {
       throw new BadRequestException(
         "O participante não está designado como assistente",
       );
-    const allFloors = b.allFloors === true;
-    const floor = allFloors
-      ? null
-      : await this.db.floor.findFirst({
-          where: { id: String(b.floorId || ""), venue: { eventId: id } },
-        });
-    if (!allFloors && !floor)
-      throw new BadRequestException(
-        "Selecione um andar existente deste evento",
-      );
+    const floorSelection = await resolveAssistantFloorSelection(this.db, id, b);
     return this.db.$transaction(async (tx) => {
       await tx.assignment.deleteMany({
         where: { participationId: participation.id },
       });
-      return tx.eventAssistant.update({
+      await tx.eventAssistant.update({
         where: { eventId_userId: { eventId: id, userId } },
-        data: { floorId: floor?.id ?? null, allFloors },
-        include: { floor: { include: { venue: true, building: true } } },
+        data: {
+          floorId: floorSelection.floorIds[0] ?? null,
+          allFloors: floorSelection.allFloors,
+        },
+      });
+      await replaceAssistantFloorAssignments(
+        tx,
+        id,
+        userId,
+        floorSelection.floorIds,
+      );
+      return tx.eventAssistant.findUniqueOrThrow({
+        where: { eventId_userId: { eventId: id, userId } },
+        include: {
+          floor: { include: { venue: true, building: true } },
+          floorAssignments: {
+            include: { floor: { include: { venue: true, building: true } } },
+          },
+        },
       });
     });
   }
@@ -2151,16 +2341,11 @@ class EventsController {
       await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     if (assistant) {
-      const allFloors = d.allFloors === true;
-      const floor = allFloors
-        ? null
-        : await this.db.floor.findFirst({
-            where: { id: String(d.floorId || ""), venue: { eventId: id } },
-          });
-      if (!allFloors && !floor)
-        throw new BadRequestException(
-          "Selecione uma unidade e andar deste evento",
-        );
+      const floorSelection = await resolveAssistantFloorSelection(
+        this.db,
+        id,
+        d,
+      );
       const user = await this.db.user.update({
         where: { id: userId },
         data: {
@@ -2174,8 +2359,17 @@ class EventsController {
       await this.db.$transaction(async (tx) => {
         await tx.eventAssistant.update({
           where: { eventId_userId: { eventId: id, userId } },
-          data: { floorId: floor?.id ?? null, allFloors },
+          data: {
+            floorId: floorSelection.floorIds[0] ?? null,
+            allFloors: floorSelection.allFloors,
+          },
         });
+        await replaceAssistantFloorAssignments(
+          tx,
+          id,
+          userId,
+          floorSelection.floorIds,
+        );
         await tx.assignment.deleteMany({
           where: { participationId: participation.id },
         });
@@ -2193,6 +2387,20 @@ class EventsController {
         participation: { ...participation, assignments: [] },
       };
     }
+    const requestedAdditionalPay = parseAssignmentAdditionalPay(
+      d.additionalTime,
+      d.additionalPayAmount,
+    );
+    if (
+      requestedAdditionalPay.additionalTime &&
+      !space?.hasAdditionalTime
+    )
+      throw new BadRequestException(
+        "O ambiente selecionado não está configurado para tempo adicional.",
+      );
+    const additionalPay = space?.hasAdditionalTime
+      ? requestedAdditionalPay
+      : { additionalTime: false, additionalPayAmount: null };
     const result = await this.db.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: userId },
@@ -2212,6 +2420,7 @@ class EventsController {
             spaceId: space!.id,
             functionId: jobFunction!.id,
             arrivalTime: d.arrivalTime || null,
+            ...additionalPay,
           },
           include: {
             space: {
@@ -2230,6 +2439,7 @@ class EventsController {
             spaceId: space!.id,
             functionId: jobFunction!.id,
             arrivalTime: d.arrivalTime || undefined,
+            ...additionalPay,
           },
           include: {
             space: {
@@ -2373,12 +2583,14 @@ class EventsController {
       event,
       participation.userId,
     );
+    const additionalTime = parseAdditionalTime(b.additionalTime);
     return this.db.assignment.create({
       data: {
         participationId: participation.id,
         spaceId: space.id,
         functionId: fn.id,
         arrivalTime: b.arrivalTime ? String(b.arrivalTime) : undefined,
+        additionalTime,
       },
     });
   }
@@ -2634,10 +2846,12 @@ class EventsController {
     let notificationSent = true;
     if (!before.paymentDone && b.paymentDone) {
       notificationSent = false;
-      const log = await this.db.notificationDelivery.create({
-        data: { eventId: id, userId, type: "PAYMENT", status: "PENDING" },
-      });
+      let notificationId: string | undefined;
       try {
+        const log = await this.db.notificationDelivery.create({
+          data: { eventId: id, userId, type: "PAYMENT", status: "PENDING" },
+        });
+        notificationId = log.id;
         await sendEmail(
           before.user.email,
           `Pagamento realizado: ${before.event.name}`,
@@ -2653,14 +2867,18 @@ Gestão de Concursos`,
         });
         notificationSent = true;
       } catch (e: any) {
-        await this.db.notificationDelivery.update({
-          where: { id: log.id },
-          data: {
-            status: "FAILED",
-            attempts: 1,
-            lastError: String(e?.message || e).slice(0, 500),
-          },
-        });
+        const lastError = String(e?.message || e).slice(0, 500);
+        console.error("Payment saved, but payment notification failed", e);
+        if (notificationId) {
+          try {
+            await this.db.notificationDelivery.update({
+              where: { id: notificationId },
+              data: { status: "FAILED", attempts: 1, lastError },
+            });
+          } catch (logError) {
+            console.error("Failed to record payment notification failure", logError);
+          }
+        }
       }
     }
     const { paymentReceipt, ...paymentStatus } = updated;
@@ -3932,8 +4150,10 @@ class CoordinatorFunctionsController {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const name = String(b.name || "").trim();
     if (!name) throw new BadRequestException("Informe o nome da função.");
-    if (!isSpaceType(b.spaceType))
-      throw new BadRequestException("Selecione um tipo de ambiente válido.");
+    if (!isCoordinatorFunctionSpaceType(b.spaceType))
+      throw new BadRequestException(
+        "Selecione um tipo de ambiente ou escopo válido.",
+      );
     const duplicate = await this.db.coordinatorFunction.findFirst({
       where: {
         coordinatorId: r.user.sub,
@@ -3968,34 +4188,57 @@ class CoordinatorFunctionsController {
     });
     if (duplicate)
       throw new ConflictException("Esta função já existe no catálogo.");
-    if (b.spaceType !== undefined && !isSpaceType(b.spaceType))
-      throw new BadRequestException("Selecione um tipo de ambiente válido.");
-    if (isSpaceType(b.spaceType) && b.spaceType !== fn.spaceType) {
+    if (
+      b.spaceType !== undefined &&
+      !isCoordinatorFunctionSpaceType(b.spaceType)
+    )
+      throw new BadRequestException(
+        "Selecione um tipo de ambiente ou escopo válido.",
+      );
+    if (
+      isCoordinatorFunctionSpaceType(b.spaceType) &&
+      b.spaceType !== fn.spaceType
+    ) {
       const eventFunctions = await this.db.jobFunction.findMany({
         where: { coordinatorFunctionId: functionId },
         select: { id: true },
       });
-      const assigned = eventFunctions.length
-        ? await this.db.assignment.findFirst({
-            where: {
-              functionId: { in: eventFunctions.map((entry) => entry.id) },
-              space: { type: { not: b.spaceType } },
-            },
-            select: { id: true },
-          })
-        : null;
+      const functionIds = eventFunctions.map((entry) => entry.id);
+      const assigned =
+        functionIds.length === 0
+          ? null
+          : b.spaceType === "ANDAR"
+            ? await this.db.assignment.findFirst({
+                where: { functionId: { in: functionIds } },
+                select: { id: true },
+              })
+            : await this.db.assignment.findFirst({
+                where: {
+                  functionId: { in: functionIds },
+                  space: { type: { not: b.spaceType } },
+                },
+                select: { id: true },
+              });
       if (assigned)
         throw new BadRequestException(
           "Não é possível alterar o tipo enquanto houver membros alocados em ambientes incompatíveis.",
         );
     }
-    return this.db.coordinatorFunction.update({
-      where: { id: functionId },
-      data: {
-        name,
-        spaceType: isSpaceType(b.spaceType) ? b.spaceType : undefined,
-        active: typeof b.active === "boolean" ? b.active : undefined,
-      },
+    const active = typeof b.active === "boolean" ? b.active : undefined;
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.coordinatorFunction.update({
+        where: { id: functionId },
+        data: {
+          name,
+          spaceType: isCoordinatorFunctionSpaceType(b.spaceType)
+            ? b.spaceType
+            : undefined,
+          active,
+        },
+      });
+      if (active !== undefined)
+        await synchronizeCoordinatorFunctionEvents(tx, functionId, active);
+      return updated;
     });
   }
   @Delete(":functionId") async remove(
@@ -4003,13 +4246,16 @@ class CoordinatorFunctionsController {
     @Param("functionId") functionId: string,
   ) {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
-    const result = await this.db.coordinatorFunction.updateMany({
-      where: { id: functionId, coordinatorId: r.user.sub },
-      data: { active: false },
+    return this.db.$transaction(async (tx) => {
+      const result = await tx.coordinatorFunction.updateMany({
+        where: { id: functionId, coordinatorId: r.user.sub },
+        data: { active: false },
+      });
+      if (!result.count)
+        throw new NotFoundException("Função não encontrada no catálogo.");
+      await synchronizeCoordinatorFunctionEvents(tx, functionId, false);
+      return { id: functionId, active: false };
     });
-    if (!result.count)
-      throw new NotFoundException("Função não encontrada no catálogo.");
-    return { id: functionId, active: false };
   }
 }
 @Controller("dashboard")
