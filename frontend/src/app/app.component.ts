@@ -2308,7 +2308,7 @@ import Swal from "sweetalert2";
                             (click)="registerFloorRoomStudentCounts(floor)"
                           >
                             <mat-icon>fact_check</mat-icon>
-                            Registrar alunos
+                            Registrar Quantitativo
                           </button>
                           <button
                             mat-icon-button
@@ -6091,7 +6091,7 @@ export class AppComponent {
       )
       .join("");
     const result = await Swal.fire<any>({
-      title: `Registrar alunos - ${this.escapePopupHtml(floor.name)}`,
+      title: `Registrar Quantitativo - ${this.escapePopupHtml(floor.name)}`,
       html: `<p class="room-count-hint">Informe os quantitativos de cada sala. Total considerado: presentes + ausentes + incluídos − transferidos.</p>
         <div class="room-count-table-wrap">
           <table class="room-count-table">
