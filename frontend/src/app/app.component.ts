@@ -7,6 +7,7 @@ import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatExpansionModule } from "@angular/material/expansion";
+import { firstValueFrom, type Observable } from "rxjs";
 import Swal from "sweetalert2";
 
 @Component({
@@ -2156,41 +2157,6 @@ import Swal from "sweetalert2";
                                     min="0"
                                     step="1"
                                     [(ngModel)]="editingSpaceCapacity" /></label
-                                ><label *ngIf="editingSpaceType === 'SALA'"
-                                  >Presentes<input
-                                    name="edit-students-present-{{ space.id }}"
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    [(ngModel)]="editingSpacePresent" /></label
-                                ><label *ngIf="editingSpaceType === 'SALA'"
-                                  >Ausentes<input
-                                    name="edit-students-absent-{{ space.id }}"
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    [(ngModel)]="editingSpaceAbsent" /></label
-                                ><label *ngIf="editingSpaceType === 'SALA'"
-                                  >Incluídos<input
-                                    name="edit-students-included-{{ space.id }}"
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    [(ngModel)]="editingSpaceIncluded" /></label
-                                ><label *ngIf="editingSpaceType === 'SALA'"
-                                  >Transferidos para outras salas<input
-                                    name="edit-students-transferred-{{ space.id }}"
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    [(ngModel)]="editingSpaceTransferred" /></label
-                                ><p
-                                  *ngIf="editingSpaceType === 'SALA'"
-                                  class="room-student-hint"
-                                >
-                                  Total considerado: presentes + ausentes + incluídos −
-                                  transferidos.
-                                </p
                                 ><label
                                   >Adicionar membro à equipe (opcional)<select
                                     name="edit-space-participant-{{ space.id }}"
@@ -2305,17 +2271,6 @@ import Swal from "sweetalert2";
                               ><button
                                 mat-icon-button
                                 type="button"
-                                *ngIf="space.type === 'SALA'"
-                                class="action-icon-button add-icon-action"
-                                [attr.aria-label]="'Registrar quantitativos de alunos da sala ' + space.name"
-                                matTooltip="Registrar presentes, ausentes e movimentações"
-                                matTooltipPosition="above"
-                                (click)="registerRoomStudentCounts(floor, space)"
-                              >
-                                <mat-icon>fact_check</mat-icon></button
-                              ><button
-                                mat-icon-button
-                                type="button"
                                 class="action-icon-button edit-icon-action"
                                 aria-label="Editar ambiente"
                                 matTooltip="Editar ambiente"
@@ -2342,6 +2297,19 @@ import Swal from "sweetalert2";
                         </mat-card-content>
                         </mat-expansion-panel>
                         <div class="structure-header-actions">
+                          <button
+                            mat-button
+                            type="button"
+                            *ngIf="floorRoomSpaces(floor).length"
+                            class="secondary-action floor-student-count-action header-action"
+                            [attr.aria-label]="'Registrar quantitativos das salas do andar ' + floor.name"
+                            matTooltip="Registrar quantitativos de todas as salas deste andar"
+                            matTooltipPosition="above"
+                            (click)="registerFloorRoomStudentCounts(floor)"
+                          >
+                            <mat-icon>fact_check</mat-icon>
+                            Registrar alunos
+                          </button>
                           <button
                             mat-icon-button
                             type="button"
@@ -3240,10 +3208,6 @@ export class AppComponent {
   editingSpaceType = "SALA";
   editingSpaceStaff = 0;
   editingSpaceCapacity = 0;
-  editingSpacePresent = 0;
-  editingSpaceAbsent = 0;
-  editingSpaceIncluded = 0;
-  editingSpaceTransferred = 0;
   editingSpaceParticipantId = "";
   editingFunctionId: string | null = null;
   editingFunctionPay: number | null = null;
@@ -3499,6 +3463,9 @@ export class AppComponent {
           ),
         ];
   }
+  floorRoomSpaces(floor: any) {
+    return this.floorSpaces(floor).filter((space: any) => space.type === "SALA");
+  }
   get availableSpaces() {
     return (this.selected?.venues || []).flatMap((venue: any) =>
       (venue.buildings || []).flatMap((building: any) =>
@@ -3715,6 +3682,195 @@ export class AppComponent {
       },
     });
     return result.isConfirmed ? result.value || null : null;
+  }
+  private async multiFormPopup(
+    title: string,
+    fields: any[],
+  ): Promise<Record<string, string>[] | null> {
+    const renderField = (field: any, rowIndex: number) => {
+      const label = this.escapePopupHtml(field.label);
+      const id = `multi-popup-${rowIndex}-${field.name}`;
+      let control: string;
+      if (field.type === "select") {
+        const placeholder = field.placeholder
+          ? `<option value="" ${field.required ? "disabled" : ""} selected>${this.escapePopupHtml(field.placeholder)}</option>`
+          : "";
+        const options = (field.options || [])
+          .map(
+            (option: any) =>
+              `<option value="${this.escapePopupHtml(option.value)}">${this.escapePopupHtml(option.label)}</option>`,
+          )
+          .join("");
+        control = `<label class="swal-form-label" for="${id}">${label}</label><select id="${id}" class="swal2-select" data-field-name="${field.name}" ${field.required ? "required" : ""}>${placeholder}${options}</select>`;
+      } else {
+        control = `<label class="swal-form-label" for="${id}">${label}</label><input id="${id}" class="swal2-input${field.uppercase ? " hierarchy-name" : ""}" type="${field.type || "text"}" data-field-name="${field.name}" ${field.inputmode ? `inputmode="${this.escapePopupHtml(field.inputmode)}"` : ""} ${Number.isInteger(field.maxlength) ? `maxlength="${field.maxlength}"` : ""} placeholder="${this.escapePopupHtml(field.placeholder || "")}" value="${this.escapePopupHtml(field.value ?? "")}" ${field.required ? "required" : ""} ${field.type === "number" ? `min="${field.min ?? 0}" step="${field.step || "any"}"` : ""}>`;
+      }
+      return `<div class="multi-form-field" data-field-wrapper="${field.name}">${control}</div>`;
+    };
+    const renderRow = (rowIndex: number) =>
+      `<section class="multi-form-row"><div class="multi-form-row-heading"><strong>Cadastro ${rowIndex + 1}</strong><button type="button" class="multi-form-remove-row" aria-label="Remover cadastro">Remover</button></div><div class="multi-form-fields">${fields.map((field) => renderField(field, rowIndex)).join("")}</div></section>`;
+    let nextRowIndex = 1;
+    const result = await Swal.fire<Record<string, string>[]>({
+      title,
+      html: `<div class="multi-form-popup"><div class="multi-form-rows">${renderRow(0)}</div><button type="button" class="multi-form-add-row">+ Adicionar outra linha</button></div>`,
+      customClass: {
+        popup: "swal-form-popup multi-form-popup-modal",
+        confirmButton: "save-action",
+        cancelButton: "cancel-action",
+      },
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: "Salvar tudo",
+      cancelButtonText: "Cancelar",
+      didOpen: () => {
+        const rowsContainer = document.querySelector<HTMLElement>(
+          ".swal2-popup .multi-form-rows",
+        );
+        const attachVisibilityHandlers = (row: HTMLElement) => {
+          for (const field of fields) {
+            if (!field.visibleWhen) continue;
+            const source = row.querySelector<HTMLSelectElement | HTMLInputElement>(
+              `[data-field-name="${field.visibleWhen.field}"]`,
+            );
+            const wrapper = row.querySelector<HTMLElement>(
+              `[data-field-wrapper="${field.name}"]`,
+            );
+            const updateVisibility = () => {
+              if (wrapper)
+                wrapper.hidden = source?.value !== field.visibleWhen.value;
+            };
+            source?.addEventListener("change", updateVisibility);
+            updateVisibility();
+          }
+        };
+        rowsContainer
+          ?.querySelectorAll<HTMLElement>(".multi-form-row")
+          .forEach(attachVisibilityHandlers);
+        document
+          .querySelector<HTMLButtonElement>(".multi-form-add-row")
+          ?.addEventListener("click", () => {
+            rowsContainer?.insertAdjacentHTML(
+              "beforeend",
+              renderRow(nextRowIndex++),
+            );
+            const newRow = rowsContainer?.lastElementChild;
+            if (newRow instanceof HTMLElement)
+              attachVisibilityHandlers(newRow);
+          });
+        rowsContainer?.addEventListener("click", (event) => {
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) return;
+          const removeButton = target.closest(".multi-form-remove-row");
+          if (!removeButton || rowsContainer.childElementCount <= 1) return;
+          removeButton.closest(".multi-form-row")?.remove();
+        });
+        document
+          .querySelector<HTMLInputElement>(
+            ".swal2-popup .multi-form-row .swal2-input, .swal2-popup .multi-form-row .swal2-select",
+          )
+          ?.focus();
+      },
+      preConfirm: () => {
+        const rowsContainer = document.querySelector<HTMLElement>(
+          ".swal2-popup .multi-form-rows",
+        );
+        const rowElements = Array.from(
+          rowsContainer?.querySelectorAll<HTMLElement>(".multi-form-row") || [],
+        );
+        if (!rowElements.length) {
+          Swal.showValidationMessage("Adicione ao menos uma linha.");
+          return false;
+        }
+        const validValues: Record<string, string>[] = [];
+        for (const [rowIndex, row] of rowElements.entries()) {
+          const rowValues: Record<string, string> = {};
+          let validRow = true;
+          for (const field of fields) {
+            const element = row.querySelector<
+              HTMLInputElement | HTMLSelectElement
+            >(`[data-field-name="${field.name}"]`);
+            const value = String(element?.value || "").trim();
+            const isHidden =
+              row.querySelector<HTMLElement>(
+                `[data-field-wrapper="${field.name}"]`,
+              )?.hidden || false;
+            if (field.required && !value && !isHidden) {
+              Swal.showValidationMessage(
+                `Preencha o campo ${field.label.toLowerCase()} na linha ${rowIndex + 1}.`,
+              );
+              validRow = false;
+              break;
+            }
+            if (field.type === "number" && value !== "") {
+              const numberValue = Number(value);
+              if (
+                !Number.isFinite(numberValue) ||
+                numberValue < Number(field.min ?? 0) ||
+                (field.integer && !Number.isInteger(numberValue))
+              ) {
+                Swal.showValidationMessage(
+                  `${field.label} deve ser um número válido${field.integer ? " inteiro" : ""} e no mínimo ${field.min ?? 0}.`,
+                );
+                validRow = false;
+                break;
+              }
+            }
+            rowValues[field.name] = value;
+          }
+          if (!validRow) return false;
+          validValues.push(rowValues);
+        }
+        for (const field of fields.filter((item) => item.unique)) {
+          const existing = new Set(
+            (field.existingValues || []).map((value: any) =>
+              String(value ?? "")
+                .trim()
+                .toLocaleLowerCase(),
+            ),
+          );
+          const seen = new Set<string>();
+          for (let index = 0; index < validValues.length; index++) {
+            const value = String(validValues[index][field.name] || "")
+              .trim()
+              .toLocaleLowerCase();
+            if (!value) continue;
+            if (existing.has(value) || seen.has(value)) {
+              Swal.showValidationMessage(
+                `${field.label} não pode se repetir nem já estar cadastrado (linha ${index + 1}).`,
+              );
+              return false;
+            }
+            seen.add(value);
+          }
+        }
+        return validValues;
+      },
+    });
+    return result.isConfirmed ? result.value || null : null;
+  }
+  private async createRowsSequentially<T>(
+    rows: Record<string, string>[],
+    entityName: string,
+    request: (values: Record<string, string>) => Observable<T>,
+  ): Promise<T[] | null> {
+    const created: T[] = [];
+    for (const values of rows) {
+      try {
+        created.push(await firstValueFrom(request(values)));
+      } catch (error) {
+        const progress =
+          created.length === 0
+            ? "Nenhum item foi criado."
+            : `${created.length} ${created.length === 1 ? "item foi criado" : "itens foram criados"} antes da falha.`;
+        this.refreshSelectedEvent();
+        this.showError(
+          error,
+          `Não foi possível concluir o cadastro de ${entityName}. ${progress}`,
+        );
+        return null;
+      }
+    }
+    return created;
   }
   navigate(
     section:
@@ -5494,33 +5650,38 @@ export class AppComponent {
       });
   }
   async addBuilding(venue: any) {
-    const values = await this.formPopup(`Adicionar prédio em ${venue.name}`, [
+    const values = await this.multiFormPopup(`Adicionar prédios em ${venue.name}`, [
       {
         name: "name",
         label: "Nome do prédio",
         placeholder: "Ex.: Prédio A",
         required: true,
         uppercase: true,
+        unique: true,
+        existingValues: (venue.buildings || []).map((building: any) => building.name),
       },
     ]);
     if (!values) return;
-    this.http
-      .post<any>(
-        `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings`,
-        { name: values.name },
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: (r) => {
-          venue.buildings = [...(venue.buildings || []), { ...r, floors: [] }];
-          this.refreshSelectedEvent();
-          this.successAlert(
-            "Prédio cadastrado",
-            `${r.name} foi adicionado a ${venue.name}.`,
-          );
-        },
-        error: (e) => this.showError(e, "Não foi possível cadastrar o prédio."),
-      });
+    const created = await this.createRowsSequentially(
+      values,
+      "prédios",
+      (row) =>
+        this.http.post<any>(
+          `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings`,
+          { name: row.name },
+          { headers: this.headers() },
+        ),
+    );
+    if (!created) return;
+    venue.buildings = [
+      ...(venue.buildings || []),
+      ...created.map((building) => ({ ...building, floors: [] })),
+    ];
+    this.refreshSelectedEvent();
+    this.successAlert(
+      "Prédios cadastrados",
+      `${created.length} ${created.length === 1 ? "prédio foi adicionado" : "prédios foram adicionados"} a ${venue.name}.`,
+    );
   }
   editBuilding(building: any) {
     this.editingBuildingId = building.id;
@@ -5578,8 +5739,8 @@ export class AppComponent {
       });
   }
   async addFloor(building: any) {
-    const values = await this.formPopup(
-      `Adicionar andar / pavimento em ${building.name}`,
+    const values = await this.multiFormPopup(
+      `Adicionar andares / pavimentos em ${building.name}`,
       [
         {
           name: "name",
@@ -5587,29 +5748,39 @@ export class AppComponent {
           placeholder: "Ex.: 1º andar",
           required: true,
           uppercase: true,
+          unique: true,
+          existingValues: (building.floors || []).map((floor: any) => floor.name),
         },
-        { name: "code", label: "Código do pavimento", placeholder: "Ex.: A01" },
+        {
+          name: "code",
+          label: "Código do pavimento",
+          placeholder: "Ex.: A01",
+          unique: true,
+          existingValues: (building.floors || []).map((floor: any) => floor.code),
+        },
       ],
     );
     if (!values) return;
-    this.http
-      .post<any>(
-        `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors`,
-        { name: values.name, code: values.code || undefined },
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: (r) => {
-          building.floors = [...(building.floors || []), { ...r, spaces: [] }];
-          this.refreshSelectedEvent();
-          this.successAlert(
-            "Andar / pavimento cadastrado",
-            `${r.name} foi adicionado a ${building.name}.`,
-          );
-        },
-        error: (e) =>
-          this.showError(e, "Não foi possível cadastrar o andar / pavimento."),
-      });
+    const created = await this.createRowsSequentially(
+      values,
+      "andares / pavimentos",
+      (row) =>
+        this.http.post<any>(
+          `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors`,
+          { name: row.name, code: row.code || undefined },
+          { headers: this.headers() },
+        ),
+    );
+    if (!created) return;
+    building.floors = [
+      ...(building.floors || []),
+      ...created.map((floor) => ({ ...floor, spaces: [] })),
+    ];
+    this.refreshSelectedEvent();
+    this.successAlert(
+      "Andares / pavimentos cadastrados",
+      `${created.length} ${created.length === 1 ? "andar foi adicionado" : "andares foram adicionados"} a ${building.name}.`,
+    );
   }
   editFloor(floor: any) {
     this.editingFloorId = floor.id;
@@ -5672,13 +5843,15 @@ export class AppComponent {
       });
   }
   async addSpace(floor: any) {
-    const values = await this.formPopup(`Adicionar ambiente em ${floor.name}`, [
+    const values = await this.multiFormPopup(`Adicionar ambientes em ${floor.name}`, [
       {
         name: "name",
         label: "Nome do ambiente",
         placeholder: "Ex.: Sala 101",
         required: true,
         uppercase: true,
+        unique: true,
+        existingValues: this.floorSpaces(floor).map((space: any) => space.name),
       },
       {
         name: "type",
@@ -5699,6 +5872,7 @@ export class AppComponent {
         min: 0,
         step: 1,
         value: 0,
+        integer: true,
         visibleWhen: { field: "type", value: "SALA" },
       },
       {
@@ -5707,6 +5881,7 @@ export class AppComponent {
         type: "number",
         min: 0,
         step: 1,
+        integer: true,
       },
       {
         name: "participationId",
@@ -5719,99 +5894,168 @@ export class AppComponent {
             value: p.id,
             label: p.user?.name || "Membro da equipe",
           })),
+        unique: true,
       },
     ]);
     if (!values) return;
-    this.http
-      .post<any>(
-        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces`,
-        {
-          name: values.name,
-          type: values.type,
-          requiredStaff:
-            values.requiredStaff === "" ? 0 : Number(values.requiredStaff),
-          studentCapacity:
-            values.type === "SALA" ? Number(values.studentCapacity || 0) : 0,
-          participationId: values.participationId || undefined,
-        },
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: (r) => {
-          floor.spaces = [...(floor.spaces || []), r];
-          this.refreshSelectedEvent();
-          this.successAlert(
-            "Ambiente cadastrado",
-            `${r.name} foi adicionado a ${floor.name}.${values.participationId ? " A alocação do membro da equipe também foi criada." : ""}`,
-          );
-        },
-        error: (e) =>
-          this.showError(e, "Não foi possível cadastrar o ambiente."),
-      });
-  }
-  async registerRoomStudentCounts(floor: any, space: any) {
-    const values = await this.formPopup(
-      `Registrar alunos - ${space.name}`,
-      [
-        {
-          name: "studentsPresent",
-          label: "Presentes",
-          type: "number",
-          min: 0,
-          step: 1,
-          value: space.studentsPresent || 0,
-        },
-        {
-          name: "studentsAbsent",
-          label: "Ausentes",
-          type: "number",
-          min: 0,
-          step: 1,
-          value: space.studentsAbsent || 0,
-        },
-        {
-          name: "studentsIncluded",
-          label: "Incluídos",
-          type: "number",
-          min: 0,
-          step: 1,
-          value: space.studentsIncluded || 0,
-        },
-        {
-          name: "studentsTransferred",
-          label: "Transferidos para outras salas",
-          type: "number",
-          min: 0,
-          step: 1,
-          value: space.studentsTransferred || 0,
-        },
-      ],
+    const created = await this.createRowsSequentially(
+      values,
+      "ambientes",
+      (row) =>
+        this.http.post<any>(
+          `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces`,
+          {
+            name: row.name,
+            type: row.type,
+            requiredStaff:
+              row.requiredStaff === "" ? 0 : Number(row.requiredStaff),
+            studentCapacity:
+              row.type === "SALA" ? Number(row.studentCapacity || 0) : 0,
+            participationId: row.participationId || undefined,
+          },
+          { headers: this.headers() },
+        ),
     );
-    if (!values) return;
+    if (!created) return;
+    floor.spaces = [...(floor.spaces || []), ...created];
+    this.refreshSelectedEvent();
+    const assignmentsCreated = values.some((row) => row.participationId);
+    this.successAlert(
+      "Ambientes cadastrados",
+      `${created.length} ${created.length === 1 ? "ambiente foi adicionado" : "ambientes foram adicionados"} a ${floor.name}.${assignmentsCreated ? " As alocações selecionadas também foram criadas." : ""}`,
+    );
+  }
+  async registerFloorRoomStudentCounts(floor: any) {
+    const rooms = this.floorRoomSpaces(floor);
+    if (!rooms.length) return;
+    const countFields = [
+      { key: "studentsPresent", label: "Presentes" },
+      { key: "studentsAbsent", label: "Ausentes" },
+      { key: "studentsIncluded", label: "Incluídos" },
+      { key: "studentsTransferred", label: "Transferidos" },
+    ] as const;
+    const inputId = (spaceId: string, field: string) =>
+      `floor-room-${spaceId}-${field}`;
+    const rows = rooms
+      .map(
+        (space: any) => `<tr>
+          <th scope="row">${this.escapePopupHtml(space.name)}</th>
+          <td class="number">${Number(space.studentCapacity || 0) || "—"}</td>
+          ${countFields
+            .map(
+              ({ key }) => `<td>
+                <input
+                  id="${this.escapePopupHtml(inputId(space.id, key))}"
+                  class="room-count-input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="${Number(space[key] || 0)}"
+                  aria-label="${this.escapePopupHtml(`${space.name} - ${countFields.find((field) => field.key === key)?.label}`)}"
+                >
+              </td>`,
+            )
+            .join("")}
+        </tr>`,
+      )
+      .join("");
+    const result = await Swal.fire<any>({
+      title: `Registrar alunos - ${this.escapePopupHtml(floor.name)}`,
+      html: `<p class="room-count-hint">Informe os quantitativos de cada sala. Total considerado: presentes + ausentes + incluídos − transferidos.</p>
+        <div class="room-count-table-wrap">
+          <table class="room-count-table">
+            <thead>
+              <tr>
+                <th scope="col">Sala</th>
+                <th scope="col">Capacidade</th>
+                <th scope="col">Presentes</th>
+                <th scope="col">Ausentes</th>
+                <th scope="col">Incluídos</th>
+                <th scope="col">Transferidos</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`,
+      customClass: {
+        popup: "swal-form-popup floor-room-count-popup",
+        confirmButton: "save-action",
+        cancelButton: "cancel-action",
+      },
+      showCancelButton: true,
+      confirmButtonText: "Salvar quantitativos",
+      cancelButtonText: "Cancelar",
+      focusConfirm: false,
+      didOpen: () =>
+        document
+          .querySelector<HTMLInputElement>(
+            ".floor-room-count-popup .room-count-input",
+          )
+          ?.focus(),
+      preConfirm: () => {
+        const entries: any[] = [];
+        for (const space of rooms) {
+          const counts: Record<string, number> = {};
+          for (const field of countFields) {
+            const input = document.getElementById(
+              inputId(space.id, field.key),
+            ) as HTMLInputElement | null;
+            const value = Number(input?.value.trim() || 0);
+            if (
+              !Number.isSafeInteger(value) ||
+              value < 0 ||
+              value > 2147483647
+            ) {
+              Swal.showValidationMessage(
+                `${field.label} em ${this.escapePopupHtml(space.name)} deve ser um inteiro igual ou maior que zero.`,
+              );
+              return false;
+            }
+            counts[field.key] = value;
+          }
+          if (
+            counts["studentsPresent"] +
+              counts["studentsAbsent"] +
+              counts["studentsIncluded"] -
+              counts["studentsTransferred"] <
+            0
+          ) {
+            Swal.showValidationMessage(
+              `Em ${this.escapePopupHtml(space.name)}, transferidos não pode superar o total de alunos.`,
+            );
+            return false;
+          }
+          entries.push({ spaceId: space.id, ...counts });
+        }
+        return entries;
+      },
+    });
+    if (!result.isConfirmed || !Array.isArray(result.value)) return;
     this.http
-      .put<any>(
-        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces/${space.id}/student-counts`,
-        {
-          studentsPresent: Number(values.studentsPresent || 0),
-          studentsAbsent: Number(values.studentsAbsent || 0),
-          studentsIncluded: Number(values.studentsIncluded || 0),
-          studentsTransferred: Number(values.studentsTransferred || 0),
-        },
+      .put<any[]>(
+        `${this.api}/events/${this.selected.id}/floors/${floor.id}/student-counts`,
+        { rooms: result.value },
         { headers: this.headers() },
       )
       .subscribe({
-        next: (result) => {
-          Object.assign(space, result);
+        next: (updatedRooms) => {
+          const roomById = new Map(
+            updatedRooms.map((space) => [space.id, space]),
+          );
+          for (const space of rooms) {
+            const updated = roomById.get(space.id);
+            if (updated) Object.assign(space, updated);
+          }
           this.refreshSelectedEvent();
           this.successAlert(
             "Quantitativos registrados",
-            `Os dados de alunos da sala ${space.name} foram atualizados.`,
+            `Os dados das ${rooms.length} salas do andar ${floor.name} foram atualizados.`,
           );
         },
         error: (error) =>
           this.showError(
             error,
-            "Não foi possível registrar os quantitativos da sala.",
+            "Não foi possível registrar os quantitativos das salas.",
           ),
       });
   }
@@ -5821,10 +6065,6 @@ export class AppComponent {
     this.editingSpaceType = space.type;
     this.editingSpaceStaff = space.requiredStaff;
     this.editingSpaceCapacity = space.studentCapacity || 0;
-    this.editingSpacePresent = space.studentsPresent || 0;
-    this.editingSpaceAbsent = space.studentsAbsent || 0;
-    this.editingSpaceIncluded = space.studentsIncluded || 0;
-    this.editingSpaceTransferred = space.studentsTransferred || 0;
     this.editingSpaceParticipantId = "";
   }
   cancelEditSpace() {
@@ -5832,10 +6072,6 @@ export class AppComponent {
     this.editingSpaceName = "";
     this.editingSpaceStaff = 0;
     this.editingSpaceCapacity = 0;
-    this.editingSpacePresent = 0;
-    this.editingSpaceAbsent = 0;
-    this.editingSpaceIncluded = 0;
-    this.editingSpaceTransferred = 0;
     this.editingSpaceParticipantId = "";
   }
   saveSpace(floor: any, space: any) {
@@ -5844,10 +6080,6 @@ export class AppComponent {
       type: this.editingSpaceType,
       requiredStaff: Number(this.editingSpaceStaff),
       studentCapacity: Number(this.editingSpaceCapacity),
-      studentsPresent: Number(this.editingSpacePresent),
-      studentsAbsent: Number(this.editingSpaceAbsent),
-      studentsIncluded: Number(this.editingSpaceIncluded),
-      studentsTransferred: Number(this.editingSpaceTransferred),
       participationId: this.editingSpaceParticipantId || undefined,
     };
     this.http

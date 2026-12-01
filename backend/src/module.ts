@@ -1567,40 +1567,67 @@ class EventsController {
       return updated;
     });
   }
-  @Put(":id/floors/:floorId/spaces/:spaceId/student-counts")
-  async updateRoomStudentCounts(
+  @Put(":id/floors/:floorId/student-counts")
+  async updateFloorRoomStudentCounts(
     @Req() r: any,
     @Param("id") id: string,
     @Param("floorId") floorId: string,
-    @Param("spaceId") spaceId: string,
     @Body() b: any,
   ) {
     await this.api.scoped(r.user, id);
-    const space = await this.db.space.findFirst({
-      where: { id: spaceId, floorId, floor: { venue: { eventId: id } } },
+    const floor = await this.db.floor.findFirst({
+      where: { id: floorId, venue: { eventId: id } },
     });
-    if (!space) throw new ForbiddenException("Ambiente não pertence ao andar");
-    if (space.type !== "SALA")
+    if (!floor) throw new ForbiddenException("Andar não pertence ao evento");
+    if (!Array.isArray(b?.rooms))
+      throw new BadRequestException("Informe os quantitativos de cada sala.");
+    const rooms = await this.db.space.findMany({
+      where: { floorId, type: "SALA" },
+    });
+    if (b.rooms.length !== rooms.length)
       throw new BadRequestException(
-        "Os quantitativos de alunos só podem ser registrados em uma sala.",
+        "Envie os quantitativos de todas as salas deste andar.",
       );
-    const studentCounts = parseRoomStudentCounts(
-      { ...b, studentCapacity: space.studentCapacity },
-      space,
+    const roomsById = new Map(rooms.map((space) => [space.id, space]));
+    const entriesById = new Map<string, any>();
+    for (const entry of b.rooms) {
+      const spaceId = String(entry?.spaceId || "");
+      if (!roomsById.has(spaceId) || entriesById.has(spaceId))
+        throw new BadRequestException(
+          "A lista contém uma sala inválida ou duplicada.",
+        );
+      entriesById.set(spaceId, entry);
+    }
+    const updates = rooms.map((space) => {
+      const entry = entriesById.get(space.id);
+      if (!entry)
+        throw new BadRequestException(
+          "Envie os quantitativos de todas as salas deste andar.",
+        );
+      const counts = parseRoomStudentCounts(
+        { ...entry, studentCapacity: space.studentCapacity },
+        space,
+      );
+      if (roomStudentOccupancy(counts) < 0)
+        throw new BadRequestException(
+          `Em ${space.name}, transferidos não pode superar o total de alunos.`,
+        );
+      return { spaceId: space.id, counts };
+    });
+    if (!updates.length) return [];
+    return this.db.$transaction(
+      updates.map(({ spaceId, counts }) =>
+        this.db.space.update({
+          where: { id: spaceId },
+          data: {
+            studentsPresent: counts.studentsPresent,
+            studentsAbsent: counts.studentsAbsent,
+            studentsIncluded: counts.studentsIncluded,
+            studentsTransferred: counts.studentsTransferred,
+          },
+        }),
+      ),
     );
-    if (roomStudentOccupancy(studentCounts) < 0)
-      throw new BadRequestException(
-        "O número de transferidos não pode superar o total de alunos da sala.",
-      );
-    return this.db.space.update({
-      where: { id: spaceId },
-      data: {
-        studentsPresent: studentCounts.studentsPresent,
-        studentsAbsent: studentCounts.studentsAbsent,
-        studentsIncluded: studentCounts.studentsIncluded,
-        studentsTransferred: studentCounts.studentsTransferred,
-      },
-    });
   }
   @Delete(":id/floors/:floorId/spaces/:spaceId") async deleteSpace(
     @Req() r: any,

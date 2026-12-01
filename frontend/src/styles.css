@@ -1354,12 +1354,6 @@ input:focus {
 .space-edit-form label {
   margin: 0;
 }
-.room-student-hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: #64716a;
-  font-size: 12px;
-}
 .room-student-summary {
   display: flex;
   flex-wrap: wrap;
@@ -1972,6 +1966,74 @@ input:focus {
   overflow: hidden;
   box-sizing: border-box;
 }
+.multi-form-popup-modal {
+  width: min(920px, calc(100vw - 24px)) !important;
+}
+.multi-form-popup-modal .swal2-html-container {
+  max-height: min(68vh, 680px);
+}
+.multi-form-rows {
+  display: grid;
+  gap: 12px;
+}
+.multi-form-row {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dfe8e2;
+  border-radius: 10px;
+  background: #f8faf9;
+}
+.multi-form-row-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  color: #34443a;
+  font-size: 14px;
+}
+.multi-form-remove-row,
+.multi-form-add-row {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  cursor: pointer;
+}
+.multi-form-remove-row {
+  color: #b42318;
+}
+.multi-form-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  column-gap: 16px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.multi-form-fields .swal2-input,
+.multi-form-fields .swal2-select {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px;
+  margin: 3px 0 8px !important;
+  box-sizing: border-box;
+}
+.multi-form-field[hidden] {
+  display: none !important;
+}
+.multi-form-add-row {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  border-style: dashed;
+  color: #286343;
+  font-weight: 600;
+}
 .swal-form-popup .swal2-title {
   padding: 0 8px;
   overflow-wrap: anywhere;
@@ -1983,6 +2045,56 @@ input:focus {
   overflow-x: hidden;
   overflow-y: auto;
   box-sizing: border-box;
+}
+.floor-room-count-popup {
+  width: min(1100px, calc(100vw - 24px)) !important;
+}
+.floor-room-count-popup .swal2-html-container {
+  max-height: min(70vh, 720px);
+  overflow-x: auto;
+}
+.room-count-hint {
+  margin: 0 0 12px;
+  color: #526179;
+  font-size: 13px;
+  text-align: left;
+}
+.room-count-table-wrap {
+  max-height: min(60vh, 620px);
+  overflow: auto;
+  width: 100%;
+}
+.room-count-table {
+  border-collapse: collapse;
+  min-width: 860px;
+  width: 100%;
+  font-size: 12px;
+}
+.room-count-table th,
+.room-count-table td {
+  border: 1px solid #cbd5e1;
+  padding: 6px;
+}
+.room-count-table th {
+  background: #eef2f7;
+  text-align: left;
+}
+.room-count-table th:not(:first-child),
+.room-count-table td.number {
+  text-align: center;
+}
+.room-count-table .room-count-input {
+  width: 84px;
+  padding: 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font: inherit;
+}
+.floor-student-count-action {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
 }
 .swal-form-fields,
 .swal-mailbag-form {
@@ -3363,6 +3475,24 @@ canvas {
   .location-panel .venue-description,
   .location-panel .structure-description {
     display: none;
+  }
+}
+@media (min-width: 901px) {
+  .location-panel .floor-entry > .structure-header {
+    padding-right: 340px !important;
+  }
+}
+@media (max-width: 900px) {
+  .location-panel .floor-entry > .structure-header {
+    flex-wrap: wrap !important;
+    padding-right: 16px !important;
+  }
+  .location-panel .floor-entry-wrap > .structure-header-actions {
+    position: static !important;
+    width: 100% !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 8px 12px !important;
   }
 }
 
