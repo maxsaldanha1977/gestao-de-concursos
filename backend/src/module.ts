@@ -1451,6 +1451,11 @@ class EventsController {
         });
       return tx.space.findUniqueOrThrow({
         where: { id: space.id },
+        include: {
+          assignments: {
+            include: { function: true },
+          },
+        },
       });
     });
   }

@@ -3296,6 +3296,60 @@ export class AppComponent {
       );
     });
   }
+  private reconcileArrayById(current: any[], incoming: any[]) {
+    const existingById = new Map(
+      current
+        .filter((item) => item && typeof item === "object" && item.id != null)
+        .map((item) => [item.id, item]),
+    );
+    return incoming.map((item) => {
+      if (!item || typeof item !== "object" || item.id == null) return item;
+      const existing = existingById.get(item.id);
+      if (!existing) return item;
+      this.reconcileObjectInPlace(existing, item);
+      return existing;
+    });
+  }
+  private reconcileObjectInPlace(target: any, source: any) {
+    for (const [key, value] of Object.entries(source)) {
+      const current = target[key];
+      if (Array.isArray(value)) {
+        target[key] = this.reconcileArrayById(
+          Array.isArray(current) ? current : [],
+          value,
+        );
+      } else if (
+        value &&
+        typeof value === "object" &&
+        !(value instanceof Date)
+      ) {
+        if (current && typeof current === "object" && !Array.isArray(current))
+          this.reconcileObjectInPlace(current, value);
+        else target[key] = value;
+      } else {
+        target[key] = value;
+      }
+    }
+  }
+  private reconcileEvents(events: any[]) {
+    this.events = this.reconcileArrayById(
+      this.events,
+      this.sortEventsByDate(Array.isArray(events) ? events : []),
+    );
+    const selected = this.selected;
+    if (!selected) return;
+    const updatedSelected = this.events.find(
+      (event) => event.id === selected.id,
+    );
+    if (!updatedSelected) return;
+    if (updatedSelected !== selected) {
+      this.reconcileObjectInPlace(selected, updatedSelected);
+      this.events = this.events.map((event) =>
+        event.id === selected.id ? selected : event,
+      );
+    }
+    this.selected = selected;
+  }
   eventShiftTimes(
     schedule: any,
     shiftName: "morning" | "afternoon",
@@ -3852,23 +3906,26 @@ export class AppComponent {
     rows: Record<string, string>[],
     entityName: string,
     request: (values: Record<string, string>) => Observable<T>,
+    onCreated: (created: T, values: Record<string, string>) => void,
   ): Promise<T[] | null> {
     const created: T[] = [];
     for (const values of rows) {
+      let result: T;
       try {
-        created.push(await firstValueFrom(request(values)));
+        result = await firstValueFrom(request(values));
       } catch (error) {
         const progress =
           created.length === 0
             ? "Nenhum item foi criado."
             : `${created.length} ${created.length === 1 ? "item foi criado" : "itens foram criados"} antes da falha.`;
-        this.refreshSelectedEvent();
         this.showError(
           error,
           `Não foi possível concluir o cadastro de ${entityName}. ${progress}`,
         );
         return null;
       }
+      created.push(result);
+      onCreated(result, values);
     }
     return created;
   }
@@ -4150,14 +4207,17 @@ export class AppComponent {
       .get<any[]>(`${this.api}/events`, { headers: this.headers() })
       .subscribe({
         next: (r) => {
-          this.events = this.sortEventsByDate(Array.isArray(r) ? r : []);
+          const selectedEventId = this.selected?.id;
+          this.reconcileEvents(r);
           if (this.user?.role === "COORDENADOR")
             this.loadParticipantRoster();
-          if (this.selected)
-            this.selected =
-              this.events.find((e) => e.id === this.selected.id) ||
-              this.selected;
-          else {
+          if (selectedEventId) {
+            if (!this.events.some((event) => event.id === selectedEventId)) {
+              this.selected = null;
+              this.dashboard = null;
+              localStorage.removeItem("selectedEventId");
+            }
+          } else {
             const savedEventId = localStorage.getItem("selectedEventId");
             if (savedEventId) {
               const event = this.events.find((e) => e.id === savedEventId);
@@ -4703,14 +4763,38 @@ export class AppComponent {
       .get<any[]>(`${this.api}/events`, { headers: this.headers() })
       .subscribe({
         next: (events) => {
-          this.events = this.sortEventsByDate(Array.isArray(events) ? events : []);
+          if (this.selected?.id !== eventId) {
+            this.reconcileEvents(events);
+            return;
+          }
+          this.reconcileEvents(events);
           const updatedEvent = this.events.find((event) => event.id === eventId);
-          if (updatedEvent) this.openEvent(updatedEvent);
-          else {
+          if (!updatedEvent) {
             this.selected = null;
             this.dashboard = null;
             localStorage.removeItem("selectedEventId");
+            return;
           }
+          this.loadMailbags();
+          if (this.user?.role === "COORDENADOR") this.loadNotifications();
+          this.http
+            .get<any>(`${this.api}/events/${eventId}/dashboard`, {
+              headers: this.headers(),
+            })
+            .subscribe({
+              next: (dashboard) => {
+                if (this.selected?.id === eventId) {
+                  this.dashboard = dashboard;
+                  this.loadingDashboard = false;
+                }
+              },
+              error: (e) => {
+                if (this.selected?.id === eventId) {
+                  this.loadingDashboard = false;
+                  this.showError(e, "Não foi possível atualizar o resumo do evento.");
+                }
+              },
+            });
         },
         error: (e) => this.showError(e, "Não foi possível atualizar os dados do evento."),
       });
@@ -5650,6 +5734,7 @@ export class AppComponent {
       });
   }
   async addBuilding(venue: any) {
+    const eventId = this.selected.id;
     const values = await this.multiFormPopup(`Adicionar prédios em ${venue.name}`, [
       {
         name: "name",
@@ -5667,17 +5752,18 @@ export class AppComponent {
       "prédios",
       (row) =>
         this.http.post<any>(
-          `${this.api}/events/${this.selected.id}/venues/${venue.id}/buildings`,
+          `${this.api}/events/${eventId}/venues/${venue.id}/buildings`,
           { name: row.name },
           { headers: this.headers() },
         ),
+      (building) => {
+        venue.buildings = [
+          ...(venue.buildings || []),
+          { ...building, floors: [] },
+        ];
+      },
     );
     if (!created) return;
-    venue.buildings = [
-      ...(venue.buildings || []),
-      ...created.map((building) => ({ ...building, floors: [] })),
-    ];
-    this.refreshSelectedEvent();
     this.successAlert(
       "Prédios cadastrados",
       `${created.length} ${created.length === 1 ? "prédio foi adicionado" : "prédios foram adicionados"} a ${venue.name}.`,
@@ -5739,6 +5825,7 @@ export class AppComponent {
       });
   }
   async addFloor(building: any) {
+    const eventId = this.selected.id;
     const values = await this.multiFormPopup(
       `Adicionar andares / pavimentos em ${building.name}`,
       [
@@ -5766,17 +5853,18 @@ export class AppComponent {
       "andares / pavimentos",
       (row) =>
         this.http.post<any>(
-          `${this.api}/events/${this.selected.id}/buildings/${building.id}/floors`,
+          `${this.api}/events/${eventId}/buildings/${building.id}/floors`,
           { name: row.name, code: row.code || undefined },
           { headers: this.headers() },
         ),
+      (floor) => {
+        building.floors = [
+          ...(building.floors || []),
+          { ...floor, spaces: [] },
+        ];
+      },
     );
     if (!created) return;
-    building.floors = [
-      ...(building.floors || []),
-      ...created.map((floor) => ({ ...floor, spaces: [] })),
-    ];
-    this.refreshSelectedEvent();
     this.successAlert(
       "Andares / pavimentos cadastrados",
       `${created.length} ${created.length === 1 ? "andar foi adicionado" : "andares foram adicionados"} a ${building.name}.`,
@@ -5843,6 +5931,7 @@ export class AppComponent {
       });
   }
   async addSpace(floor: any) {
+    const eventId = this.selected.id;
     const values = await this.multiFormPopup(`Adicionar ambientes em ${floor.name}`, [
       {
         name: "name",
@@ -5903,7 +5992,7 @@ export class AppComponent {
       "ambientes",
       (row) =>
         this.http.post<any>(
-          `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces`,
+          `${this.api}/events/${eventId}/floors/${floor.id}/spaces`,
           {
             name: row.name,
             type: row.type,
@@ -5915,10 +6004,23 @@ export class AppComponent {
           },
           { headers: this.headers() },
         ),
+      (space, row) => {
+        floor.spaces = [...(floor.spaces || []), space];
+        if (this.selected?.id !== eventId || !row.participationId) return;
+        const assignment = space.assignments?.find(
+          (item: any) => item.participationId === row.participationId,
+        );
+        const participant = this.selected.participations?.find(
+          (item: any) => item.id === row.participationId,
+        );
+        if (assignment && participant)
+          participant.assignments = [
+            ...(participant.assignments || []),
+            assignment,
+          ];
+      },
     );
     if (!created) return;
-    floor.spaces = [...(floor.spaces || []), ...created];
-    this.refreshSelectedEvent();
     const assignmentsCreated = values.some((row) => row.participationId);
     this.successAlert(
       "Ambientes cadastrados",
@@ -7090,7 +7192,7 @@ export class AppComponent {
       .subscribe({
         next: (r) => {
           participant.attendance = r.attendance;
-          this.openEvent(this.selected);
+          this.refreshSelectedEvent();
           this.successAlert(
             "Presença atualizada",
             "O status foi salvo para este evento.",
@@ -7221,17 +7323,13 @@ export class AppComponent {
                   }
                 : current,
             );
-          this.events = this.events.map((eventRow) =>
-            eventRow.id === eventId
-              ? { ...eventRow, participations: updateParticipants(eventRow.participations) }
-              : eventRow,
-          );
-          if (this.selected?.id === eventId) {
-            this.selected = {
-              ...this.selected,
-              participations: updateParticipants(this.selected.participations),
-            };
-          }
+          const eventRow = this.events.find((current) => current.id === eventId);
+          if (eventRow)
+            eventRow.participations = updateParticipants(eventRow.participations);
+          if (this.selected?.id === eventId && this.selected !== eventRow)
+            this.selected.participations = updateParticipants(
+              this.selected.participations,
+            );
           this.paymentSaving[saveKey] = false;
           this.load();
           if (notificationFailed)
@@ -7263,7 +7361,7 @@ export class AppComponent {
       .subscribe({
         next: () => {
           item.checked = !item.checked;
-          this.openEvent(this.selected);
+          this.refreshSelectedEvent();
         },
       });
   }
@@ -7291,7 +7389,7 @@ export class AppComponent {
         next: (r) => {
           Object.assign(item, r);
           this.cancelChecklistEdit();
-          this.openEvent(this.selected);
+          this.refreshSelectedEvent();
           this.successAlert(
             "Item atualizado",
             "O item do checklist foi salvo.",
@@ -7320,7 +7418,7 @@ export class AppComponent {
           this.selected.checklist = this.selected.checklist.filter(
             (i: any) => i.id !== item.id,
           );
-          this.openEvent(this.selected);
+          this.refreshSelectedEvent();
           this.successAlert(
             "Item excluído",
             "O item foi removido do checklist.",
