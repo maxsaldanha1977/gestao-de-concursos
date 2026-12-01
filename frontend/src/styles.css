@@ -1700,6 +1700,12 @@ input:focus {
   background: #fff !important;
   color: #405148 !important;
 }
+.action-icon-button.mat-mdc-icon-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+}
 .action-icon-button:hover {
   background: #f2f6f3 !important;
 }
@@ -2115,6 +2121,17 @@ input:focus {
 .room-count-table th {
   background: #eef2f7;
   text-align: left;
+}
+.room-count-table th:first-child,
+.room-count-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+.room-count-table th:first-child {
+  z-index: 2;
+  background: #eef2f7;
 }
 .room-count-table th:not(:first-child),
 .room-count-table td.number {
