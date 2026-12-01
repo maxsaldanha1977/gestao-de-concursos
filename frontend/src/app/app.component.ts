@@ -3708,12 +3708,20 @@ export class AppComponent {
   get dashboardSpaces() {
     const reported = this.dashboard?.spaces;
     if (reported?.length) {
+      const availableSpaces = this.availableSpaces;
       const coordinatorRoomIds = new Set(
-        this.coordinatorRoomSpaces.map((space: any) => space.id),
+        availableSpaces
+          .filter((space: any) => space.type === "SALA_COORDENACAO")
+          .map((space: any) => space.id),
       );
       const spacesById = new Map<string, any>(
-        this.availableSpaces.map(
+        availableSpaces.map(
           (space: any): [string, any] => [space.id, space],
+        ),
+      );
+      const locationOrder = new Map<string, number>(
+        availableSpaces.map(
+          (space: any, index: number): [string, number] => [space.id, index],
         ),
       );
       return reported
@@ -3737,6 +3745,31 @@ export class AppComponent {
               space.floor ||
               "Andar não informado",
           };
+        })
+        .sort((first: any, second: any) => {
+          const firstOrder = locationOrder.get(first.id);
+          const secondOrder = locationOrder.get(second.id);
+          if (firstOrder !== undefined && secondOrder !== undefined)
+            return firstOrder - secondOrder;
+          if (firstOrder !== undefined) return -1;
+          if (secondOrder !== undefined) return 1;
+          const compareName = (firstName: any, secondName: any) =>
+            String(firstName || "").localeCompare(
+              String(secondName || ""),
+              "pt-BR",
+              { numeric: true, sensitivity: "base" },
+            );
+          return (
+            compareName(
+              first.venue?.name || first.venue,
+              second.venue?.name || second.venue,
+            ) ||
+            compareName(first.building, second.building) ||
+            compareName(first.floor, second.floor) ||
+            this.spaceTypeSortOrder(first.type) -
+              this.spaceTypeSortOrder(second.type) ||
+            compareName(first.name, second.name)
+          );
         });
     }
     return this.availableSpaces
