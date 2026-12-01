@@ -2305,6 +2305,17 @@ import Swal from "sweetalert2";
                               ><button
                                 mat-icon-button
                                 type="button"
+                                *ngIf="space.type === 'SALA'"
+                                class="action-icon-button add-icon-action"
+                                [attr.aria-label]="'Registrar quantitativos de alunos da sala ' + space.name"
+                                matTooltip="Registrar presentes, ausentes e movimentações"
+                                matTooltipPosition="above"
+                                (click)="registerRoomStudentCounts(floor, space)"
+                              >
+                                <mat-icon>fact_check</mat-icon></button
+                              ><button
+                                mat-icon-button
+                                type="button"
                                 class="action-icon-button edit-icon-action"
                                 aria-label="Editar ambiente"
                                 matTooltip="Editar ambiente"
@@ -5738,6 +5749,72 @@ export class AppComponent {
           this.showError(e, "Não foi possível cadastrar o ambiente."),
       });
   }
+  async registerRoomStudentCounts(floor: any, space: any) {
+    const values = await this.formPopup(
+      `Registrar alunos - ${space.name}`,
+      [
+        {
+          name: "studentsPresent",
+          label: "Presentes",
+          type: "number",
+          min: 0,
+          step: 1,
+          value: space.studentsPresent || 0,
+        },
+        {
+          name: "studentsAbsent",
+          label: "Ausentes",
+          type: "number",
+          min: 0,
+          step: 1,
+          value: space.studentsAbsent || 0,
+        },
+        {
+          name: "studentsIncluded",
+          label: "Incluídos",
+          type: "number",
+          min: 0,
+          step: 1,
+          value: space.studentsIncluded || 0,
+        },
+        {
+          name: "studentsTransferred",
+          label: "Transferidos para outras salas",
+          type: "number",
+          min: 0,
+          step: 1,
+          value: space.studentsTransferred || 0,
+        },
+      ],
+    );
+    if (!values) return;
+    this.http
+      .put<any>(
+        `${this.api}/events/${this.selected.id}/floors/${floor.id}/spaces/${space.id}/student-counts`,
+        {
+          studentsPresent: Number(values.studentsPresent || 0),
+          studentsAbsent: Number(values.studentsAbsent || 0),
+          studentsIncluded: Number(values.studentsIncluded || 0),
+          studentsTransferred: Number(values.studentsTransferred || 0),
+        },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: (result) => {
+          Object.assign(space, result);
+          this.refreshSelectedEvent();
+          this.successAlert(
+            "Quantitativos registrados",
+            `Os dados de alunos da sala ${space.name} foram atualizados.`,
+          );
+        },
+        error: (error) =>
+          this.showError(
+            error,
+            "Não foi possível registrar os quantitativos da sala.",
+          ),
+      });
+  }
   editSpace(space: any) {
     this.editingSpaceId = space.id;
     this.editingSpaceName = space.name;
@@ -6576,6 +6653,7 @@ export class AppComponent {
     const rooms = this.roomStudentReportSpaces();
     const totals = rooms.reduce(
       (sum: any, room: any) => ({
+        studentCapacity: sum.studentCapacity + Number(room.studentCapacity || 0),
         studentsPresent: sum.studentsPresent + Number(room.studentsPresent || 0),
         studentsAbsent: sum.studentsAbsent + Number(room.studentsAbsent || 0),
         studentsIncluded: sum.studentsIncluded + Number(room.studentsIncluded || 0),
@@ -6583,6 +6661,7 @@ export class AppComponent {
           sum.studentsTransferred + Number(room.studentsTransferred || 0),
       }),
       {
+        studentCapacity: 0,
         studentsPresent: 0,
         studentsAbsent: 0,
         studentsIncluded: 0,
@@ -6614,7 +6693,7 @@ export class AppComponent {
             body { color: #172b4d; font: 12px Arial, sans-serif; margin: 0; }
             h1 { font-size: 20px; margin: 0 0 5px; }
             .subtitle { color: #526179; font-size: 13px; margin: 0 0 16px; }
-            .totals { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); margin: 0 0 18px; }
+            .totals { display: grid; gap: 8px; grid-template-columns: repeat(5, 1fr); margin: 0 0 18px; }
             .total { border: 1px solid #cbd5e1; padding: 10px; }
             .total strong { display: block; font-size: 17px; margin-top: 4px; }
             table { border-collapse: collapse; table-layout: fixed; width: 100%; }
@@ -6634,6 +6713,7 @@ export class AppComponent {
           <h1>Relatório de alunos por sala</h1>
           <p class="subtitle">${eventName} · Data: ${this.escapePopupHtml(eventDate)}</p>
           <section class="totals">
+            <div class="total">Capacidade total<strong>${totals.studentCapacity}</strong></div>
             <div class="total">Presentes<strong>${totals.studentsPresent}</strong></div>
             <div class="total">Ausentes<strong>${totals.studentsAbsent}</strong></div>
             <div class="total">Incluídos<strong>${totals.studentsIncluded}</strong></div>
@@ -6656,7 +6736,7 @@ export class AppComponent {
             <tfoot>
               <tr>
                 <th>Total geral</th>
-                <td class="number">—</td>
+                <td class="number">${totals.studentCapacity}</td>
                 <td class="number">${totals.studentsPresent}</td>
                 <td class="number">${totals.studentsAbsent}</td>
                 <td class="number">${totals.studentsIncluded}</td>

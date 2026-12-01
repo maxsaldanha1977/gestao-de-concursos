@@ -1567,6 +1567,41 @@ class EventsController {
       return updated;
     });
   }
+  @Put(":id/floors/:floorId/spaces/:spaceId/student-counts")
+  async updateRoomStudentCounts(
+    @Req() r: any,
+    @Param("id") id: string,
+    @Param("floorId") floorId: string,
+    @Param("spaceId") spaceId: string,
+    @Body() b: any,
+  ) {
+    await this.api.scoped(r.user, id);
+    const space = await this.db.space.findFirst({
+      where: { id: spaceId, floorId, floor: { venue: { eventId: id } } },
+    });
+    if (!space) throw new ForbiddenException("Ambiente não pertence ao andar");
+    if (space.type !== "SALA")
+      throw new BadRequestException(
+        "Os quantitativos de alunos só podem ser registrados em uma sala.",
+      );
+    const studentCounts = parseRoomStudentCounts(
+      { ...b, studentCapacity: space.studentCapacity },
+      space,
+    );
+    if (roomStudentOccupancy(studentCounts) < 0)
+      throw new BadRequestException(
+        "O número de transferidos não pode superar o total de alunos da sala.",
+      );
+    return this.db.space.update({
+      where: { id: spaceId },
+      data: {
+        studentsPresent: studentCounts.studentsPresent,
+        studentsAbsent: studentCounts.studentsAbsent,
+        studentsIncluded: studentCounts.studentsIncluded,
+        studentsTransferred: studentCounts.studentsTransferred,
+      },
+    });
+  }
   @Delete(":id/floors/:floorId/spaces/:spaceId") async deleteSpace(
     @Req() r: any,
     @Param("id") id: string,
