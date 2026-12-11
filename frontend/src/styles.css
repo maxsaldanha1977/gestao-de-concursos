@@ -402,6 +402,9 @@ input:focus {
   border-radius: 10px;
   background: var(--color-surface);
 }
+.event-shift-details > article:only-child {
+  grid-column: 1 / -1;
+}
 .event-shift-details h4 {
   margin: 0 0 6px;
   color: var(--color-action);

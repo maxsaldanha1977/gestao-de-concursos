@@ -1918,28 +1918,38 @@ interface BoardEventReport {
                   <h4>
                     {{ schedule.date ? (schedule.date | date:"dd/MM/yyyy":"+0000") : "Data a definir" }}
                   </h4>
-                  <div class="event-shift-details">
-                    <article *ngIf="schedule.morning as morning">
-                      <h4>Manhã</h4>
-                      <p *ngIf="morning.examType">{{ morning.examType }}</p>
-                      <dl>
-                        <div *ngFor="let row of eventShiftTimes(schedule, 'morning')">
-                          <dt>{{ row.label }}</dt>
-                          <dd>{{ formatBrazilianTime(row.time) }}</dd>
-                        </div>
-                      </dl>
-                    </article>
-                    <article *ngIf="schedule.afternoon as afternoon">
-                      <h4>Tarde</h4>
-                      <p *ngIf="afternoon.examType">{{ afternoon.examType }}</p>
-                      <dl>
-                        <div *ngFor="let row of eventShiftTimes(schedule, 'afternoon')">
-                          <dt>{{ row.label }}</dt>
-                          <dd>{{ formatBrazilianTime(row.time) }}</dd>
-                        </div>
-                      </dl>
-                    </article>
-                  </div>
+                  @let morningTimes = eventShiftTimes(schedule, 'morning');
+                  @let afternoonTimes = eventShiftTimes(schedule, 'afternoon');
+                  @let morningType = schedule.morning?.examType?.trim();
+                  @let afternoonType = schedule.afternoon?.examType?.trim();
+                  @if (morningType || morningTimes.length || afternoonType || afternoonTimes.length) {
+                    <div class="event-shift-details">
+                      @if (morningType || morningTimes.length) {
+                        <article>
+                          <h4>Manhã</h4>
+                          <p *ngIf="morningType">{{ morningType }}</p>
+                          <dl *ngIf="morningTimes.length">
+                            <div *ngFor="let row of morningTimes">
+                              <dt>{{ row.label }}</dt>
+                              <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                            </div>
+                          </dl>
+                        </article>
+                      }
+                      @if (afternoonType || afternoonTimes.length) {
+                        <article>
+                          <h4>Tarde</h4>
+                          <p *ngIf="afternoonType">{{ afternoonType }}</p>
+                          <dl *ngIf="afternoonTimes.length">
+                            <div *ngFor="let row of afternoonTimes">
+                              <dt>{{ row.label }}</dt>
+                              <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                            </div>
+                          </dl>
+                        </article>
+                      }
+                    </div>
+                  }
                 </section>
               }
               <p class="muted" *ngIf="!e.scheduleDetails">
@@ -4199,7 +4209,7 @@ export class AppComponent {
         label: "Término com Tempo Adicional",
         time: shift?.examEndWithExtraTime,
       },
-    ].filter((row) => !!row.time);
+    ].filter((row) => !!row.time?.trim());
   }
   formatBrazilianTime(time: string | null | undefined): string {
     if (!time) return "";
