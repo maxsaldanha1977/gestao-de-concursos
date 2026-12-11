@@ -4261,7 +4261,6 @@ canvas {
   width: 42px;
   height: 42px;
   padding: 0;
-  color: var(--color-action);
 }
 
 .theme-toggle[aria-expanded="true"] {
