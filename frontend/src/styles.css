@@ -24,7 +24,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 max(calc((100vw - 1200px) / 2), 28px);
+  padding-inline: clamp(12px, 2vw, 24px);
 }
 .brand {
   display: flex;
@@ -3309,7 +3309,7 @@ canvas {
   .shell > header {
     min-height: 64px;
     height: auto;
-    padding: 8px 14px;
+    padding-block: 8px;
   }
   .brand {
     gap: 8px;
@@ -3452,9 +3452,6 @@ canvas {
 }
 
 @media (max-width: 380px) {
-  .shell > header {
-    padding-inline: 10px;
-  }
   .brand-logo {
     width: 34px;
     height: 34px;
@@ -3580,9 +3577,6 @@ canvas {
   }
 }
 @media (max-width: 600px) {
-  .shell > header {
-    padding-inline: 10px;
-  }
   .session-user {
     max-width: 92px;
     gap: 4px;
