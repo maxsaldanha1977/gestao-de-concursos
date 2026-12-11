@@ -6,25 +6,36 @@ import { MatButtonModule } from "@angular/material/button";
 import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
+import { DateAdapter, MAT_DATE_LOCALE, MAT_NATIVE_DATE_FORMATS, provideNativeDateAdapter } from "@angular/material/core";
+import { MatDatepickerModule } from "@angular/material/datepicker";
+import { MatFormFieldModule } from "@angular/material/form-field";
+import { MatListModule } from "@angular/material/list";
+import { MatInputModule } from "@angular/material/input";
+import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
+import { MatSlideToggleModule } from "@angular/material/slide-toggle";
+import { ThemePreferenceComponent } from "./theme-preference.component";
+import { FeedbackService } from "./feedback.service";
+import { BrazilianDateAdapter } from "./brazilian-date-adapter";
 import { MatExpansionModule } from "@angular/material/expansion";
-import { firstValueFrom, type Observable } from "rxjs";
+import { finalize, firstValueFrom, type Observable } from "rxjs";
 import Swal from "sweetalert2";
 
 interface RpaTemplateConfig {
   title: string;
-  paidStatement: string;
-  pendingStatement: string;
-  fiscalNote: string;
+  firstStatement: string;
+  firstSignature: string;
+  secondStatement: string;
+  secondSignature: string;
 }
 
 const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
   title: "Recibo de Pagamento a Autônomo",
-  paidStatement:
-    "Declaro ter recebido o valor total de {{valor_total}}, referente aos serviços discriminados neste recibo.",
-  pendingStatement:
-    "Documento emitido para processamento do pagamento. A declaração de recebimento e a assinatura devem ocorrer somente após a quitação do valor.",
-  fiscalNote:
-    "Modelo imprimível sem cálculo de retenções fiscais. Confirme com a contabilidade os dados e recolhimentos necessários antes de utilizar como documento fiscal.",
+  firstStatement:
+    "Referente ao pagamento de {{valor_base}} pela função {{funcao}} no evento {{evento}}.",
+  firstSignature: "Assinatura do(a) prestador(a) de serviço",
+  secondStatement:
+    "Valor total do pagamento: {{valor_total}}, incluindo {{adicional}} de adicional. Status: {{status}}.",
+  secondSignature: "Assinatura do(a) responsável pelo pagamento",
 };
 
 @Component({
@@ -38,8 +49,26 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
     MatIconModule,
     MatTooltipModule,
     MatExpansionModule,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatListModule,
+    MatProgressSpinnerModule,
+    MatSlideToggleModule,
+    ThemePreferenceComponent,
   ],
 
+  providers: [
+    provideNativeDateAdapter({
+      ...MAT_NATIVE_DATE_FORMATS,
+      display: {
+        ...MAT_NATIVE_DATE_FORMATS.display,
+        dateInput: { day: "2-digit", month: "2-digit", year: "numeric" },
+      },
+    }),
+    { provide: MAT_DATE_LOCALE, useValue: "pt-BR" },
+    { provide: DateAdapter, useClass: BrazilianDateAdapter },
+  ],
   styles: [
     `
       .location-toolbar {
@@ -103,9 +132,9 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
       .space-card {
         margin: 12px 0 0 12px;
         overflow: hidden;
-        border: 1px solid #dfe8e2;
+        border: 1px solid var(--color-divider);
         border-radius: 14px;
-        background: #fff;
+        background: var(--color-surface);
         box-shadow: 0 2px 8px rgba(27, 55, 39, 0.06);
         transition:
           border-color 160ms ease,
@@ -114,7 +143,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
       }
 
       .space-card:hover {
-        border-color: #b9d4c2;
+        border-color: var(--color-selected-border);
         box-shadow: 0 5px 14px rgba(27, 55, 39, 0.1);
         transform: translateY(-1px);
       }
@@ -128,7 +157,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         align-items: baseline;
         gap: 12px;
         padding-bottom: 12px;
-        border-bottom: 1px solid #edf1ee;
+        border-bottom: 1px solid var(--color-divider);
       }
 
       .space-summary-name {
@@ -136,7 +165,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         align-items: center;
         gap: 6px;
         min-width: 0;
-        color: #263a2e;
+        color: var(--color-text);
         font-size: 15px;
       }
 
@@ -153,10 +182,10 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         align-items: center;
         gap: 4px;
         padding: 5px 9px;
-        border: 1px solid #e3ebe5;
+        border: 1px solid var(--color-divider);
         border-radius: 999px;
-        background: #f7faf8;
-        color: #46594d;
+        background: var(--color-surface-subtle);
+        color: var(--color-text-secondary);
         font-size: 12px;
         font-weight: 600;
       }
@@ -165,7 +194,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         width: 18px;
         height: 18px;
         font-size: 18px;
-        color: #26734b;
+        color: var(--color-action);
       }
 
       .space-participants-section {
@@ -174,7 +203,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
 
       .space-participants-heading {
         margin: 0 0 7px;
-        color: #526459;
+        color: var(--color-text-secondary);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.08em;
@@ -196,14 +225,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         gap: 12px;
         min-width: 0;
         padding: 6px 10px;
-        border: 1px solid #edf1ee;
+        border: 1px solid var(--color-divider);
         border-radius: 9px;
-        background: #fbfcfb;
+        background: var(--color-surface-subtle);
       }
 
       .space-participant-row > span {
         min-width: 0;
-        color: #33463a;
+        color: var(--color-text);
         font-size: 13px;
         overflow-wrap: anywhere;
       }
@@ -212,7 +241,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         margin-left: auto;
         flex: 0 0 auto;
         border-radius: 8px;
-        background: #fff5f4;
+        background: var(--color-danger-surface);
       }
 
       .space-card > mat-card-actions {
@@ -223,22 +252,22 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
       .space-card > mat-card-actions .action-icon-button {
         width: 38px;
         height: 38px;
-        border: 1px solid #e2e9e4;
+        border: 1px solid var(--color-divider);
         border-radius: 10px;
-        background: #f8faf8;
+        background: var(--color-surface-subtle);
         transition:
           background 160ms ease,
           border-color 160ms ease;
       }
 
       .space-card > mat-card-actions .edit-icon-action:hover {
-        border-color: #c9d9ce;
-        background: #edf5ef;
+        border-color: var(--color-selected-border);
+        background: var(--color-selected);
       }
 
       .space-card > mat-card-actions .danger-icon:hover {
-        border-color: #efc8c4;
-        background: #fff0ee;
+        border-color: var(--color-danger-border);
+        background: var(--color-danger-surface);
       }
 
       .space-edit-form {
@@ -253,7 +282,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         width: 100%;
         margin: 0;
         padding: 10px 0 0;
-        border-top: 1px solid #edf1ee;
+        border-top: 1px solid var(--color-divider);
         box-sizing: border-box;
       }
 
@@ -271,29 +300,29 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
       }
 
       .danger-icon {
-        color: #b42318;
+        color: var(--color-danger);
       }
 
       .master-admin { display: grid; gap: 18px; }
       .master-admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-      .master-coordinator { padding: 18px; border: 1px solid #dbe2ea; border-radius: 14px; background: #fff; }
+      .master-coordinator { padding: 18px; border: 1px solid var(--color-info-border); border-radius: 14px; background: var(--color-surface); }
       .master-coordinator-head, .master-invoice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .master-coordinator-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
       .master-coordinator-controls button { display: inline-flex; align-items: center; gap: 7px; }
       .master-coordinator-controls button mat-icon { width: 18px; height: 18px; font-size: 18px; }
       .master-coordinator-controls label { min-width: 150px; }
-      .master-credentials-panel { margin-top: 12px; padding-top: 16px; border-top: 1px solid #e4e9ee; }
+      .master-credentials-panel { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--color-divider); }
       .master-credentials-panel form { display: grid; gap: 14px; max-width: 680px; }
-      .master-invoice { padding: 10px 0; border-top: 1px solid #edf0f4; }
+      .master-invoice { padding: 10px 0; border-top: 1px solid var(--color-divider); }
       .master-logs { max-height: 420px; overflow: auto; }
       .master-logs table { width: 100%; border-collapse: collapse; }
-      .master-logs th, .master-logs td { padding: 8px; text-align: left; border-bottom: 1px solid #edf0f4; }
+      .master-logs th, .master-logs td { padding: 8px; text-align: left; border-bottom: 1px solid var(--color-divider); }
 
       .password-input-wrap { position: relative; display: block; width: 100%; }
       .password-input-wrap input { padding-right: 48px; }
-      .password-visibility-toggle { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #59665f; cursor: pointer; }
-      .password-visibility-toggle:hover { background: #edf4ef; color: #147a4b; }
-      .password-visibility-toggle:focus-visible { outline: 2px solid #147a4b; outline-offset: 1px; }
+      .password-visibility-toggle { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+      .password-visibility-toggle:hover { background: var(--color-surface-hover); color: var(--color-action); }
+      .password-visibility-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 
       @media (max-width: 900px) {
         .space-card {
@@ -369,9 +398,9 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
     [class.auth-shell]="!token || forcePasswordChange"
     [class.app-shell]="token && !forcePasswordChange"
   >
-    <header>
+    <header (keydown.escape)="mobileMenuOpen = false">
       <button
-        *ngIf="token"
+        *ngIf="token && !forcePasswordChange"
         type="button"
         class="mobile-menu-toggle"
         (click)="toggleMobileMenu()"
@@ -395,12 +424,13 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           <strong>Gestão de Concursos</strong><small>Operação e equipe</small>
         </div>
       </div>
-      <div class="header-session-actions" *ngIf="token">
+      <div class="header-session-actions">
         <div class="session-user" *ngIf="user" [title]="user.name">
           <mat-icon aria-hidden="true">account_circle</mat-icon>
           <span>{{ user.name }}</span>
         </div>
-        <button class="quiet" type="button" (click)="logout()">Sair</button>
+        <button *ngIf="token" class="quiet" type="button" (click)="logout()">Sair</button>
+        <app-theme-preference />
       </div>
     </header>
     <section class="login" *ngIf="!token">
@@ -420,6 +450,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         <label
           >E-mail<input
             name="email"
+            autocomplete="username"
             type="email"
             [(ngModel)]="email"
             required /></label
@@ -432,7 +463,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             autocomplete="current-password"
             required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
         <button class="primary">Acessar painel</button>
-        <p class="error" *ngIf="error">{{ error }}</p>
+        <p class="error" *ngIf="error" role="alert">{{ error }}</p>
       </form>
     </section>
 
@@ -463,7 +494,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             autocomplete="new-password"
             required /><button class="password-visibility-toggle" type="button" (click)="showConfirmPassword = !showConfirmPassword" [attr.aria-label]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label
         ><button class="primary save-action">{{ user?.role === 'MASTER' ? 'Salvar novo login e senha' : 'Salvar nova senha' }}</button>
-        <p class="error" *ngIf="error">{{ error }}</p>
+        <p class="error" *ngIf="error" role="alert">{{ error }}</p>
       </form>
     </section>
     <div *ngIf="token && !forcePasswordChange" class="app-layout">
@@ -474,50 +505,50 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         aria-label="Menu principal"
       >
         <span class="nav-caption">MENU</span>
-        <button *ngIf="user?.role === 'MASTER'" [class.active]="activeSection === 'admin'" (click)="navigate('admin')"><mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Administração</button>
+        <button *ngIf="user?.role === 'MASTER'" [class.active]="activeSection === 'admin'" [attr.aria-current]="activeSection === \'admin\' ? \'page\' : null" (click)="navigate('admin')"><mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Administração</button>
         <button
           *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'dashboard'"
+          [class.active]="activeSection === 'dashboard'" [attr.aria-current]="activeSection === \'dashboard\' ? \'page\' : null"
           (click)="navigate('dashboard')"
         >
           <mat-icon aria-hidden="true">space_dashboard</mat-icon> Visão geral
         </button>
         <button
-          [class.active]="activeSection === 'profile'"
+          [class.active]="activeSection === 'profile'" [attr.aria-current]="activeSection === \'profile\' ? \'page\' : null"
           (click)="navigate('profile')"
         ><mat-icon aria-hidden="true">person</mat-icon> Meu perfil
         </button>
         <button
           *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'events'"
+          [class.active]="activeSection === 'events'" [attr.aria-current]="activeSection === \'events\' ? \'page\' : null"
           (click)="navigate('events')"
         >
           <mat-icon aria-hidden="true">event</mat-icon> Eventos
         </button>
         <button
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'participants'"
+          [class.active]="activeSection === 'participants'" [attr.aria-current]="activeSection === \'participants\' ? \'page\' : null"
           (click)="navigate('participants')"
         >
           <mat-icon aria-hidden="true">groups</mat-icon> Equipe
         </button>
         <button
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'functions'"
+          [class.active]="activeSection === 'functions'" [attr.aria-current]="activeSection === \'functions\' ? \'page\' : null"
           (click)="navigate('functions')"
         >
           <mat-icon aria-hidden="true">badge</mat-icon> Funções
         </button>
         <button
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'payments'"
+          [class.active]="activeSection === 'payments'" [attr.aria-current]="activeSection === \'payments\' ? \'page\' : null"
           (click)="navigate('payments')"
         >
           <mat-icon aria-hidden="true">payments</mat-icon> Pagamentos
         </button>
         <button
           *ngIf="canOpenOperations && !coordinatorAccessRestricted"
-          [class.active]="activeSection === 'operations'"
+          [class.active]="activeSection === 'operations'" [attr.aria-current]="activeSection === \'operations\' ? \'page\' : null"
           (click)="navigate('operations')"
         >
           <mat-icon aria-hidden="true">local_shipping</mat-icon> Operação
@@ -767,14 +798,19 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             >
           </article>
         </section>
-        <div *ngIf="loadingEvents" class="empty" role="status">
-          Carregando eventos…
+        <div *ngIf="loadingEvents" class="empty loading-status" role="status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+            Carregando eventos…
+          </div>
+        <div *ngIf="eventLoadError" class="empty roster-search-empty">
+          <span class="error" role="alert">Não foi possível carregar os eventos.</span>
+          <button type="button" class="secondary-action" (click)="load()">Tentar novamente</button>
         </div>
 
         <div
           *ngIf="
             activeSection === 'dashboard' &&
-            !loadingEvents &&
+            !loadingEvents && !eventLoadError &&
             user?.role === 'COORDENADOR'
           "
         >
@@ -795,7 +831,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               <div class="event-head">
                 <mat-icon class="event-icon" aria-hidden="true">event</mat-icon
                 ><span class="date">{{
-                  e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
+                  e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
                 }}</span>
               </div>
               <h3>{{ e.name }}</h3>
@@ -815,7 +851,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         <div
           *ngIf="
             activeSection === 'dashboard' &&
-            !loadingEvents &&
+            !loadingEvents && !eventLoadError &&
             user?.role === 'PARTICIPANTE'
           "
         >
@@ -834,7 +870,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 <div>
                   <h3>{{ e.name }}</h3>
                   <span>{{
-                    e.date ? (e.date | date: "dd MMM yyyy" : "+0000") : "Data a definir"
+                    e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
                   }}</span>
                 </div>
                 <b
@@ -888,9 +924,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 {{ pendingRegistrationRequestCount }} pendentes
               </mat-panel-description>
             </mat-expansion-panel-header>
-            <p *ngIf="loadingRegistrationRequests" role="status">
-              Carregando solicitações…
-            </p>
+            <p *ngIf="loadingRegistrationRequests" role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+            Carregando solicitações…
+          </p>
+          <p *ngIf="registrationLoadError" class="error" role="alert">Não foi possível carregar as solicitações de cadastro.</p>
             <div class="registration-request-list">
               <article
                 class="registration-request-card"
@@ -951,7 +989,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               </article>
             </div>
             <p
-              *ngIf="!loadingRegistrationRequests && !registrationRequests.length"
+              *ngIf="!loadingRegistrationRequests && !registrationLoadError && !registrationRequests.length"
               class="muted"
             >
               Nenhuma solicitação pendente.
@@ -966,7 +1004,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   placeholder="Nome, CPF, e-mail, WhatsApp ou chave Pix"
             />
           </label>
-          <p *ngIf="loadingParticipantRoster" role="status">Carregando participantes…</p>
+          <p *ngIf="loadingParticipantRoster" role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+            Carregando participantes…
+          </p>
+          <p *ngIf="rosterLoadError" class="error" role="alert">Não foi possível carregar sua lista de participantes.</p>
           <div class="participant-list participant-expansion-list">
             <mat-expansion-panel
               class="participant-entry"
@@ -982,14 +1024,16 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 <mat-panel-description>
                   {{ participant.participations?.length || 0 }} concursos
                 </mat-panel-description>
-                <div class="participant-header-actions">
+
+              </mat-expansion-panel-header>
+              <div class="participant-header-actions panel-content-actions">
                   <button
                     mat-icon-button
                     type="button"
                     class="action-icon-button edit-icon-action"
                     [attr.aria-label]="'Editar ' + participant.name"
                     matTooltip="Editar cadastro"
-                    (click)="$event.stopPropagation(); editRosterParticipant(participant)"
+                    (click)="editRosterParticipant(participant)"
                   >
                     <mat-icon>edit</mat-icon>
                   </button>
@@ -999,12 +1043,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     class="action-icon-button danger-icon"
                     [attr.aria-label]="'Remover ' + participant.name + ' da lista'"
                     matTooltip="Remover da lista"
-                    (click)="$event.stopPropagation(); removeRosterParticipant(participant)"
+                    (click)="removeRosterParticipant(participant)"
                   >
                     <mat-icon>delete</mat-icon>
                   </button>
                 </div>
-              </mat-expansion-panel-header>
               <form
                 class="participant-edit-form"
                 *ngIf="editingRosterParticipantId === participant.id"
@@ -1113,15 +1156,18 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               </div>
             </mat-expansion-panel>
           </div>
-          <p *ngIf="!loadingParticipantRoster && !participantRoster.length" class="empty">
+          <p *ngIf="!loadingParticipantRoster && !rosterLoadError && !participantRoster.length" class="empty">
             Sua lista está vazia. Adicione participantes para poder alocá-los nos eventos.
           </p>
-          <p
-            *ngIf="!loadingParticipantRoster && participantRoster.length && !filteredParticipantRoster.length"
-            class="empty"
+          <div
+            *ngIf="!loadingParticipantRoster && !rosterLoadError && participantRoster.length && !filteredParticipantRoster.length"
+            class="empty roster-search-empty"
           >
-            Nenhum membro da equipe corresponde à pesquisa.
-          </p>
+            <span role="status">Nenhum membro da equipe corresponde à pesquisa.</span>
+            <button type="button" class="secondary-action" (click)="participantRosterSearch = ''">
+              Limpar pesquisa
+            </button>
+          </div>
         </section>
 
         <section
@@ -1156,52 +1202,53 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               Adicionar função
             </button>
           </form>
-          <p *ngIf="loadingCoordinatorFunctions" role="status">
+          <p *ngIf="loadingCoordinatorFunctions" role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
             Carregando funções…
           </p>
-          <ul class="function-catalog-list">
-            <li
-              class="function-catalog-item"
-              *ngFor="let fn of sortedCoordinatorFunctions"
-            >
-              <div class="function-catalog-info">
-                <strong class="function-catalog-name">
-                  <mat-icon aria-hidden="true">badge</mat-icon>
-                  {{ fn.name }}
-                </strong>
-                <span>
-                  {{ spaceTypeLabel(fn.spaceType) }}
-                  <ng-container *ngIf="!fn.active"> · Inativa</ng-container>
-                </span>
+          <p *ngIf="functionsLoadError" class="error" role="alert">Não foi possível carregar o catálogo de funções.</p>
+          <mat-list class="function-catalog-list" aria-label="Catálogo de funções">
+            <mat-list-item *ngFor="let fn of sortedCoordinatorFunctions">
+              <div class="function-catalog-item">
+                <div class="function-catalog-info">
+                  <strong class="function-catalog-name">
+                    <mat-icon aria-hidden="true">badge</mat-icon>
+                    {{ fn.name }}
+                  </strong>
+                  <span>
+                    {{ spaceTypeLabel(fn.spaceType) }}
+                    <ng-container *ngIf="!fn.active"> · Inativa</ng-container>
+                  </span>
+                </div>
+                <div class="participant-header-actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button edit-icon-action"
+                    [attr.aria-label]="'Editar função ' + fn.name"
+                    matTooltip="Editar"
+                    (click)="editCoordinatorFunction(fn)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button"
+                    [class.danger-icon]="fn.active"
+                    [class.assistant-icon-action]="!fn.active"
+                    [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
+                    [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
+                    (click)="toggleCoordinatorFunction(fn)"
+                  >
+                    <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
+                  </button>
+                </div>
               </div>
-              <div class="participant-header-actions">
-                <button
-                  mat-icon-button
-                  type="button"
-                  class="action-icon-button edit-icon-action"
-                  [attr.aria-label]="'Editar função ' + fn.name"
-                  matTooltip="Editar"
-                  (click)="editCoordinatorFunction(fn)"
-                >
-                  <mat-icon>edit</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  type="button"
-                  class="action-icon-button"
-                  [class.danger-icon]="fn.active"
-                  [class.assistant-icon-action]="!fn.active"
-                  [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
-                  [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
-                  (click)="toggleCoordinatorFunction(fn)"
-                >
-                  <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
-                </button>
-              </div>
-            </li>
-          </ul>
+            </mat-list-item>
+          </mat-list>
           <p
-            *ngIf="!loadingCoordinatorFunctions && !coordinatorFunctions.length"
+            *ngIf="!loadingCoordinatorFunctions && !functionsLoadError && !coordinatorFunctions.length"
             class="empty"
           >
             Nenhuma função cadastrada. Adicione nomes para reutilizá-los nos eventos.
@@ -1375,93 +1422,124 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             <button class="secondary-action" type="button" [disabled]="!!profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos dados da conta</button>
           </section>
         </section>
-        <form
-          class="create event-form"
+        <mat-expansion-panel
           *ngIf="activeSection === 'events' && showCreate"
-          (ngSubmit)="saveEvent()"
+          class="event-panel event-editor"
+          [expanded]="true"
         >
-          <h3>{{ editingEventId ? "Editar evento" : "Dados do evento" }}</h3>
-          <section class="event-form-section">
-            <h4>Identificação do concurso</h4>
-            <div class="form-grid">
-              <label>Nome do concurso<input name="eventName" [(ngModel)]="eventName" required /></label>
-            </div>
-            <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="scheduleDetails.description"></textarea></label>
-            <div class="event-form-subarea">
-              <h5>Data e banca organizadora</h5>
+          <mat-expansion-panel-header>
+            <mat-panel-title class="event-panel-title">
+              {{ editingEventId ? "Editar evento" : "Novo evento" }}
+            </mat-panel-title>
+          </mat-expansion-panel-header>
+          <form
+            class="event-form"
+            #eventForm="ngForm"
+            (ngSubmit)="eventForm.valid && saveEvent()"
+          >
+            <section class="event-form-section">
+              <h4>Identificação do concurso</h4>
               <div class="form-grid">
-                <label>Órgão / banca organizadora<input name="organizer" [(ngModel)]="organizer" /></label>
-                <label>Data da prova<input name="date" type="date" [(ngModel)]="date" /></label>
+                <label for="event-name">
+                  Nome do concurso
+                  <input id="event-name" name="eventName" [(ngModel)]="eventName" #eventNameInput="ngModel"
+                    [attr.aria-describedby]="eventNameInput.invalid && (eventNameInput.touched || eventForm.submitted) ? 'event-name-error' : null"
+                    required />
+                  <span id="event-name-error" class="error" *ngIf="eventNameInput.invalid && (eventNameInput.touched || eventForm.submitted)">
+                    Informe o nome do concurso.
+                  </span>
+                </label>
               </div>
-            </div>
-          </section>
-          <section class="event-form-section">
-            <h4>Turnos e provas</h4>
-            <div class="event-shift-grid">
-              <fieldset class="event-shift-card">
-                <legend>Manhã</legend>
-                <label>Prova
-                  <select name="morningExamType" [(ngModel)]="scheduleDetails.morning.examType">
-                    <option value="">Selecione</option>
-                    <option value="Prova Objetiva">Objetiva</option>
-                    <option value="Prova Discursiva">Discursiva</option>
-                    <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
-                  </select>
-                </label>
-                <div class="event-shift-fields">
-                  <label>Chegada dos Coordenadores<input name="morningCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.morning.coordinatorArrival" /></label>
-                  <label>Chegada da Equipe<input name="morningTeamArrival" type="time" [(ngModel)]="scheduleDetails.morning.teamArrival" /></label>
-                  <label>Conferência e Organização Final do Local<input name="morningVenueCheck" type="time" [(ngModel)]="scheduleDetails.morning.venueCheck" /></label>
-                  <label>Abertura dos Portões<input name="morningGatesOpen" type="time" [(ngModel)]="scheduleDetails.morning.gatesOpen" /></label>
-                  <label>Fechamento dos Portões<input name="morningGatesClose" type="time" [(ngModel)]="scheduleDetails.morning.gatesClose" /></label>
-                  <label>Início da Prova<input name="morningExamStart" type="time" [(ngModel)]="scheduleDetails.morning.examStart" /></label>
-                  <label>Saída sem o Caderno de Questões<input name="morningExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithoutQuestionBooklet" /></label>
-                  <label>Saída com o Caderno de Questões<input name="morningExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithQuestionBooklet" /></label>
-                  <label>Término sem Tempo Adicional<input name="morningEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithoutExtraTime" /></label>
-                  <label>Término com Tempo Adicional<input name="morningEndWithExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithExtraTime" /></label>
+              <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="scheduleDetails.description"></textarea></label>
+              <div class="event-form-subarea">
+                <h5>Data e banca organizadora</h5>
+                <div class="form-grid">
+                  <label>Órgão / banca organizadora<input name="organizer" [(ngModel)]="organizer" /></label>
+                  <mat-form-field appearance="outline" class="event-date-field">
+                    <mat-label>Data da prova</mat-label>
+                    <input matInput name="date" [matDatepicker]="datePicker" [(ngModel)]="date" placeholder="dd/mm/aaaa" />
+                    <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
+                    <mat-datepicker #datePicker></mat-datepicker>
+                    <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+                  </mat-form-field>
                 </div>
-              </fieldset>
-              <fieldset class="event-shift-card">
-                <legend>Tarde</legend>
-                <label>Prova
-                  <select name="afternoonExamType" [(ngModel)]="scheduleDetails.afternoon.examType">
-                    <option value="">Selecione</option>
-                    <option value="Prova Objetiva">Objetiva</option>
-                    <option value="Prova Discursiva">Discursiva</option>
-                    <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
-                  </select>
-                </label>
-                <div class="event-shift-fields">
-                  <label>Chegada dos Coordenadores<input name="afternoonCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.coordinatorArrival" /></label>
-                  <label>Chegada da Equipe<input name="afternoonTeamArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.teamArrival" /></label>
-                  <label>Conferência e Organização Final do Local<input name="afternoonVenueCheck" type="time" [(ngModel)]="scheduleDetails.afternoon.venueCheck" /></label>
-                  <label>Abertura dos Portões<input name="afternoonGatesOpen" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesOpen" /></label>
-                  <label>Fechamento dos Portões<input name="afternoonGatesClose" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesClose" /></label>
-                  <label>Início da Prova<input name="afternoonExamStart" type="time" [(ngModel)]="scheduleDetails.afternoon.examStart" /></label>
-                  <label>Saída sem o Caderno de Questões<input name="afternoonExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithoutQuestionBooklet" /></label>
-                  <label>Saída com o Caderno de Questões<input name="afternoonExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithQuestionBooklet" /></label>
-                  <label>Término sem Tempo Adicional<input name="afternoonEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithoutExtraTime" /></label>
-                  <label>Término com Tempo Adicional<input name="afternoonEndWithExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithExtraTime" /></label>
-                </div>
-              </fieldset>
+              </div>
+            </section>
+            <section class="event-form-section">
+              <h4>Turnos e provas</h4>
+              <div class="event-shift-grid">
+                <fieldset class="event-shift-card">
+                  <legend>Manhã</legend>
+                  <label>Prova
+                    <select name="morningExamType" [(ngModel)]="scheduleDetails.morning.examType">
+                      <option value="">Selecione</option>
+                      <option value="Prova Objetiva">Objetiva</option>
+                      <option value="Prova Discursiva">Discursiva</option>
+                      <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                    </select>
+                  </label>
+                  <div class="event-shift-fields">
+                    <label>Chegada dos Coordenadores<input name="morningCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.morning.coordinatorArrival" /></label>
+                    <label>Chegada da Equipe<input name="morningTeamArrival" type="time" [(ngModel)]="scheduleDetails.morning.teamArrival" /></label>
+                    <label>Conferência e Organização Final do Local<input name="morningVenueCheck" type="time" [(ngModel)]="scheduleDetails.morning.venueCheck" /></label>
+                    <label>Abertura dos Portões<input name="morningGatesOpen" type="time" [(ngModel)]="scheduleDetails.morning.gatesOpen" /></label>
+                    <label>Fechamento dos Portões<input name="morningGatesClose" type="time" [(ngModel)]="scheduleDetails.morning.gatesClose" /></label>
+                    <label>Início da Prova<input name="morningExamStart" type="time" [(ngModel)]="scheduleDetails.morning.examStart" /></label>
+                    <label>Saída sem o Caderno de Questões<input name="morningExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithoutQuestionBooklet" /></label>
+                    <label>Saída com o Caderno de Questões<input name="morningExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithQuestionBooklet" /></label>
+                    <label>Término sem Tempo Adicional<input name="morningEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithoutExtraTime" /></label>
+                    <label>Término com Tempo Adicional<input name="morningEndWithExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithExtraTime" /></label>
+                  </div>
+                </fieldset>
+                <fieldset class="event-shift-card">
+                  <legend>Tarde</legend>
+                  <label>Prova
+                    <select name="afternoonExamType" [(ngModel)]="scheduleDetails.afternoon.examType">
+                      <option value="">Selecione</option>
+                      <option value="Prova Objetiva">Objetiva</option>
+                      <option value="Prova Discursiva">Discursiva</option>
+                      <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                    </select>
+                  </label>
+                  <div class="event-shift-fields">
+                    <label>Chegada dos Coordenadores<input name="afternoonCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.coordinatorArrival" /></label>
+                    <label>Chegada da Equipe<input name="afternoonTeamArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.teamArrival" /></label>
+                    <label>Conferência e Organização Final do Local<input name="afternoonVenueCheck" type="time" [(ngModel)]="scheduleDetails.afternoon.venueCheck" /></label>
+                    <label>Abertura dos Portões<input name="afternoonGatesOpen" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesOpen" /></label>
+                    <label>Fechamento dos Portões<input name="afternoonGatesClose" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesClose" /></label>
+                    <label>Início da Prova<input name="afternoonExamStart" type="time" [(ngModel)]="scheduleDetails.afternoon.examStart" /></label>
+                    <label>Saída sem o Caderno de Questões<input name="afternoonExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithoutQuestionBooklet" /></label>
+                    <label>Saída com o Caderno de Questões<input name="afternoonExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithQuestionBooklet" /></label>
+                    <label>Término sem Tempo Adicional<input name="afternoonEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithoutExtraTime" /></label>
+                    <label>Término com Tempo Adicional<input name="afternoonEndWithExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithExtraTime" /></label>
+                  </div>
+                </fieldset>
+              </div>
+            </section>
+            <section class="event-form-section">
+              <h4>Logística e contato</h4>
+              <div class="form-grid">
+                <label>Contato do local<input name="venueContact" [(ngModel)]="venueContact" /></label>
+                <label>WhatsApp do local<input name="venueWhatsapp" [(ngModel)]="venueWhatsapp" /></label>
+                <mat-form-field appearance="outline" class="event-date-field">
+                    <mat-label>Data prevista de pagamento</mat-label>
+                    <input matInput name="paymentDate" [matDatepicker]="paymentDatePicker" [(ngModel)]="paymentDate" placeholder="dd/mm/aaaa" />
+                    <mat-datepicker-toggle matIconSuffix [for]="paymentDatePicker"></mat-datepicker-toggle>
+                    <mat-datepicker #paymentDatePicker></mat-datepicker>
+                    <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+                  </mat-form-field>
+                <mat-slide-toggle class="check-label" name="onlineTraining" [(ngModel)]="onlineTraining">Treinamento online</mat-slide-toggle>
+                <label *ngIf="onlineTraining">Link do treinamento<input name="trainingLink" type="url" [(ngModel)]="trainingLink" /></label>
+              </div>
+            </section>
+            <div class="event-form-actions">
+              <button class="primary save-action" type="submit" [disabled]="savingEvent">
+                {{ savingEvent ? "Salvando…" : "Salvar" }}
+              </button>
+              <button type="button" class="quiet cancel-action" [disabled]="savingEvent" (click)="cancelEventEdit()">Cancelar</button>
             </div>
-          </section>
-          <section class="event-form-section">
-            <h4>Logística e contato</h4>
-            <div class="form-grid">
-              <label>Contato do local<input name="venueContact" [(ngModel)]="venueContact" /></label>
-              <label>WhatsApp do local<input name="venueWhatsapp" [(ngModel)]="venueWhatsapp" /></label>
-              <label>Data prevista de pagamento<input name="paymentDate" type="date" [(ngModel)]="paymentDate" /></label>
-              <label class="check-label"><input name="onlineTraining" type="checkbox" [(ngModel)]="onlineTraining" />Treinamento online</label>
-              <label *ngIf="onlineTraining">Link do treinamento<input name="trainingLink" type="url" [(ngModel)]="trainingLink" /></label>
-            </div>
-          </section>
-          <div class="event-form-actions">
-            <button class="primary save-action">
-            {{ editingEventId ? "Salvar" : "Adicionar" }}</button
-            ><button type="button" class="quiet cancel-action" (click)="cancelEventEdit()">Cancelar</button>
-          </div>
-        </form>
+          </form>
+        </mat-expansion-panel>
         <div class="section-title" *ngIf="activeSection === 'events'">
           <div>
             <p class="eyebrow">AGENDA</p>
@@ -1482,18 +1560,19 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     <mat-icon aria-hidden="true">groups</mat-icon>
                     {{ e.participations?.length || 0 }} participantes
                   </span>
-                  <div class="event-list-actions">
-                    <button class="secondary-action" type="button" *ngIf="user?.role !== 'PARTICIPANTE'" (click)="$event.stopPropagation(); openEvent(e)">Gerenciar</button>
-                    <button mat-icon-button class="action-icon-button edit-icon-action" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above" (click)="$event.stopPropagation(); editEvent(e)">
-                      <mat-icon aria-hidden="true">edit</mat-icon>
-                    </button>
-                    <button mat-icon-button class="action-icon-button danger-icon" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above" (click)="$event.stopPropagation(); deleteEvent(e)">
-                      <mat-icon aria-hidden="true">delete</mat-icon>
-                    </button>
-                  </div>
+
                 </div>
               </mat-panel-description>
             </mat-expansion-panel-header>
+            <div *ngIf="user?.role !== 'PARTICIPANTE'" class="event-list-actions panel-content-actions">
+                    <button class="secondary-action" type="button" *ngIf="user?.role !== 'PARTICIPANTE'" (click)="openEvent(e)">Gerenciar</button>
+                    <button mat-icon-button class="action-icon-button edit-icon-action" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above" (click)="editEvent(e)">
+                      <mat-icon aria-hidden="true">edit</mat-icon>
+                    </button>
+                    <button mat-icon-button class="action-icon-button danger-icon" type="button" *ngIf="user?.role === 'COORDENADOR'" aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above" (click)="deleteEvent(e)">
+                      <mat-icon aria-hidden="true">delete</mat-icon>
+                    </button>
+                  </div>
             <div class="event-details">
               <div class="event-details-description-card" *ngIf="e.scheduleDetails?.description">
                 <span>Descrição dos cargos</span>
@@ -1575,7 +1654,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               </div>
             </div>
           </mat-expansion-panel>
-          <div *ngIf="!events.length && !loadingEvents" class="empty">
+          <div *ngIf="!events.length && !loadingEvents && !eventLoadError" class="empty">
             Nenhum evento encontrado.
           </div>
         </div>
@@ -1616,7 +1695,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               Abrir operação <mat-icon aria-hidden="true">arrow_forward</mat-icon>
             </span>
           </button>
-          <div *ngIf="!events.length && !loadingEvents" class="empty">
+          <div *ngIf="!events.length && !loadingEvents && !eventLoadError" class="empty">
             Nenhum evento disponível para operação.
           </div>
         </div>
@@ -1674,33 +1753,44 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 />
               </label>
               <label>
-                Declaração para pagamento confirmado
+                Descrição da primeira parte do pagamento
                 <textarea
-                  name="rpa-template-paid-statement"
+                  name="rpa-template-first-statement"
                   rows="3"
                   maxlength="2000"
                   required
-                  [(ngModel)]="rpaTemplate.paidStatement"
+                  [(ngModel)]="rpaTemplate.firstStatement"
                 ></textarea>
               </label>
               <label>
-                Texto para pagamento pendente
+                Assinatura da primeira parte
+                <input
+                  type="text"
+                  name="rpa-template-first-signature"
+                  maxlength="200"
+                  required
+                  [(ngModel)]="rpaTemplate.firstSignature"
+                />
+              </label>
+              <label>
+                Descrição da segunda parte do pagamento
                 <textarea
-                  name="rpa-template-pending-statement"
+                  name="rpa-template-second-statement"
                   rows="3"
                   maxlength="2000"
                   required
-                  [(ngModel)]="rpaTemplate.pendingStatement"
+                  [(ngModel)]="rpaTemplate.secondStatement"
                 ></textarea>
               </label>
               <label>
-                Observação fiscal
-                <textarea
-                  name="rpa-template-fiscal-note"
-                  rows="3"
-                  maxlength="2000"
-                  [(ngModel)]="rpaTemplate.fiscalNote"
-                ></textarea>
+                Assinatura da segunda parte
+                <input
+                  type="text"
+                  name="rpa-template-second-signature"
+                  maxlength="200"
+                  required
+                  [(ngModel)]="rpaTemplate.secondSignature"
+                />
               </label>
               <p class="muted rpa-template-tokens">
                   Campos disponíveis: <code>{{ '{{nome}}' }}</code>,
@@ -1758,47 +1848,48 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           </div>
 
           <div class="payment-event-list" *ngIf="paymentEvents.length; else noPaymentEvents">
-            <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let event of paymentEvents">
+            <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let paymentEvent of paymentEvents">
               <mat-expansion-panel-header>
                 <mat-panel-title class="event-panel-title">
                   <mat-icon aria-hidden="true">event</mat-icon>
-                  {{ event.name }}
+                  {{ paymentEvent.name }}
                 </mat-panel-title>
                 <mat-panel-description>
-                  {{ paymentSummary(event).paid | currency: "BRL" }} pagos ·
-                  {{ paymentSummary(event).pendingCount }} pendentes
+                  {{ paymentSummary(paymentEvent).paid | currency: "BRL" }} pagos ·
+                  {{ paymentSummary(paymentEvent).pendingCount }} pendentes
                 </mat-panel-description>
               </mat-expansion-panel-header>
               <div class="payment-event-totals">
                 <article class="payment-indicator">
                   <span>Total a pagar</span>
-                  <strong>{{ paymentSummary(event).due | currency: "BRL" }}</strong>
+                  <strong>{{ paymentSummary(paymentEvent).due | currency: "BRL" }}</strong>
                 </article>
                 <article class="payment-indicator paid">
                   <span>Total pago</span>
-                  <strong>{{ paymentSummary(event).paid | currency: "BRL" }}</strong>
+                  <strong>{{ paymentSummary(paymentEvent).paid | currency: "BRL" }}</strong>
                 </article>
                 <article class="payment-indicator pending">
                   <span>Em aberto</span>
-                  <strong>{{ paymentSummary(event).open | currency: "BRL" }}</strong>
+                  <strong>{{ paymentSummary(paymentEvent).open | currency: "BRL" }}</strong>
                 </article>
               </div>
               <div class="payment-event-rpa-actions">
                 <button
                   class="payment-rpa-button"
                   type="button"
-                  [disabled]="!participantsWithRpaAmount(event).length"
-                  (click)="printEventRpas(event)"
+                  [attr.data-event-id]="paymentEvent.id"
+                  [disabled]="!participantsWithRpaAmount(paymentEvent).length"
+                  (click)="printEventRpasFromButton($event)"
                 >
                   <mat-icon aria-hidden="true">print</mat-icon>
-                  Imprimir RPAs ({{ participantsWithRpaAmount(event).length }})
+                  Imprimir RPAs ({{ participantsWithRpaAmount(paymentEvent).length }})
                 </button>
                 <small>
                   Inclui participantes com valor definido, pagos ou pendentes.
                 </small>
               </div>
               <div class="payment-participant-list">
-                <article class="payment-participant-row" *ngFor="let participant of event.participations">
+                <article class="payment-participant-row" *ngFor="let participant of paymentEvent.participations; let participantIndex = index">
                   <div class="payment-participant-identity">
                     <strong>{{ participant.user?.name || "Participante sem nome" }}</strong>
                     <div class="payment-pix-row">
@@ -1818,14 +1909,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                         <mat-icon>content_copy</mat-icon>
                       </button>
                     </div>
-                    <small>{{ participantPaymentFunctionName(event, participant) }}</small>
+                    <small>{{ participantPaymentFunctionName(paymentEvent, participant) }}</small>
                   </div>
                   <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone">
                     {{ participant.paymentDone ? "Pago" : "Pendente" }}
                   </span>
                   <div class="payment-participant-amounts">
-                    <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(event, participant) === null ? "Não definido" : (participantPaymentAmount(event, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
-                    <span><small>Valor pago</small><strong>{{ participantPaymentAmount(event, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(event, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
+                    <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
+                    <span><small>Valor pago</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
                   </div>
                   <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
                     {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
@@ -1834,9 +1925,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     <button
                       class="payment-rpa-button"
                       type="button"
-                      [disabled]="participantPaymentAmount(event, participant) === null"
+                      [attr.data-event-id]="paymentEvent.id"
+                      [attr.data-participant-index]="participantIndex"
+                      [disabled]="participantPaymentAmount(paymentEvent, participant) === null"
                       matTooltip="Defina um valor base para gerar o RPA"
-                      (click)="printParticipantRpa(event, participant)"
+                      (click)="printParticipantRpaFromButton($event)"
                     >
                       <mat-icon aria-hidden="true">print</mat-icon>
                       Gerar / imprimir RPA
@@ -1845,7 +1938,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       mat-button
                       type="button"
                       *ngIf="participant.paymentDone && participant.paymentNotificationFailed"
-                      (click)="retryPaymentNotification(event, participant)"
+                      (click)="retryPaymentNotification(paymentEvent, participant)"
                     >
                       Reenviar aviso de pagamento
                     </button>
@@ -1853,14 +1946,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       class="payment-confirm-button"
                       [class.confirmed]="participant.paymentDone"
                       type="button"
-                      [disabled]="paymentSaving[event.id + ':' + participant.userId]"
-                      (click)="setPaymentFromReport(event, participant, !participant.paymentDone)"
+                      [disabled]="paymentSaving[paymentEvent.id + ':' + participant.userId]"
+                      (click)="setPaymentFromReport(paymentEvent, participant, !participant.paymentDone)"
                     >
-                      {{ paymentSaving[event.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
+                      {{ paymentSaving[paymentEvent.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
                     </button>
                   </div>
                 </article>
-                <p class="muted" *ngIf="!event.participations?.length">Nenhum participante cadastrado neste evento.</p>
+                <p class="muted" *ngIf="!paymentEvent.participations?.length">Nenhum participante cadastrado neste evento.</p>
               </div>
             </mat-expansion-panel>
           </div>
@@ -1928,19 +2021,22 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     ? "Encerrado"
                     : "Não iniciado"
               }}</mat-panel-description
-              ><button
+              ></mat-expansion-panel-header
+            >
+             <div class="panel-content-actions" *ngIf="selected.operationStatus === 'EM_ANDAMENTO'">
+              <button
                 mat-icon-button
-                class="action-icon-button add-icon-action mailbag-header-action"
+                class="action-icon-button add-icon-action"
                 type="button"
-                *ngIf="selected.operationStatus === 'EM_ANDAMENTO'"
                 aria-label="Registrar recebimento de malote"
                 matTooltip="Registrar recebimento de malote"
                 matTooltipPosition="above"
-                (click)="$event.stopPropagation(); openMailbagReceiptPopup()"
+                (click)="openMailbagReceiptPopup()"
               >
                 <mat-icon>move_to_inbox</mat-icon>
-              </button></mat-expansion-panel-header
-            ><button
+              </button>
+            </div>
+            <button
               class="primary"
               type="button"
               *ngIf="selected.operationStatus === 'NAO_INICIADO'"
@@ -1992,7 +2088,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.observation" /></label>
                       <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, mailbagCheckDraft)" /></label>
                       <img *ngIf="mailbagCheckDraft.photoData" class="bag-photo" [src]="mailbagCheckDraft.photoData" alt="Foto atual do recebimento" />
-                      <label class="check-label"><input name="edit-open-visual-{{ c.id }}" type="checkbox" [(ngModel)]="mailbagCheckDraft.visualConfirmed" /> Confirmei visualmente a etiqueta e o lacre</label>
+                      <mat-slide-toggle class="check-label" name="edit-open-visual-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.visualConfirmed">Confirmei visualmente a etiqueta e o lacre</mat-slide-toggle>
                       <button class="primary save-action" type="submit">Salvar recebimento</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
                     </form>
                   </ng-container>
@@ -2027,7 +2123,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       <label>Ocorrência<input name="edit-close-occurrence-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.occurrence" /></label>
                       <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, mailbagCheckDraft)" /></label>
                       <img *ngIf="mailbagCheckDraft.photoData" class="bag-photo" [src]="mailbagCheckDraft.photoData" alt="Foto atual do envio" />
-                      <label class="check-label"><input name="edit-close-visual-{{ c.id }}" type="checkbox" [(ngModel)]="mailbagCheckDraft.visualConfirmed" /> Confirmei visualmente o lacre na saída</label>
+                      <mat-slide-toggle class="check-label" name="edit-close-visual-{{ c.id }}" [(ngModel)]="mailbagCheckDraft.visualConfirmed">Confirmei visualmente o lacre na saída</mat-slide-toggle>
                       <button class="primary save-action" type="submit">Salvar envio</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
                     </form>
                   </ng-container>
@@ -2037,7 +2133,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     <label>Observação / divergência<input name="close-observation-{{ bag.id }}" [(ngModel)]="bag.closeDraft.observation" /></label>
                     <label>Ocorrência (se não puder conferir)<input name="close-occurrence-{{ bag.id }}" [(ngModel)]="bag.closeDraft.occurrence" /></label>
                     <label>Foto do malote para envio<input type="file" accept="image/*" (change)="readBagPhoto($event, bag.closeDraft)" /></label>
-                    <label class="check-label"><input name="close-visual-{{ bag.id }}" type="checkbox" [(ngModel)]="bag.closeDraft.visualConfirmed" /> Confirmei visualmente o lacre na saída</label>
+                    <mat-slide-toggle class="check-label" name="close-visual-{{ bag.id }}" [(ngModel)]="bag.closeDraft.visualConfirmed">Confirmei visualmente o lacre na saída</mat-slide-toggle>
                     <button class="primary" type="submit">Registrar envio ao correio</button>
                   </form>
                 </section>
@@ -2063,8 +2159,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               ><mat-panel-description
                 >{{ selected.venues?.length || 0 }} unidades /
                 prédios</mat-panel-description
-              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar unidade" matTooltip="Cadastrar unidade" matTooltipPosition="above" (click)="$event.stopPropagation(); addVenue()"><mat-icon>domain_add</mat-icon></button></div></mat-expansion-panel-header
+              ></mat-expansion-panel-header
             >
+             <div class="panel-content-actions" *ngIf="user?.role === 'COORDENADOR'">
+               <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar unidade" matTooltip="Cadastrar unidade" matTooltipPosition="above" (click)="addVenue()"><mat-icon>domain_add</mat-icon></button>
+             </div>
             <section class="location-panel" *ngIf="canManageSelectedEvent">
               <div class="location-report-actions">
                 <button
@@ -2579,8 +2678,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   selected.participations?.length || 0
                 }}
                 membros</mat-panel-description
-              ><div class="event-panel-header-actions" *ngIf="user?.role === 'COORDENADOR'"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addParticipant()"><mat-icon>person_add</mat-icon></button></div></mat-expansion-panel-header
+              ></mat-expansion-panel-header
             >
+             <div class="panel-content-actions" *ngIf="user?.role === 'COORDENADOR'">
+               <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
+             </div>
             <div class="team-allocation-section">
               <ul
                 class="assistant-list event-team-list coordinator-team-list"
@@ -2650,9 +2752,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   ></mat-expansion-panel-header
                 >
                 <div class="space-list">
-                  <p *ngIf="loadingDashboard" role="status">
-                    Carregando dimensionamento…
-                  </p>
+                  <p *ngIf="loadingDashboard" role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+            Carregando dimensionamento…
+          </p>
+          <p *ngIf="dashboardLoadError" class="error" role="alert">Não foi possível abrir o painel do evento.</p>
                   <div class="material-list-item space-list-item" *ngFor="let s of dashboardSpaces">
                     <div class="space-item-copy">
                       <div class="space-title-row">
@@ -2670,7 +2774,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       </span>
                     </div>
                   </div>
-                  <p *ngIf="!loadingDashboard && !dashboardSpaces.length">
+                  <p *ngIf="!loadingDashboard && !dashboardLoadError && !dashboardSpaces.length">
                     Cadastre os espaços para visualizar a alocação da equipe.
                   </p>
                 </div></mat-expansion-panel
@@ -2684,8 +2788,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">badge</mat-icon>Funções</mat-panel-title
                   ><mat-panel-description
                     >{{ selected.functions?.length || 0 }} funções</mat-panel-description
-                  ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="$event.stopPropagation(); addFunction()"><mat-icon>add</mat-icon></button></div></mat-expansion-panel-header
+                  ></mat-expansion-panel-header
                 >
+                 <div class="panel-content-actions" *ngIf="canManageSelectedEvent">
+               <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="addFunction()"><mat-icon>add</mat-icon></button>
+             </div>
                 <ul class="participant-list function-list">
                   <li class="material-list-item function-list-item" *ngFor="let fn of sortedTeamFunctions">
                     <form
@@ -2755,7 +2862,9 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 <mat-panel-description>
                   {{ selected.participations?.length || 0 }} membros
                 </mat-panel-description>
-                <div class="event-panel-header-actions">
+
+              </mat-expansion-panel-header>
+              <div class="panel-content-actions">
                   <button
                     mat-icon-button
                     type="button"
@@ -2764,12 +2873,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     aria-label="Exportar lista da equipe para assinatura"
                     matTooltip="Exportar lista para assinatura"
                     matTooltipPosition="above"
-                    (click)="$event.stopPropagation(); exportTeamSignatureList()"
+                    (click)="exportTeamSignatureList()"
                   >
                     <mat-icon>print</mat-icon>
                   </button>
                 </div>
-              </mat-expansion-panel-header>
             <div class="participant-list participant-expansion-list">
               <mat-expansion-panel
                 class="participant-entry"
@@ -2782,8 +2890,10 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     <mat-icon aria-hidden="true">account_circle</mat-icon>
                     {{ p.user?.name || "Membro da equipe" }}
                   </mat-panel-title>
-                  <div
-                    class="participant-header-actions"
+
+                </mat-expansion-panel-header>
+                <div
+                    class="participant-header-actions panel-content-actions"
                     *ngIf="user?.role === 'COORDENADOR'"
                   >
                     <button
@@ -2794,7 +2904,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       [attr.aria-label]="isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
                       [matTooltip]="isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
                       matTooltipPosition="above"
-                      (click)="$event.stopPropagation(); toggleAssistant(p)"
+                      (click)="toggleAssistant(p)"
                     >
                       <mat-icon>{{ isAssistant(p) ? "person_remove" : "person_add" }}</mat-icon>
                     </button>
@@ -2805,7 +2915,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       aria-label="Editar membro da equipe"
                       matTooltip="Editar membro da equipe"
                       matTooltipPosition="above"
-                      (click)="$event.stopPropagation(); editParticipant(p)"
+                      (click)="editParticipant(p)"
                     >
                       <mat-icon>edit</mat-icon>
                     </button>
@@ -2816,7 +2926,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       aria-label="Remover membro da equipe do evento"
                       matTooltip="Remover membro da equipe do evento"
                       matTooltipPosition="above"
-                      (click)="$event.stopPropagation(); deleteParticipant(p)"
+                      (click)="deleteParticipant(p)"
                     >
                       <mat-icon>delete</mat-icon>
                     </button>
@@ -2828,12 +2938,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       aria-label="Excluir dados solicitados pelo membro da equipe"
                       matTooltip="Excluir os dados solicitados pelo membro da equipe"
                       matTooltipPosition="above"
-                      (click)="$event.stopPropagation(); deleteParticipantData(p)"
+                      (click)="deleteParticipantData(p)"
                     >
                       <mat-icon>delete_forever</mat-icon>
                     </button>
                   </div>
-                </mat-expansion-panel-header>
                 <form
                   class="participant-edit-form"
                   *ngIf="
@@ -2888,15 +2997,9 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     *ngIf="isAssistant(p)"
                   >
                     <legend>Andares de atuação</legend>
-                    <label>
-                      <input
-                        type="checkbox"
-                        name="edit-participant-all-floors-{{ p.userId }}"
+                    <mat-slide-toggle name="edit-participant-all-floors-{{ p.userId }}"
                         [ngModel]="editingParticipantAllFloors"
-                        (ngModelChange)="editingParticipantAllFloors = $event"
-                      />
-                      Todos os andares
-                    </label>
+                        (ngModelChange)="editingParticipantAllFloors = $event">Todos os andares</mat-slide-toggle>
                     <label *ngFor="let floor of availableFloors">
                       <input
                         type="checkbox"
@@ -2947,20 +3050,15 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                         Nenhuma função compatível neste evento
                       </option>
                     </select></label
-                  ><label
+                  ><mat-slide-toggle
                     class="additional-time-field"
                     *ngIf="
                       !isAssistant(p) &&
                       spaceHasAdditionalTime(editingParticipantSpaceId)
                     "
-                  >
-                    <input
-                      type="checkbox"
-                      name="edit-participant-additional-time-{{ p.userId }}"
-                      [(ngModel)]="editingParticipantAdditionalTime"
-                    />
-                    Receber adicional de tempo
-                  </label>
+
+                    name="edit-participant-additional-time-{{ p.userId }}"
+                      [(ngModel)]="editingParticipantAdditionalTime">Receber adicional de tempo</mat-slide-toggle>
                   <label
                     *ngIf="
                       !isAssistant(p) &&
@@ -3139,8 +3237,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 >{{ dashboard?.checklist?.checked || 0 }} de
                 {{ dashboard?.checklist?.total || 0 }}
                 conferidos</mat-panel-description
-              ><div class="event-panel-header-actions" *ngIf="canManageSelectedEvent"><button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar item ao checklist" matTooltip="Adicionar item ao checklist" matTooltipPosition="above" (click)="$event.stopPropagation(); addItem()"><mat-icon>playlist_add</mat-icon></button></div></mat-expansion-panel-header
+              ></mat-expansion-panel-header
             >
+             <div class="panel-content-actions" *ngIf="canManageSelectedEvent">
+               <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar item ao checklist" matTooltip="Adicionar item ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
+             </div>
             <ul class="checklist checklist-list">
               <li class="material-list-item checklist-list-item" *ngFor="let i of selected.checklist">
                 <form
@@ -3171,14 +3272,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   </button>
                 </form>
                 <ng-container *ngIf="editingChecklistId !== i.id"
-                  ><label
-                    ><input
-                      type="checkbox"
-                      [checked]="i.checked"
-                      (change)="toggleItem(i)"
-                    />{{ i.description }}
-                    <small>× {{ i.quantity }}</small></label
                   >
+                  <mat-slide-toggle
+                    [checked]="i.checked"
+                    [disabled]="checklistSaving.has(i.id)"
+                    (change)="$event.source.checked = i.checked; toggleItem(i)"
+                  >
+                    {{ i.description }} <small>× {{ i.quantity }}</small>
+                  </mat-slide-toggle>
                   <div
                     class="participant-actions"
                     *ngIf="canManageSelectedEvent"
@@ -3271,7 +3372,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             </div>
           </section>
         </section>
-        <p class="error" *ngIf="error">{{ error }}</p>
+        <p class="error" *ngIf="error" role="alert">{{ error }}</p>
       </section>
     </div>
   </main>`,
@@ -3279,6 +3380,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
 export class AppComponent {
   private http = inject(HttpClient);
   private changeDetector = inject(ChangeDetectorRef);
+  private readonly feedback = inject(FeedbackService);
   private api = "http://localhost:3000/api/v1";
   token = localStorage.getItem("token") || "";
   email = "";
@@ -3297,11 +3399,14 @@ export class AppComponent {
   participantRoster: any[] = [];
   participantRosterSearch = "";
   loadingParticipantRoster = false;
+  rosterLoadError = false;
   registrationRequests: any[] = [];
   loadingRegistrationRequests = false;
+  registrationLoadError = false;
   registrationRequestsPanelExpanded = true;
   coordinatorFunctions: any[] = [];
   loadingCoordinatorFunctions = false;
+  functionsLoadError = false;
   newCoordinatorFunctionName = "";
   newCoordinatorFunctionSpaceType = "SALA";
   rosterPanelExpanded: Record<string, boolean> = {};
@@ -3340,7 +3445,7 @@ export class AppComponent {
   editingEventId: string | null = null;
   eventName = "";
   organizer = "";
-  date = "";
+  date: Date | null = null;
   scheduleDetails: any = {
     description: "",
     morning: {
@@ -3377,7 +3482,7 @@ export class AppComponent {
   teamDeparture = "";
   venueContact = "";
   venueWhatsapp = "";
-  paymentDate = "";
+  paymentDate: Date | null = null;
   onlineTraining = false;
   trainingLink = "";
   newItem = "";
@@ -3448,7 +3553,9 @@ export class AppComponent {
     | "functions"
     | "admin" = "dashboard";
   loadingEvents = false;
+  eventLoadError = false;
   loadingDashboard = false;
+  dashboardLoadError = false;
   pendingCrudSection:
     | "structure"
     | "participants"
@@ -3702,18 +3809,22 @@ export class AppComponent {
         typeof template?.title === "string"
           ? template.title
           : DEFAULT_RPA_TEMPLATE.title,
-      paidStatement:
-        typeof template?.paidStatement === "string"
-          ? template.paidStatement
-          : DEFAULT_RPA_TEMPLATE.paidStatement,
-      pendingStatement:
-        typeof template?.pendingStatement === "string"
-          ? template.pendingStatement
-          : DEFAULT_RPA_TEMPLATE.pendingStatement,
-      fiscalNote:
-        typeof template?.fiscalNote === "string"
-          ? template.fiscalNote
-          : DEFAULT_RPA_TEMPLATE.fiscalNote,
+      firstStatement:
+        typeof template?.firstStatement === "string"
+          ? template.firstStatement
+          : DEFAULT_RPA_TEMPLATE.firstStatement,
+      firstSignature:
+        typeof template?.firstSignature === "string"
+          ? template.firstSignature
+          : DEFAULT_RPA_TEMPLATE.firstSignature,
+      secondStatement:
+        typeof template?.secondStatement === "string"
+          ? template.secondStatement
+          : DEFAULT_RPA_TEMPLATE.secondStatement,
+      secondSignature:
+        typeof template?.secondSignature === "string"
+          ? template.secondSignature
+          : DEFAULT_RPA_TEMPLATE.secondSignature,
     };
   }
   loadRpaTemplate() {
@@ -3931,17 +4042,10 @@ export class AppComponent {
             </tbody>
             <tfoot><tr><th>Total bruto</th><td class="amount">${currency(total)}</td></tr></tfoot>
           </table>
-          <p class="statement">${this.renderRpaTemplateText(
-            participant.paymentDone
-              ? template.paidStatement
-              : template.pendingStatement,
-            templateValues,
-          )}</p>
-          <div class="signatures">
-            <div class="signature">${this.escapePopupHtml(participantName)}<br>Prestador(a) do serviço</div>
-            <div class="signature">${this.escapePopupHtml(coordinatorName)}<br>Contratante</div>
-          </div>
-          <p class="note">${this.renderRpaTemplateText(template.fiscalNote, templateValues)}</p>
+          <p class="statement">${this.renderRpaTemplateText(template.firstStatement, templateValues)}</p>
+          <div class="signature">${this.renderRpaTemplateText(template.firstSignature, templateValues)}</div>
+          <p class="statement">${this.renderRpaTemplateText(template.secondStatement, templateValues)}</p>
+          <div class="signature">${this.renderRpaTemplateText(template.secondSignature, templateValues)}</div>
           <p class="note">Emitido em ${this.escapePopupHtml(new Date().toLocaleDateString("pt-BR"))}.</p>
         </article>`;
   }
@@ -3977,12 +4081,11 @@ export class AppComponent {
             td.amount, tfoot td { text-align: right; white-space: nowrap; }
             tfoot th, tfoot td { background: #eef2f7; font-weight: 700; }
             .statement { line-height: 1.6; margin: 22px 0 30px; }
-            .signatures { display: grid; gap: 38px; grid-template-columns: 1fr 1fr; margin-top: 54px; }
-            .signature { border-top: 1px solid #475569; padding-top: 8px; text-align: center; }
+            .signature { border-top: 1px solid #475569; margin: 42px auto 28px; max-width: 80%; padding-top: 8px; text-align: center; }
             .note { color: #526179; font-size: 10px; line-height: 1.5; margin-top: 24px; }
             .rpa-document { break-after: page; page-break-after: always; }
             .rpa-document:last-child { break-after: auto; page-break-after: auto; }
-            .section, table, .signatures { break-inside: avoid; page-break-inside: avoid; }
+            .section, table, .signature { break-inside: avoid; page-break-inside: avoid; }
             @media screen {
               body { margin: 20px auto; max-width: 180mm; }
               .rpa-document + .rpa-document { margin-top: 36px; }
@@ -4004,6 +4107,41 @@ export class AppComponent {
       (participant: any) =>
         this.participantPaymentAmount(event, participant) !== null,
     );
+  }
+  private paymentEventFromButton(clickEvent: MouseEvent): any | null {
+    const button = clickEvent.currentTarget;
+    if (!(button instanceof HTMLButtonElement)) return null;
+    return (
+      this.paymentEvents.find((event) => event.id === button.dataset.eventId) ||
+      null
+    );
+  }
+  printEventRpasFromButton(clickEvent: MouseEvent) {
+    const event = this.paymentEventFromButton(clickEvent);
+    if (!event) {
+      this.showError(null, "Não foi possível identificar o evento para impressão.");
+      return;
+    }
+    this.printEventRpas(event);
+  }
+  printParticipantRpaFromButton(clickEvent: MouseEvent) {
+    const button = clickEvent.currentTarget;
+    const event = this.paymentEventFromButton(clickEvent);
+    const participantIndex =
+      button instanceof HTMLButtonElement
+        ? Number(button.dataset.participantIndex)
+        : Number.NaN;
+    const participant = Number.isInteger(participantIndex)
+      ? event?.participations?.[participantIndex]
+      : null;
+    if (!event || !participant) {
+      this.showError(
+        null,
+        "Não foi possível identificar o participante para gerar o RPA.",
+      );
+      return;
+    }
+    this.printParticipantRpa(event, participant);
   }
   printParticipantRpa(event: any, participant: any) {
     const document = this.participantRpaMarkup(event, participant);
@@ -4782,7 +4920,7 @@ export class AppComponent {
     this.eventName =
       "Provimento nos cargos efetivos de Especialista em Políticas Públicas e Gestão Governamental e Analista de Planejamento e Orçamento";
     this.organizer = "SEPLAG/RJ";
-    this.date = "2026-11-29";
+    this.date = BrazilianDateAdapter.fromApi("2026-11-29");
     this.scheduleDetails = this.createSeplagScheduleDetails();
     this.activeSection = "events";
     this.showCreate = true;
@@ -4902,6 +5040,7 @@ export class AppComponent {
       this.loadCoordinatorFunctions();
     }
     this.loadingEvents = true;
+    this.eventLoadError = false;
     this.http
       .get<any[]>(`${this.api}/events`, { headers: this.headers() })
       .subscribe({
@@ -4946,9 +5085,9 @@ export class AppComponent {
             this.selected = null;
             localStorage.removeItem("selectedEventId");
             this.error = "A mensalidade está pendente. Consulte o valor e o status em Meu perfil.";
-          } else
-            this.error =
-              "Não foi possível carregar os eventos. Tente atualizar a página.";
+          } else {
+            this.eventLoadError = true;
+          }
         },
       });
     if (this.user?.role === "COORDENADOR")
@@ -5067,7 +5206,7 @@ export class AppComponent {
     this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices/${invoice.id}/paid`, { paid }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível atualizar o pagamento.") });
   }
   async deleteCoordinator(coordinator: any) {
-    const result = await Swal.fire({ icon: "warning", title: "Excluir todos os dados?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318", preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
+    const result = await Swal.fire({ icon: "warning", title: "Excluir todos os dados?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", customClass: { confirmButton: "confirm-danger" }, preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
     if (!result.isConfirmed) return;
     this.http.delete<any>(`${this.api}/master/coordinators/${coordinator.id}`, { headers: this.headers() }).subscribe({ next: () => { this.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos."); this.loadMasterData(); }, error: (e) => this.showError(e, "Não foi possível excluir os dados.") });
   }
@@ -5315,12 +5454,15 @@ export class AppComponent {
       );
     }
   }
+  savingEvent = false;
   saveEvent() {
+    if (this.savingEvent) return;
+    this.savingEvent = true;
     const editing = !!this.editingEventId;
     const payload = {
       name: this.eventName,
       organizer: this.organizer,
-      date: this.date || undefined,
+      date: BrazilianDateAdapter.toApi(this.date),
       scheduleDetails: {
         ...this.scheduleDetails,
         morning: { ...this.scheduleDetails.morning },
@@ -5333,7 +5475,7 @@ export class AppComponent {
       teamDeparture: this.teamDeparture || undefined,
       venueContact: this.venueContact || undefined,
       venueWhatsapp: this.venueWhatsapp || undefined,
-      paymentDate: this.paymentDate || undefined,
+      paymentDate: BrazilianDateAdapter.toApi(this.paymentDate),
       onlineTraining: this.onlineTraining,
       trainingLink: this.trainingLink || undefined,
     };
@@ -5346,7 +5488,7 @@ export class AppComponent {
       : this.http.post<any>(`${this.api}/events`, payload, {
           headers: this.headers(),
         });
-    request.subscribe({
+    request.pipe(finalize(() => (this.savingEvent = false))).subscribe({
       next: (event) => {
         if (!editing) this.events = this.sortEventsByDate([event, ...this.events]);
         this.cancelEventEdit();
@@ -5364,9 +5506,7 @@ export class AppComponent {
     this.editingEventId = event.id;
     this.eventName = event.name;
     this.organizer = event.organizer || "";
-    this.date = event.date
-      ? new Date(event.date).toISOString().slice(0, 10)
-      : "";
+    this.date = BrazilianDateAdapter.fromApi(event.date);
     this.scheduleDetails = this.normalizeEventScheduleDetails(
       event.scheduleDetails,
     );
@@ -5377,9 +5517,7 @@ export class AppComponent {
     this.teamDeparture = event.teamDeparture || "";
     this.venueContact = event.venueContact || "";
     this.venueWhatsapp = event.venueWhatsapp || "";
-    this.paymentDate = event.paymentDate
-      ? new Date(event.paymentDate).toISOString().slice(0, 10)
-      : "";
+    this.paymentDate = BrazilianDateAdapter.fromApi(event.paymentDate);
     this.onlineTraining = !!event.onlineTraining;
     this.trainingLink = event.trainingLink || "";
     this.showCreate = true;
@@ -5390,7 +5528,7 @@ export class AppComponent {
     this.editingEventId = null;
     this.eventName = "";
     this.organizer = "";
-    this.date = "";
+    this.date = null;
     this.scheduleDetails = this.normalizeEventScheduleDetails();
     this.entryTime = "";
     this.exitNormal = "";
@@ -5399,7 +5537,7 @@ export class AppComponent {
     this.teamDeparture = "";
     this.venueContact = "";
     this.venueWhatsapp = "";
-    this.paymentDate = "";
+    this.paymentDate = null;
     this.onlineTraining = false;
     this.trainingLink = "";
   }
@@ -5411,7 +5549,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir evento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -5434,6 +5572,7 @@ export class AppComponent {
     if (this.pendingCrudSection) this.scrollToCrud(this.pendingCrudSection);
     this.dashboard = null;
     this.loadingDashboard = true;
+    this.dashboardLoadError = false;
     localStorage.setItem("selectedEventId", event.id);
     this.loadMailbags();
     if (this.user?.role === "COORDENADOR") this.loadNotifications();
@@ -5443,11 +5582,15 @@ export class AppComponent {
       })
       .subscribe({
         next: (r) => {
+          if (this.selected?.id !== event.id) return;
           this.dashboard = r;
           this.loadingDashboard = false;
+          this.dashboardLoadError = false;
         },
         error: (e) => {
+          if (this.selected?.id !== event.id) return;
           this.loadingDashboard = false;
+          this.dashboardLoadError = true;
           this.showError(e, "Não foi possível abrir o painel do evento.");
         },
       });
@@ -5485,11 +5628,13 @@ export class AppComponent {
                 if (this.selected?.id === eventId) {
                   this.dashboard = dashboard;
                   this.loadingDashboard = false;
+                  this.dashboardLoadError = false;
                 }
               },
               error: (e) => {
                 if (this.selected?.id === eventId) {
                   this.loadingDashboard = false;
+                  this.dashboardLoadError = true;
                   this.showError(e, "Não foi possível atualizar o resumo do evento.");
                 }
               },
@@ -5808,7 +5953,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Remover do evento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -5832,12 +5977,13 @@ export class AppComponent {
       });
   }
   async deleteParticipantData(participant: any) {
-    const confirmation = await Swal.fire({ icon: "warning", title: "Excluir dados solicitados?", text: `${participant.user?.name || "Membro da equipe"} solicitou a exclusão dos dados pessoais. Eles serão removidos dos eventos sob sua coordenação.`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", confirmButtonColor: "#b42318" });
+    const confirmation = await Swal.fire({ icon: "warning", title: "Excluir dados solicitados?", text: `${participant.user?.name || "Membro da equipe"} solicitou a exclusão dos dados pessoais. Eles serão removidos dos eventos sob sua coordenação.`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", customClass: { confirmButton: "confirm-danger" } });
     if (!confirmation.isConfirmed) return;
     this.http.delete<any>(`${this.api}/privacy/participants/${participant.userId}`, { headers: this.headers() }).subscribe({ next: () => { this.refreshSelectedEvent(); this.successAlert("Dados removidos", "Os dados foram removidos dos eventos sob sua coordenação."); }, error: (e) => this.showError(e, "Não foi possível processar o pedido de exclusão.") });
   }
   loadParticipantRoster() {
     this.loadingParticipantRoster = true;
+    this.rosterLoadError = false;
     this.loadRegistrationRequests();
     this.http
       .get<any[]>(`${this.api}/participants`, { headers: this.headers() })
@@ -5848,6 +5994,7 @@ export class AppComponent {
         },
         error: (e) => {
           this.loadingParticipantRoster = false;
+          this.rosterLoadError = true;
           this.showError(e, "Não foi possível carregar sua lista de participantes.");
         },
       });
@@ -5859,6 +6006,7 @@ export class AppComponent {
   }
   loadRegistrationRequests() {
     this.loadingRegistrationRequests = true;
+    this.registrationLoadError = false;
     this.http
       .get<any[]>(`${this.api}/participants/registration-requests`, {
         headers: this.headers(),
@@ -5870,6 +6018,7 @@ export class AppComponent {
         },
         error: (e) => {
           this.loadingRegistrationRequests = false;
+          this.registrationLoadError = true;
           this.showError(e, "Não foi possível carregar as solicitações de cadastro.");
         },
       });
@@ -5973,6 +6122,7 @@ export class AppComponent {
   }
   loadCoordinatorFunctions() {
     this.loadingCoordinatorFunctions = true;
+    this.functionsLoadError = false;
     this.http
       .get<any[]>(`${this.api}/functions`, { headers: this.headers() })
       .subscribe({
@@ -5982,6 +6132,7 @@ export class AppComponent {
         },
         error: (e) => {
           this.loadingCoordinatorFunctions = false;
+          this.functionsLoadError = true;
           this.showError(e, "Não foi possível carregar o catálogo de funções.");
         },
       });
@@ -6071,7 +6222,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: fn.active ? "Desativar" : "Reativar",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: fn.active ? "#b42318" : undefined,
+      customClass: { confirmButton: fn.active ? "confirm-danger" : "" },
     });
     if (!confirmation.isConfirmed) return;
     const request = fn.active
@@ -6226,7 +6377,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Remover da lista",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -6495,7 +6646,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir unidade / prédio",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -6585,7 +6736,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir prédio",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -6691,7 +6842,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir andar / pavimento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -7076,7 +7227,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir ambiente",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -7297,7 +7448,6 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Registrar recebimento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#147a4b",
       focusConfirm: false,
       preConfirm: async () => {
         const popup = Swal.getPopup();
@@ -7622,7 +7772,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir do evento",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -8325,18 +8475,23 @@ export class AppComponent {
         },
       });
   }
+  readonly checklistSaving = new Set<string>();
   toggleItem(item: any) {
+    if (this.checklistSaving.has(item.id)) return;
+    this.checklistSaving.add(item.id);
     this.http
       .post<any>(
         `${this.api}/events/${this.selected.id}/checklist/${item.id}/toggle`,
         {},
         { headers: this.headers() },
       )
+      .pipe(finalize(() => this.checklistSaving.delete(item.id)))
       .subscribe({
-        next: () => {
-          item.checked = !item.checked;
+        next: (updated) => {
+          item.checked = updated.checked;
           this.refreshSelectedEvent();
         },
+        error: (e) => this.showError(e, "Não foi possível atualizar a conferência do item."),
       });
   }
   editChecklistItem(item: any) {
@@ -8380,7 +8535,7 @@ export class AppComponent {
       showCancelButton: true,
       confirmButtonText: "Excluir item",
       cancelButtonText: "Cancelar",
-      confirmButtonColor: "#b42318",
+      customClass: { confirmButton: "confirm-danger" },
     });
     if (!confirmation.isConfirmed) return;
     this.http
@@ -8433,16 +8588,18 @@ export class AppComponent {
       });
   }
   successAlert(title: string, text: string) {
-    void Swal.fire({
-      icon: "success",
-      title,
-      text,
-      confirmButtonText: "OK",
-      confirmButtonColor: "#147a4b",
-    });
+    this.feedback.success(title, text);
   }
   showError(error: any, fallback: string) {
     const message = error?.error?.message || fallback;
+    if (error?.status === 401) {
+      const sessionMessage =
+        "Sua sessão expirou ou não é mais válida. Entre novamente.";
+      this.logout();
+      this.error = sessionMessage;
+      this.feedback.error("Sessão encerrada", sessionMessage);
+      return;
+    }
     if (error?.status === 403 && String(message).includes("Defina o e-mail de acesso")) {
       this.logout();
       this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
@@ -8460,12 +8617,9 @@ export class AppComponent {
       localStorage.removeItem("selectedEventId");
     }
     this.error = message;
-    void Swal.fire({
-      icon: "error",
-      title: "Não foi possível concluir",
-      text: Array.isArray(message) ? message.join(", ") : message,
-      confirmButtonText: "Entendi",
-      confirmButtonColor: "#147a4b",
-    });
+    this.feedback.error(
+      "Não foi possível concluir",
+      Array.isArray(message) ? message.join(", ") : message,
+    );
   }
 }

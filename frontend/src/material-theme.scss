@@ -1,0 +1,27 @@
+@use '@angular/material' as mat;
+
+html {
+  @include mat.theme((
+    color: mat.$green-palette,
+    typography: (plain-family: var(--font-ui), brand-family: var(--font-heading)),
+    density: 0,
+  ));
+
+  @include mat.theme-overrides((
+    primary: var(--color-action),
+    on-primary: var(--color-on-action),
+    primary-container: var(--color-selected),
+    on-primary-container: var(--color-text),
+    surface: var(--color-surface),
+    surface-container-low: var(--color-surface),
+    surface-container: var(--color-surface-subtle),
+    surface-container-high: var(--color-surface-hover),
+    on-surface: var(--color-text),
+    on-surface-variant: var(--color-text-secondary),
+    outline: var(--color-border),
+    outline-variant: var(--color-divider),
+    error: var(--color-danger),
+    error-container: var(--color-danger-surface),
+    on-error-container: var(--color-danger),
+  ));
+}

@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+
+  --color-canvas: light-dark(#f5f7f5, #101714);
+  --color-surface: light-dark(#fff, #19231e);
+  --color-surface-subtle: light-dark(#f8faf8, #202c25);
+  --color-surface-hover: light-dark(#edf2ee, #293830);
+  --color-text: light-dark(#18201d, #edf4ee);
+  --color-text-secondary: light-dark(#445149, #c5d3ca);
+  --color-text-muted: light-dark(#59665e, #a7b7ad);
+  --color-divider: light-dark(#e3eae5, #34453b);
+  --color-border: light-dark(#cbd8d0, #52685a);
+  --color-focus: light-dark(#126442, #8ee7ad);
+
+  --color-action: light-dark(#147a4b, #86dca6);
+  --color-action-hover: light-dark(#176b43, #a1ebbb);
+  --color-on-action: light-dark(#fff, #12291b);
+  --color-selected: light-dark(#e7f4eb, #254433);
+  --color-selected-border: light-dark(#b9d9c6, #517e61);
+  --color-disabled: light-dark(#b9c1bc, #55635a);
+
+  --color-danger: light-dark(#a82319, #ffb4aa);
+  --color-danger-surface: light-dark(#fff0ee, #421e1c);
+  --color-danger-border: light-dark(#e2c5c2, #86534d);
+  --color-danger-action: light-dark(#b42318, #a43128);
+  --color-on-danger: #fff;
+  --color-warning: light-dark(#805500, #ffd284);
+  --color-warning-surface: light-dark(#fff3d9, #3e2f17);
+  --color-warning-border: light-dark(#f0d7a2, #7d6332);
+  --color-info-surface: light-dark(#eef2f7, #202e3f);
+  --color-info-border: light-dark(#cbd5e1, #4e627b);
+  --color-message-link: light-dark(#07675c, #8be6d5);
+
+  --login-overlay: light-dark(rgb(245 247 245 / 94%), rgb(16 23 20 / 96%));
+  --login-overlay-middle: light-dark(rgb(245 247 245 / 82%), rgb(16 23 20 / 90%));
+  --login-overlay-edge: light-dark(rgb(245 247 245 / 42%), rgb(16 23 20 / 74%));
+  --panel-image-overlay: light-dark(rgb(255 255 255 / 82%), rgb(25 35 30 / 92%));
+  --panel-image-overlay-edge: light-dark(rgb(255 255 255 / 68%), rgb(25 35 30 / 85%));
+  --shadow-raised: 0 12px 22px light-dark(rgb(22 45 32 / 10%), rgb(0 0 0 / 32%));
+  --font-ui: "DM Sans", system-ui, sans-serif;
+  --font-heading: Manrope, system-ui, sans-serif;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.swal2-container {
+  --swal2-background: var(--color-surface);
+  --swal2-color: var(--color-text);
+  --swal2-border: 1px solid var(--color-divider);
+  --swal2-toast-border: 1px solid var(--color-divider);
+  --swal2-input-background: var(--color-surface-subtle);
+  --swal2-input-border: 1px solid var(--color-border);
+  --swal2-input-focus-border: 1px solid var(--color-focus);
+  --swal2-outline: 0 0 0 2px var(--color-focus);
+  --swal2-validation-message-background: var(--color-danger-surface);
+  --swal2-validation-message-color: var(--color-danger);
+  --swal2-footer-border-color: var(--color-divider);
+  --swal2-close-button-color: var(--color-text-secondary);
+  --swal2-confirm-button-background-color: var(--color-action);
+  --swal2-confirm-button-color: var(--color-on-action);
+  --swal2-timer-progress-bar-background: var(--color-border);
+}
+
+.swal2-container .confirm-danger {
+  background-color: var(--color-danger-action);
+  color: var(--color-on-danger);
+}
+
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: only light;
+  }
+}

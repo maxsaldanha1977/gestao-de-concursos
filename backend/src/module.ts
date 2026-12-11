@@ -563,9 +563,10 @@ class ProfileDto {
 }
 class RpaTemplateDto {
   @IsString() @MaxLength(120) title!: string;
-  @IsString() @MaxLength(2000) paidStatement!: string;
-  @IsString() @MaxLength(2000) pendingStatement!: string;
-  @IsString() @MaxLength(2000) fiscalNote!: string;
+  @IsString() @MaxLength(2000) firstStatement!: string;
+  @IsString() @MaxLength(200) firstSignature!: string;
+  @IsString() @MaxLength(2000) secondStatement!: string;
+  @IsString() @MaxLength(200) secondSignature!: string;
 }
 class ParticipantRegistrationLinksDto {
   @IsString() @MinLength(12) participantRegistrationFormUrl!: string;
@@ -4437,15 +4438,21 @@ class ProfileController {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
     const rpaTemplate = {
       title: d.title.trim(),
-      paidStatement: d.paidStatement.trim(),
-      pendingStatement: d.pendingStatement.trim(),
-      fiscalNote: d.fiscalNote.trim(),
+      firstStatement: d.firstStatement.trim(),
+      firstSignature: d.firstSignature.trim(),
+      secondStatement: d.secondStatement.trim(),
+      secondSignature: d.secondSignature.trim(),
     };
     if (!rpaTemplate.title)
       throw new BadRequestException("Informe um título para o modelo de RPA.");
-    if (!rpaTemplate.paidStatement || !rpaTemplate.pendingStatement)
+    if (
+      !rpaTemplate.firstStatement ||
+      !rpaTemplate.firstSignature ||
+      !rpaTemplate.secondStatement ||
+      !rpaTemplate.secondSignature
+    )
       throw new BadRequestException(
-        "Informe os textos de declaração do RPA.",
+        "Informe os dois parágrafos e as respectivas assinaturas do RPA.",
       );
     const profile = await this.db.user.update({
       where: { id: r.user.sub },
