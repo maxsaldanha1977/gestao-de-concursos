@@ -1075,12 +1075,17 @@ input:focus {
   padding: 0;
   list-style: none;
 }
-.function-catalog-list {
+mat-list.function-catalog-list {
+  --mat-list-list-item-one-line-container-height: auto;
   display: grid;
   gap: 8px;
   margin: 16px 0;
   padding: 0;
   list-style: none;
+}
+.function-catalog-list > .mat-mdc-list-item {
+  overflow: visible;
+  padding: 0;
 }
 .function-catalog-item {
   display: flex;
@@ -1097,6 +1102,8 @@ input:focus {
   display: grid;
   gap: 4px;
   min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .function-catalog-name {
   display: flex;
@@ -4234,14 +4241,6 @@ canvas {
 }
 .event-form .check-label {
   align-self: center;
-}
-.function-catalog-list .mat-mdc-list-item {
-  height: auto;
-  overflow: visible;
-  padding: 0;
-}
-.function-catalog-item .function-catalog-info {
-  white-space: normal;
 }
 .event-form-actions button:disabled {
   opacity: 0.65;
