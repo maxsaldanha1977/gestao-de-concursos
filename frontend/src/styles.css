@@ -2974,6 +2974,61 @@ mat-list.function-catalog-list {
   min-height: 64px;
   padding: 0 20px;
 }
+.master-coordinator-row {
+  --coordinator-header-height: 64px;
+  --coordinator-toolbar-gap: 6px;
+  --coordinator-toolbar-clearance: calc(84px + 2 * var(--coordinator-toolbar-gap) + 6rem);
+  position: relative;
+  min-width: 0;
+}
+.master-coordinator-row .mat-expansion-panel-header,
+.master-coordinator-row .mat-expansion-panel-header.mat-expanded {
+  height: var(--coordinator-header-height);
+}
+.master-coordinator-row .mat-expansion-panel-header-title {
+  min-width: 0;
+  margin-inline-end: var(--coordinator-toolbar-clearance);
+}
+.master-coordinator-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.master-coordinator-toolbar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 44px;
+  block-size: var(--coordinator-header-height);
+  display: flex;
+  align-items: center;
+  gap: var(--coordinator-toolbar-gap);
+  pointer-events: none;
+}
+.master-coordinator-toolbar button {
+  pointer-events: auto;
+}
+.master-coordinator-status {
+  inline-size: 4em;
+  text-align: end;
+  color: var(--color-danger);
+  font-size: large;
+  font-weight: 700;
+}
+.master-coordinator-status.is-active {
+  color: var(--color-action);
+}
+@media (max-width: 600px) {
+  .master-coordinator-toolbar {
+    inset-inline-end: 38px;
+  }
+  .master-coordinator-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .team-participant-list-panel,
 .team-participant-list-panel .mat-expansion-panel,
 .team-participant-list-panel .mat-expansion-panel-header,
