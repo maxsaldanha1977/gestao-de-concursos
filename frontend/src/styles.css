@@ -204,6 +204,10 @@ input:focus {
   width: 100%;
   margin-top: 8px;
 }
+.login .recovery-action {
+  display: block;
+  margin: 12px auto 0;
+}
 .quiet {
   border: 1px solid var(--color-divider);
   color: var(--color-text-secondary);
@@ -3887,14 +3891,83 @@ canvas {
   gap: 8px;
   min-width: 0;
 }
-.participant-event-row {
+.roster-participant-entry .participant-panel-header {
+  height: auto;
+}
+.roster-participant-entry .participant-panel-header mat-panel-description.roster-participant-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  text-align: right;
+}
+.roster-contest-count {
+  white-space: nowrap;
+}
+.roster-worked-label {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.roster-worked-label.roster-worked-positive {
+  background: var(--color-selected);
+  color: var(--color-action);
+}
+.participant-event-list {
   display: grid;
-  gap: 4px;
+  gap: 8px;
+}
+.participant-event-list > .participant-event-row {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: 12px 14px;
   border: 1px solid var(--color-divider);
   border-radius: 11px;
   background: var(--color-surface);
+}
+.participant-event-row .participant-event-meta {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+@media (min-width: 900px) {
+  .participant-event-list > .participant-event-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+  }
+  .participant-event-row > strong {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+  .participant-event-row .participant-event-meta {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+  }
+}
+.participant-event-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.participant-event-date mat-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  color: var(--color-action);
 }
 .payment-participant-row {
   display: grid;
@@ -4302,6 +4375,7 @@ canvas {
   padding: 0;
   accent-color: var(--color-action);
   cursor: pointer;
+
 }
 
 @media (max-width: 600px) {
@@ -4319,3 +4393,4 @@ canvas {
     gap: 8px;
   }
 }
+

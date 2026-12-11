@@ -7,6 +7,8 @@ import {
   ExecutionContext,
   ForbiddenException,
   Get,
+  Header,
+  HttpCode,
   Injectable,
   Module,
   Param,
@@ -23,9 +25,10 @@ import {
   ServiceUnavailableException,
   OnModuleDestroy,
   Query,
+  SetMetadata,
   Res,
 } from "@nestjs/common";
-import { APP_INTERCEPTOR } from "@nestjs/core";
+import { APP_INTERCEPTOR, Reflector } from "@nestjs/core";
 import { tap } from "rxjs/operators";
 import { JwtModule, JwtService } from "@nestjs/jwt";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -40,6 +43,16 @@ import {
 } from "node:crypto";
 import { Type } from "class-transformer";
 import {
+  coordinatorInstanceName,
+  evolutionInstance,
+  evolutionOwnerNumber,
+  evolutionRequest,
+  prepareWhatsAppInvitation,
+  prepareWhatsAppTextSender,
+  whatsappInvitationUrl,
+  whatsappRecipient,
+} from "./whatsapp-invitations";
+import {
   IsArray,
   IsEmail,
   IsBoolean,
@@ -49,6 +62,8 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  IsUUID,
+  Matches,
   isEmail,
   Min,
   MinLength,
@@ -348,6 +363,13 @@ function parseAssignmentAdditionalPay(
     );
   return { additionalTime: true, additionalPayAmount };
 }
+class CoordinatorRecoveryDto {
+  @IsEmail() @MaxLength(254) email!: string;
+}
+
+const recoveryValidityMs = 15 * 60 * 1000;
+const recoveryCooldownMs = 2 * 60 * 1000;
+const consumedRecoveryPrefix = "recovery:";
 class LoginDto {
   @IsEmail() email!: string;
   @MinLength(8) password!: string;
@@ -367,8 +389,17 @@ class MasterCredentialUpdateDto {
 }
 class CreateCoordinatorDto {
   @IsEmail() email!: string;
+  @IsString() @MaxLength(30) phone!: string;
   @IsString() @MinLength(2) name!: string;
   @Type(() => Number) @IsNumber() @Min(0) monthlyFee!: number;
+}
+class UpdateCoordinatorDto {
+  @IsOptional() @IsString() @MinLength(2) name?: string;
+  @IsOptional() @IsEmail() email?: string;
+  @IsOptional() @IsString() @MaxLength(30) phone?: string;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) monthlyFee?: number;
+  @IsOptional() @IsBoolean() vipAccess?: boolean;
 }
 class CoordinatorParticipantDto {
   @IsEmail() email!: string;
@@ -387,6 +418,21 @@ class ParticipantFormSubmissionDto {
   @IsOptional() @IsString() pixKey?: string;
   @IsOptional() @IsString() pixKeyType?: string;
   @IsOptional() @IsString() responseId?: string;
+}
+class InviteEventParticipantDto {
+  @IsUUID()
+  participantId!: string;
+}
+class WhatsAppSenderDto {
+  @IsString() @MaxLength(30) phone!: string;
+}
+class WhatsAppInvitationUrlDto {
+  @IsString() @MaxLength(2048) url!: string;
+}
+class ConfirmEventInvitationDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  code!: string;
 }
 class AssignEventParticipantDto {
   @IsString() userId!: string;
@@ -432,6 +478,42 @@ class EventScheduleDetailsDto {
   @IsOptional() @IsString() description?: string;
   @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) morning?: ExamShiftDto;
   @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) afternoon?: ExamShiftDto;
+}
+class CreateBoardAccountDto {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MinLength(2) @MaxLength(120) name!: string;
+  @IsString() @MaxLength(30) phone!: string;
+}
+
+const boardAccountFields = { id: true, name: true, email: true, phone: true } satisfies Prisma.UserSelect;
+
+function createBoardAccount(
+  db: Prisma.TransactionClient,
+  email: string,
+  { name, phone }: Pick<EventBoardMemberDto, "name" | "phone">,
+) {
+  const fullName = name?.trim();
+  const recipient = whatsappRecipient(phone ?? null);
+  if (!fullName || fullName.length < 2 || !recipient)
+    throw new BadRequestException("Para uma nova conta, informe nome completo e WhatsApp válido com DDD.");
+
+  return db.user.create({
+    data: {
+      email,
+      name: fullName,
+      phone: `+${recipient}`,
+      role: "RESPONSAVEL_BANCA",
+      passwordHash: consumedRecoveryPrefix + randomBytes(32).toString("hex"),
+      mustChangePassword: true,
+    },
+    select: { ...boardAccountFields, role: true, active: true },
+  });
+}
+
+class EventBoardMemberDto {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(30) phone?: string;
 }
 class EventDto {
   @IsString() name!: string;
@@ -723,6 +805,7 @@ class AuthGuard implements CanActivate {
   constructor(
     private jwt: JwtService,
     private db: Db,
+    private reflector: Reflector,
   ) {}
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest();
@@ -735,12 +818,14 @@ class AuthGuard implements CanActivate {
           active: true,
           role: true,
           mustChangePassword: true,
+          passwordSessionVersion: true,
           monthlyFee: true,
           subscriptionPaidUntil: true,
           vipAccess: true,
         },
       });
-      if (!account?.active || account.role !== req.user.role)
+      if (!account?.active || account.role !== req.user.role ||
+          (account.passwordSessionVersion && account.passwordSessionVersion !== req.user.passwordSessionVersion))
         throw new UnauthorizedException("Conta inativa ou sessão inválida");
       if (
         account.role === "PARTICIPANTE" &&
@@ -760,6 +845,10 @@ class AuthGuard implements CanActivate {
         throw new ForbiddenException(
           "Defina o e-mail de acesso e uma nova senha antes de continuar",
         );
+      if (
+        account.role === "RESPONSAVEL_BANCA" &&
+        !this.reflector.get<boolean>("boardAccess", ctx.getHandler())
+      ) throw new ForbiddenException("O perfil da banca só pode consultar seus relatórios.");
       const billingExempt = [
         "/privacy/subscription",
         "/users/me",
@@ -832,29 +921,136 @@ class Api {
     private db: Db,
     private jwt: JwtService,
   ) {}
+  private readonly recoveryRequests = new Map<string, { count: number; expiresAt: number }>();
+
+  requestCoordinatorRecovery(email: string, ip: string): void {
+    const now = Date.now();
+    for (const [key, entry] of this.recoveryRequests) {
+      if (entry.expiresAt <= now) this.recoveryRequests.delete(key);
+    }
+    const entry = this.recoveryRequests.get(ip);
+    if (entry && entry.count >= 10) return;
+    if (!entry && this.recoveryRequests.size >= 10_000) return;
+    if (entry) entry.count++;
+    else this.recoveryRequests.set(ip, { count: 1, expiresAt: now + recoveryValidityMs });
+    void this.sendCoordinatorRecovery(email.trim().toLowerCase()).catch(() => undefined);
+  }
+
+  private async sendCoordinatorRecovery(email: string): Promise<void> {
+    const user = await this.db.user.findFirst({
+      where: { email, role: { in: ["COORDENADOR", "RESPONSAVEL_BANCA"] }, active: true },
+      select: { id: true, phone: true, whatsappSenderPhone: true },
+    });
+    const recipient = whatsappRecipient(user?.phone ?? null);
+    if (!user || !recipient || recipient === user.whatsappSenderPhone) return;
+
+    const requestedAt = new Date();
+    const reserved = await this.db.user.updateMany({
+      where: { id: user.id, active: true, email, phone: user.phone, OR: [
+        { coordinatorRecoveryRequestedAt: null },
+        { coordinatorRecoveryRequestedAt: { lte: new Date(requestedAt.getTime() - recoveryCooldownMs) } },
+      ] },
+      data: { coordinatorRecoveryRequestedAt: requestedAt },
+    });
+    if (!reserved.count) return;
+
+    const password = randomBytes(18).toString("base64url");
+    const hash = await bcrypt.hash(password, 12);
+    const published = await this.db.user.updateMany({
+      where: { id: user.id, active: true, email, phone: user.phone, coordinatorRecoveryRequestedAt: requestedAt },
+      data: {
+        coordinatorRecoveryHash: hash,
+        coordinatorRecoveryExpiresAt: new Date(Date.now() + recoveryValidityMs),
+      },
+    });
+    if (!published.count) return;
+    try {
+      const send = prepareWhatsAppTextSender();
+      await send(recipient, `Gestão de Concursos\n\nLogin: ${email}\nSenha provisória: ${password}\n\nUse a senha em até 15 minutos. Ao entrar, defina uma nova senha pessoal. Se você não solicitou a recuperação, ignore a mensagem.`);
+    } catch {
+      await this.db.user.updateMany({
+        where: { id: user.id, coordinatorRecoveryHash: hash },
+        data: {
+          coordinatorRecoveryHash: null,
+          coordinatorRecoveryExpiresAt: null,
+        },
+      });
+    }
+  }
+
   async login(dto: LoginDto) {
-    const user = await this.db.user.findUnique({
+    let user = await this.db.user.findUnique({
       where: { email: dto.email.trim().toLowerCase() },
     });
-    if (
-      !user ||
-      !user.active ||
-      !(await bcrypt.compare(dto.password, user.passwordHash))
-    )
-      throw new UnauthorizedException("Credenciais inválidas");
+    if (!user?.active) throw new UnauthorizedException("Credenciais inválidas");
+
+    const regularPassword = !user.passwordHash.startsWith(consumedRecoveryPrefix) &&
+      await bcrypt.compare(dto.password, user.passwordHash);
+    if (!regularPassword) {
+      const now = new Date();
+      const hash = user.coordinatorRecoveryHash;
+      if ((user.role !== "COORDENADOR" && user.role !== "RESPONSAVEL_BANCA") || !hash || !user.coordinatorRecoveryExpiresAt ||
+          user.coordinatorRecoveryExpiresAt <= now || !(await bcrypt.compare(dto.password, hash))) {
+        throw new UnauthorizedException("Credenciais inválidas");
+      }
+      const claimed = await this.db.user.updateMany({
+        where: { id: user.id, active: true, passwordHash: user.passwordHash,
+          coordinatorRecoveryHash: hash, coordinatorRecoveryExpiresAt: { gt: new Date() } },
+        data: {
+          passwordHash: consumedRecoveryPrefix + hash,
+          passwordSessionVersion: randomBytes(16).toString("hex"),
+          mustChangePassword: true,
+          coordinatorRecoveryHash: null,
+          coordinatorRecoveryExpiresAt: null,
+        },
+      });
+      if (!claimed.count) throw new UnauthorizedException("Credenciais inválidas");
+      user = await this.db.user.findUniqueOrThrow({ where: { id: user.id } });
+    }
     if (
       user.role === "PARTICIPANTE" &&
       !(await this.db.eventAssistant.findFirst({
         where: { userId: user.id },
         select: { userId: true },
       }))
-    )
-      throw new UnauthorizedException("Credenciais inválidas");
+    ) throw new UnauthorizedException("Credenciais inválidas");
+    return this.loginResponse(user);
+  }
+
+  async changePassword(userId: string, password: string, sessionVersion?: string) {
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!user.mustChangePassword || (user.passwordSessionVersion && sessionVersion !== user.passwordSessionVersion))
+      throw new ForbiddenException("Entre novamente para trocar a senha.");
+    const currentHash = user.passwordHash.startsWith(consumedRecoveryPrefix)
+      ? user.passwordHash.slice(consumedRecoveryPrefix.length)
+      : user.passwordHash;
+    if (await bcrypt.compare(password, currentHash))
+      throw new BadRequestException("A nova senha deve ser diferente da senha temporária");
+    const updated = await this.db.user.updateMany({
+      where: { id: userId, passwordHash: user.passwordHash, mustChangePassword: true },
+      data: {
+        passwordHash: await bcrypt.hash(password, 12),
+        mustChangePassword: false,
+        ...(user.role === "COORDENADOR" || user.role === "RESPONSAVEL_BANCA" ? {
+          passwordSessionVersion: randomBytes(16).toString("hex"),
+          coordinatorRecoveryHash: null,
+          coordinatorRecoveryExpiresAt: null,
+        } : {}),
+      },
+    });
+    if (!updated.count) throw new ForbiddenException("Entre novamente para trocar a senha.");
+    return this.loginResponse(await this.db.user.findUniqueOrThrow({ where: { id: userId } }));
+  }
+
+  private async loginResponse(user: {
+    id: string; name: string; email: string; role: string; mustChangePassword: boolean; passwordSessionVersion: string | null;
+  }) {
     return {
       accessToken: await this.jwt.signAsync({
         sub: user.id,
         role: user.role,
         mustChangePassword: user.mustChangePassword,
+        passwordSessionVersion: user.passwordSessionVersion,
       }),
       user: {
         id: user.id,
@@ -862,36 +1058,6 @@ class Api {
         email: user.email,
         role: user.role,
         mustChangePassword: user.mustChangePassword,
-      },
-    };
-  }
-  async changePassword(userId: string, password: string) {
-    const user = await this.db.user.findUniqueOrThrow({
-      where: { id: userId },
-    });
-    if (await bcrypt.compare(password, user.passwordHash))
-      throw new BadRequestException(
-        "A nova senha deve ser diferente da senha temporária",
-      );
-    const updated = await this.db.user.update({
-      where: { id: userId },
-      data: {
-        passwordHash: await bcrypt.hash(password, 12),
-        mustChangePassword: false,
-      },
-    });
-    return {
-      accessToken: await this.jwt.signAsync({
-        sub: updated.id,
-        role: updated.role,
-        mustChangePassword: false,
-      }),
-      user: {
-        id: updated.id,
-        name: updated.name,
-        email: updated.email,
-        role: updated.role,
-        mustChangePassword: false,
       },
     };
   }
@@ -971,7 +1137,13 @@ class AuthController {
   @Post("login") login(@Body() d: LoginDto) {
     return this.api.login(d);
   }
-  @Post("change-password") @UseGuards(AuthGuard) changePassword(
+  @Post("forgot-password")
+  @HttpCode(202)
+  forgotPassword(@Req() r: any, @Body() d: CoordinatorRecoveryDto) {
+    this.api.requestCoordinatorRecovery(d.email, r.ip);
+    return { message: "Se houver uma conta apta, a senha provisória será enviada ao WhatsApp cadastrado." };
+  }
+  @Post("change-password") @UseGuards(AuthGuard) @SetMetadata("boardAccess", true) changePassword(
     @Req() r: any,
     @Body() d: ChangePasswordDto,
   ) {
@@ -979,7 +1151,7 @@ class AuthController {
       throw new ForbiddenException(
         "Use a configuração inicial de credenciais master",
       );
-    return this.api.changePassword(r.user.sub, d.password);
+    return this.api.changePassword(r.user.sub, d.password, r.user.passwordSessionVersion);
   }
   @Post("master-setup") @UseGuards(AuthGuard) masterSetup(
     @Req() r: any,
@@ -990,6 +1162,85 @@ class AuthController {
     return this.api.completeMasterSetup(r.user.sub, d.email, d.password);
   }
 }
+@Controller("banca/events")
+@UseGuards(AuthGuard)
+class EventBoardController {
+  constructor(private db: Db) {}
+
+  @Get()
+  @SetMetadata("boardAccess", true)
+  async reports(@Req() r: any) {
+    if (r.user.role !== "RESPONSAVEL_BANCA") throw new ForbiddenException();
+    const events = await this.db.event.findMany({
+      where: { boardMembers: { some: { userId: r.user.sub } } },
+      orderBy: [{ date: { sort: "desc", nulls: "last" } }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        organizer: true,
+        date: true,
+        venues: {
+          select: { floors: { select: {
+            spaces: {
+              where: { type: "SALA" },
+              select: { studentsPresent: true, studentsAbsent: true },
+            },
+          } } },
+        },
+      },
+    });
+    return events.map(({ venues, ...event }) => ({
+      ...event,
+      ...venues.flatMap((venue) => venue.floors)
+        .flatMap((floor) => floor.spaces)
+        .reduce((total, room) => ({
+          present: total.present + room.studentsPresent,
+          absent: total.absent + room.studentsAbsent,
+        }), { present: 0, absent: 0 }),
+    }));
+  }
+
+  private async ensureOwner(user: any, eventId: string) {
+    if (user.role !== "COORDENADOR" || !(await this.db.event.findFirst({
+      where: { id: eventId, coordinatorId: user.sub },
+      select: { id: true },
+    }))) throw new ForbiddenException("Acesso negado ao evento.");
+  }
+
+  @Post(":id/responsaveis")
+  async add(@Req() r: any, @Param("id") eventId: string, @Body() body: EventBoardMemberDto) {
+    await this.ensureOwner(r.user, eventId);
+    const email = body.email.trim().toLowerCase();
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { email },
+          select: { id: true, name: true, role: true, active: true },
+        }) ?? await createBoardAccount(tx, email, body);
+        if (user.role !== "RESPONSAVEL_BANCA" || !user.active)
+          throw new ConflictException("Este e-mail pertence a uma conta inelegível para o perfil de banca.");
+        await tx.eventBoardMember.upsert({
+          where: { eventId_userId: { eventId, userId: user.id } },
+          create: { eventId, userId: user.id },
+          update: {},
+        });
+        return { id: user.id, name: user.name };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("O cadastro foi atualizado simultaneamente. Tente vincular o e-mail novamente.");
+      throw error;
+    }
+  }
+
+  @Delete(":id/responsaveis/:userId")
+  @HttpCode(204)
+  async remove(@Req() r: any, @Param("id") eventId: string, @Param("userId") userId: string) {
+    await this.ensureOwner(r.user, eventId);
+    await this.db.eventBoardMember.deleteMany({ where: { eventId, userId } });
+  }
+}
+
 @Controller("events")
 @UseGuards(AuthGuard)
 class EventsController {
@@ -1053,6 +1304,11 @@ class EventsController {
       },
       include: {
         coordinator: { select: { name: true } },
+        boardMembers: {
+          where: { event: { coordinatorId: r.user.sub } },
+          select: { user: { select: { id: true, name: true } } },
+          orderBy: { user: { name: "asc" } },
+        },
         assistants: {
           include: {
             user: { select: { id: true, name: true } },
@@ -1956,6 +2212,82 @@ class EventsController {
       };
     });
   }
+  @Post(":id/participant-invitations") async inviteParticipant(
+    @Req() r: any,
+    @Param("id") eventId: string,
+    @Body() dto: InviteEventParticipantDto,
+  ) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const event = await this.api.scoped(r.user, eventId);
+    const participant = await this.db.user.findFirst({
+      where: { id: dto.participantId, role: "PARTICIPANTE", active: true },
+      select: { phone: true },
+    });
+    if (!participant) throw new NotFoundException("Participante não encontrado.");
+
+    const participantId = dto.participantId;
+    const key = { eventId, participantId };
+    const [roster, participation] = await Promise.all([
+      this.db.coordinatorParticipant.findUnique({
+        where: { coordinatorId_participantId: { coordinatorId: r.user.sub, participantId } },
+        select: { participantId: true },
+      }),
+      this.db.participation.findUnique({
+        where: { eventId_userId: { eventId, userId: participantId } },
+        select: { id: true },
+      }),
+    ]);
+    if (roster || participation)
+      throw new ConflictException("O participante já está disponível para este evento.");
+
+    const recipient = whatsappRecipient(participant.phone);
+    if (!recipient)
+      throw new BadRequestException("O participante não pode receber o convite por WhatsApp.");
+
+    const [account, master] = await Promise.all([
+      this.db.user.findUniqueOrThrow({
+        where: { id: r.user.sub },
+        select: { phone: true, whatsappSenderPhone: true },
+      }),
+      this.db.user.findFirst({
+        where: { role: "MASTER" },
+        select: { whatsappInvitationUrl: true },
+      }),
+    ]);
+    const instanceName = coordinatorInstanceName(r.user.sub);
+    const sender = account.whatsappSenderPhone;
+    const personal = whatsappRecipient(account.phone);
+    if (!sender || !personal || sender === personal)
+      throw new BadRequestException("Configure um número exclusivo para envio em Meu perfil → WhatsApp.");
+    const instance = await evolutionInstance(instanceName);
+    if (instance?.connectionStatus !== "open" || evolutionOwnerNumber(instance.ownerJid) !== sender)
+      throw new ServiceUnavailableException("Conecte o número de envio em Meu perfil → WhatsApp antes de convidar.");
+    const send = prepareWhatsAppInvitation(instanceName, master?.whatsappInvitationUrl);
+    const code = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(code).digest("hex");
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const replaced = await this.db.eventParticipantInvitation.updateMany({
+      where: { ...key, expiresAt: { lte: now } },
+      data: { tokenHash, expiresAt, acceptedAt: null },
+    });
+    if (!replaced.count) {
+      try {
+        await this.db.eventParticipantInvitation.create({ data: { ...key, tokenHash, expiresAt } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          throw new ConflictException("Já existe um convite válido para esse participante neste evento.");
+        throw error;
+      }
+    }
+    try {
+      await send(recipient, event.name, code);
+    } catch (error) {
+      await this.db.eventParticipantInvitation.deleteMany({ where: { tokenHash, acceptedAt: null } });
+      throw error;
+    }
+    return { expiresAt };
+  }
   @Post(":id/participations") async addParticipant(
     @Req() r: any,
     @Param("id") id: string,
@@ -1991,7 +2323,10 @@ class EventsController {
       where: {
         id: d.userId,
         role: "PARTICIPANTE",
-        participantRosters: { some: { coordinatorId: r.user.sub } },
+        OR: [
+          { participantRosters: { some: { coordinatorId: r.user.sub } } },
+          { participations: { some: { eventId: id } } },
+        ],
       },
       select: {
         id: true,
@@ -2005,7 +2340,7 @@ class EventsController {
     });
     if (!user)
       throw new ForbiddenException(
-        "O participante não está na sua lista de participantes",
+        "O participante precisa estar na sua lista ou confirmar o convite para este evento",
       );
     const space = await this.db.space.findFirst({
       where: { id: d.spaceId, floor: { venue: { eventId: id } } },
@@ -3221,6 +3556,187 @@ Gestão de Concursos`,
     });
   }
 }
+@Controller("whatsapp/settings")
+@UseGuards(AuthGuard)
+class WhatsAppSettingsController {
+  constructor(private db: Db) {}
+
+  private async account(user: { sub: string; role: string }) {
+    if (user.role !== "COORDENADOR" && user.role !== "MASTER") throw new ForbiddenException();
+    return this.db.user.findUniqueOrThrow({
+      where: { id: user.sub },
+      select: { id: true, role: true, phone: true, whatsappSenderPhone: true, whatsappInvitationUrl: true },
+    });
+  }
+
+  private instanceName(account: { id: string; role: string }) {
+    if (account.role === "COORDENADOR") return coordinatorInstanceName(account.id);
+    const name = process.env.EVOLUTION_INSTANCE_NAME?.trim();
+    if (!name) throw new ServiceUnavailableException("A instância administrativa do WhatsApp ainda não foi configurada.");
+    return name;
+  }
+
+  @Get()
+  @Header("Cache-Control", "no-store")
+  async status(@Req() r: any) {
+    const account = await this.account(r.user);
+    const instance = account.whatsappSenderPhone || account.role === "MASTER"
+      ? await evolutionInstance(this.instanceName(account))
+      : null;
+    const owner = evolutionOwnerNumber(instance?.ownerJid);
+    const personal = whatsappRecipient(account.phone);
+    const master = account.role === "MASTER" ? account : await this.db.user.findFirst({
+      where: { role: "MASTER" },
+      select: { whatsappInvitationUrl: true },
+    });
+    const publicUrl = whatsappInvitationUrl(master?.whatsappInvitationUrl);
+    const connected = instance?.connectionStatus === "open";
+    const sender = account.whatsappSenderPhone ?? (account.role === "MASTER" && connected ? owner : null);
+    return {
+      personalPhone: account.phone,
+      senderPhone: sender ? `+${sender}` : null,
+      connection: connected
+        ? owner && owner === sender && owner !== personal ? "connected" : "mismatch"
+        : instance?.connectionStatus === "connecting" ? "pairing" : "disconnected",
+      publicUrlReady: !!publicUrl,
+      ...(account.role === "MASTER" ? { publicUrl: publicUrl?.href ?? "" } : {}),
+    };
+  }
+
+  @Post("pair")
+  @Header("Cache-Control", "no-store")
+  async pair(@Req() r: any, @Body() dto: WhatsAppSenderDto) {
+    const account = await this.account(r.user);
+    const sender = whatsappRecipient(dto.phone);
+    const personal = whatsappRecipient(account.phone);
+    if (!sender) throw new BadRequestException("Informe um número de envio válido, com DDD ou código do país.");
+    if (!personal && account.role === "COORDENADOR")
+      throw new BadRequestException("Salve primeiro seu WhatsApp pessoal em Meu perfil.");
+    if (sender === personal)
+      throw new BadRequestException("O número de envio precisa ser diferente do seu WhatsApp pessoal.");
+
+    const name = this.instanceName(account);
+    const adminName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
+    const [instance, adminInstance] = await Promise.all([
+      evolutionInstance(name),
+      account.role === "COORDENADOR" && adminName ? evolutionInstance(adminName) : null,
+    ]);
+    if (adminInstance?.connectionStatus === "open" && evolutionOwnerNumber(adminInstance.ownerJid) === sender)
+      throw new ConflictException("Esse número já é usado pela instância administrativa.");
+    if (instance?.connectionStatus === "open" && evolutionOwnerNumber(instance.ownerJid) !== sender)
+      throw new ConflictException("Desconecte o número vinculado antes de parear outro.");
+    if (instance?.connectionStatus === "connecting" && account.whatsappSenderPhone !== sender)
+      throw new ConflictException("Desconecte o pareamento em andamento antes de mudar o número.");
+    try {
+      await this.db.user.update({ where: { id: account.id }, data: { whatsappSenderPhone: sender } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("Esse número de envio já está reservado para outra conta.");
+      throw error;
+    }
+
+    if (instance?.connectionStatus === "open") return { qrCode: null };
+    if (!instance) {
+      const created = await evolutionRequest("/instance/create", "POST", {
+        instanceName: name, integration: "WHATSAPP-BAILEYS", qrcode: false,
+        groupsIgnore: true, readMessages: false, readStatus: false, syncFullHistory: false,
+      });
+      if (!created.ok && !(await evolutionInstance(name)))
+        throw new ServiceUnavailableException("A Evolution API não conseguiu criar a instância.");
+    }
+    const response = await evolutionRequest(`/instance/connect/${encodeURIComponent(name)}`);
+    if (!response.ok) throw new ServiceUnavailableException("Não foi possível gerar o QR Code do WhatsApp.");
+    const result = await response.json() as { base64?: string };
+    const qrCode = result.base64 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(result.base64)
+      ? result.base64 : null;
+    return { qrCode };
+  }
+
+  @Delete("connection")
+  async disconnect(@Req() r: any) {
+    const account = await this.account(r.user);
+    const name = this.instanceName(account);
+    const instance = await evolutionInstance(name);
+    if (instance && instance.connectionStatus !== "close") {
+      const response = await evolutionRequest(`/instance/logout/${encodeURIComponent(name)}`, "DELETE");
+      if (!response.ok) throw new ServiceUnavailableException("Não foi possível desconectar o WhatsApp.");
+    }
+    return { disconnected: true };
+  }
+
+  @Put("invitation-url")
+  async saveUrl(@Req() r: any, @Body() dto: WhatsAppInvitationUrlDto) {
+    if (r.user.role !== "MASTER") throw new ForbiddenException();
+    const url = dto.url.trim() ? whatsappInvitationUrl(dto.url) : null;
+    if (dto.url.trim() && !url) throw new BadRequestException("Informe um endereço HTTPS acessível pelos participantes.");
+    if (url) url.hash = "";
+    await this.db.user.update({
+      where: { id: r.user.sub },
+      data: { whatsappInvitationUrl: url?.href ?? null },
+    });
+    return { publicUrl: whatsappInvitationUrl(url?.href)?.href ?? "" };
+  }
+}
+
+@Controller("event-invitations")
+class EventInvitationsController {
+  constructor(private db: Db) {}
+
+  @Post("preview")
+  async preview(@Body() dto: ConfirmEventInvitationDto) {
+    const invitation = await this.db.eventParticipantInvitation.findUnique({
+      where: { tokenHash: createHash("sha256").update(dto.code).digest("hex") },
+      select: { acceptedAt: true, expiresAt: true, event: { select: { name: true, date: true } },
+        participant: { select: { active: true, role: true } } },
+    });
+    if (!invitation || !invitation.participant.active || invitation.participant.role !== "PARTICIPANTE" ||
+        invitation.expiresAt.getTime() <= Date.now())
+      throw new NotFoundException("Convite inválido ou expirado.");
+    return { event: invitation.event, confirmed: !!invitation.acceptedAt };
+  }
+
+  @Post("confirm")
+  async confirm(@Body() dto: ConfirmEventInvitationDto) {
+    const tokenHash = createHash("sha256").update(dto.code).digest("hex");
+    return this.db.$transaction(async (tx) => {
+      const acceptedAt = new Date();
+      const invitation = await tx.eventParticipantInvitation.findFirst({
+        where: { tokenHash, expiresAt: { gt: acceptedAt },
+          participant: { active: true, role: "PARTICIPANTE" } },
+        select: { eventId: true, participantId: true, acceptedAt: true },
+      });
+      if (!invitation) throw new NotFoundException("Convite inválido ou expirado.");
+      if (!invitation.acceptedAt) {
+        const claimed = await tx.eventParticipantInvitation.updateMany({
+          where: { tokenHash, acceptedAt: null, expiresAt: { gt: acceptedAt } },
+          data: { acceptedAt },
+        });
+        if (claimed.count) {
+          const { eventId, participantId: userId } = invitation;
+          await tx.participation.upsert({
+            where: { eventId_userId: { eventId, userId } },
+            create: { eventId, userId },
+            update: {},
+          });
+        } else {
+          const alreadyConfirmed = await tx.eventParticipantInvitation.findFirst({
+            where: { tokenHash, acceptedAt: { not: null } },
+            select: { eventId: true },
+          });
+          if (!alreadyConfirmed) throw new NotFoundException("Convite inválido ou expirado.");
+        }
+      }
+      return { confirmed: true };
+    });
+  }
+}
+
+const contestHistorySelect = {
+  name: true,
+  date: true,
+  coordinator: { select: { name: true } },
+} satisfies Prisma.EventSelect;
+
 @Controller("participants")
 @UseGuards(AuthGuard)
 class ParticipantsController {
@@ -3235,6 +3751,7 @@ class ParticipantsController {
             id: true,
             name: true,
             email: true,
+            cpf: true,
             phone: true,
             pixKey: true,
             pixKeyType: true,
@@ -3242,8 +3759,9 @@ class ParticipantsController {
               where: { event: { coordinatorId: r.user.sub } },
               select: {
                 paymentDone: true,
+                attendance: true,
                 event: {
-                  select: { id: true, name: true, date: true },
+                  select: { id: true, ...contestHistorySelect },
                 },
               },
               orderBy: { event: { date: "desc" } },
@@ -3253,7 +3771,32 @@ class ParticipantsController {
       },
       orderBy: { participant: { name: "asc" } },
     });
-    return roster.map((entry) => entry.participant);
+    return roster.map(({ participant: { participations, ...participant } }) => ({
+      ...participant,
+      workedWithCoordinator: participations.some(({ attendance }) => attendance === "PRESENTE"),
+      participations: participations.map(({ attendance, ...participation }) => participation),
+    }));
+  }
+  @Get("directory") async directory(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const rows = await this.db.user.findMany({
+      where: { role: "PARTICIPANTE", active: true },
+      select: {
+        id: true,
+        name: true,
+        participations: {
+          where: { attendance: "PRESENTE" },
+          select: { event: { select: { coordinatorId: true, ...contestHistorySelect } } },
+          orderBy: { event: { date: "desc" } },
+        },
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+    return rows.map(({ participations, ...person }) => ({
+      ...person,
+      workedWithCoordinator: participations.some(({ event }) => event.coordinatorId === r.user.sub),
+      contests: participations.map(({ event: { coordinatorId, ...contest } }) => contest),
+    }));
   }
   @Get("registration-requests") async registrationRequests(@Req() r: any) {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
@@ -3308,6 +3851,12 @@ class ParticipantsController {
     const existing = await this.db.user.findUnique({ where: { email } });
     if (existing && existing.role !== "PARTICIPANTE")
       throw new ConflictException("Este e-mail pertence a um coordenador");
+    if (existing && !(await this.db.coordinatorParticipant.findUnique({
+      where: { coordinatorId_participantId: { coordinatorId: r.user.sub, participantId: existing.id } },
+      select: { participantId: true },
+    }))) {
+      throw new ConflictException("Já existe um cadastro. Selecione o participante pelo catálogo e envie um convite pelo evento.");
+    }
     const duplicateCpf = cpf
       ? await this.db.user.findUnique({ where: { cpf } })
       : null;
@@ -4491,6 +5040,17 @@ class ProfileController {
       throw new BadRequestException(
         "Informe a chave Pix ou remova o tipo selecionado",
       );
+    let recoveryDestinationChanged = false;
+    if (r.user.role === "COORDENADOR") {
+      const account = await this.db.user.findUniqueOrThrow({
+        where: { id: r.user.sub },
+        select: { phone: true, whatsappSenderPhone: true },
+      });
+      const recipient = whatsappRecipient(d.phone ?? null);
+      if (account.whatsappSenderPhone && recipient === account.whatsappSenderPhone)
+        throw new BadRequestException("O WhatsApp pessoal precisa ser diferente do número de envio.");
+      recoveryDestinationChanged = recipient !== whatsappRecipient(account.phone);
+    }
     return this.db.user.update({
       where: { id: r.user.sub },
       data: {
@@ -4498,6 +5058,7 @@ class ProfileController {
         phone: String(d.phone || "").replace(/\D/g, "") || null,
         pixKey: pixKey || null,
         pixKeyType: pixKey ? type : null,
+        ...(recoveryDestinationChanged ? { coordinatorRecoveryHash: null, coordinatorRecoveryExpiresAt: null } : {}),
       },
       select:
         r.user.role === "MASTER"
@@ -4742,6 +5303,29 @@ class MasterController {
     if (user.role !== "MASTER")
       throw new ForbiddenException("Acesso exclusivo ao perfil master");
   }
+  @Get("board-members")
+  listBoardMembers(@Req() r: any) {
+    this.ensure(r.user);
+    return this.db.user.findMany({
+      where: { role: "RESPONSAVEL_BANCA" },
+      select: boardAccountFields,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+  }
+
+  @Post("board-members")
+  async createBoardMember(@Req() r: any, @Body() body: CreateBoardAccountDto) {
+    this.ensure(r.user);
+    try {
+      const { id, name, email, phone } = await createBoardAccount(this.db, body.email.trim().toLowerCase(), body);
+      return { id, name, email, phone };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("Este e-mail já está cadastrado.");
+      throw error;
+    }
+  }
+
   @Patch("credentials") async updateMasterCredentials(
     @Req() r: any,
     @Body() d: MasterCredentialUpdateDto,
@@ -4809,6 +5393,8 @@ class MasterController {
     this.ensure(r.user);
     const email = d.email.trim().toLowerCase();
     const name = d.name.trim();
+    const recipient = whatsappRecipient(d.phone);
+    if (!recipient) throw new BadRequestException("Informe um WhatsApp válido com DDD ou código do país.");
     const fee = Number(d.monthlyFee);
     if (name.length < 2)
       throw new BadRequestException("Informe o nome completo do coordenador");
@@ -4822,7 +5408,7 @@ class MasterController {
         "Informe uma mensalidade válida com até duas casas decimais; use 0 para conceder o plano VIP",
       );
     const vipAccess = fee === 0;
-    const temporaryPassword = randomBytes(18).toString("base64url");
+    const initialPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
     let coordinator: any;
     try {
       coordinator = await this.db.$transaction(async (tx) => {
@@ -4830,7 +5416,8 @@ class MasterController {
           data: {
             email,
             name,
-            passwordHash: await bcrypt.hash(temporaryPassword, 12),
+            phone: `+${recipient}`,
+            passwordHash: initialPasswordHash,
             role: "COORDENADOR",
             mustChangePassword: true,
             monthlyFee: vipAccess ? null : fee,
@@ -4870,73 +5457,19 @@ class MasterController {
         details: { vipAccess, monthlyFee: vipAccess ? null : fee },
       },
     });
-    let credentialsSent = true;
-    let message: string | undefined;
-    try {
-      await sendEmail(
-        coordinator.email,
-        "Acesso à Gestão de Concursos",
-        `Olá, ${coordinator.name}.\n\nSeu acesso foi criado pelo administrador do sistema.\nLogin: ${coordinator.email}\nSenha provisória: ${temporaryPassword}\n\nNo primeiro acesso, você deverá definir uma nova senha pessoal.`,
-      );
-    } catch (e: any) {
-      credentialsSent = false;
-      message =
-        "A conta foi criada, mas não foi possível enviar a senha provisória. Verifique o SMTP e use a ação de reenviar acesso.";
-    }
     return {
       coordinator: {
         id: coordinator.id,
         name: coordinator.name,
         email: coordinator.email,
+        phone: coordinator.phone,
         active: coordinator.active,
         monthlyFee: coordinator.monthlyFee,
         vipAccess: coordinator.vipAccess,
         vipGrantedAt: coordinator.vipGrantedAt,
         createdAt: coordinator.createdAt,
       },
-      credentialsSent,
-      message,
     };
-  }
-  @Post("coordinators/:id/credentials/reset") async resetCoordinatorCredentials(
-    @Req() r: any,
-    @Param("id") id: string,
-  ) {
-    this.ensure(r.user);
-    const coordinator = await this.db.user.findFirst({
-      where: { id, role: "COORDENADOR" },
-    });
-    if (!coordinator) throw new NotFoundException("Coordenador não encontrado");
-    const password = randomBytes(18).toString("base64url");
-    try {
-      await sendEmail(
-        coordinator.email,
-        "Redefinição de acesso — Gestão de Concursos",
-        `Olá, ${coordinator.name}.\n\nSua senha provisória foi redefinida pelo administrador.\nLogin: ${coordinator.email}\nSenha provisória: ${password}\n\nNo próximo acesso, você deverá criar uma nova senha pessoal.`,
-      );
-      await this.db.user.update({
-        where: { id },
-        data: {
-          passwordHash: await bcrypt.hash(password, 12),
-          mustChangePassword: true,
-        },
-      });
-      await this.db.auditLog.create({
-        data: {
-          actorId: r.user.sub,
-          action: "COORDINATOR_PASSWORD_RESET",
-          targetType: "USER",
-          targetId: id,
-        },
-      });
-      return { sent: true };
-    } catch (e: any) {
-      return {
-        sent: false,
-        message:
-          "Não foi possível enviar a senha provisória. A senha atual continua válida; verifique o SMTP e tente novamente.",
-      };
-    }
   }
   @Get("coordinators") async coordinators(@Req() r: any) {
     this.ensure(r.user);
@@ -4946,6 +5479,7 @@ class MasterController {
         id: true,
         name: true,
         email: true,
+        phone: true,
         active: true,
         monthlyFee: true,
         subscriptionPaidUntil: true,
@@ -4961,14 +5495,40 @@ class MasterController {
   @Patch("coordinators/:id") async updateCoordinator(
     @Req() r: any,
     @Param("id") id: string,
-    @Body() b: any,
+    @Body() b: UpdateCoordinatorDto,
   ) {
     this.ensure(r.user);
     const target = await this.db.user.findFirst({
       where: { id, role: "COORDENADOR" },
     });
     if (!target) throw new NotFoundException("Coordenador não encontrado");
-    const data: any = {};
+    const data: Prisma.UserUpdateInput = {};
+    if (typeof b.name === "string") {
+      const name = b.name.trim();
+      if (name.length < 2) throw new BadRequestException("Informe o nome completo do coordenador.");
+      data.name = name;
+    }
+    const email = b.email?.trim().toLowerCase();
+    const emailChanged = !!email && email !== target.email;
+    if (emailChanged) {
+      data.email = email;
+      data.passwordSessionVersion = randomBytes(16).toString("hex");
+    }
+
+    let phoneChanged = false;
+    if (typeof b.phone === "string") {
+      const recipient = whatsappRecipient(b.phone);
+      if (!recipient) throw new BadRequestException("Informe um WhatsApp válido com DDD ou código do país.");
+      if (recipient === target.whatsappSenderPhone)
+        throw new BadRequestException("O WhatsApp pessoal precisa ser diferente do número de envio.");
+      phoneChanged = recipient !== whatsappRecipient(target.phone);
+      data.phone = `+${recipient}`;
+    }
+    if (emailChanged || phoneChanged) {
+      data.coordinatorRecoveryHash = null;
+      data.coordinatorRecoveryExpiresAt = null;
+    }
+
     if (typeof b.active === "boolean") data.active = b.active;
     if (b.monthlyFee !== undefined) {
       const fee = Number(b.monthlyFee);
@@ -4984,21 +5544,29 @@ class MasterController {
         ? target.vipGrantedAt || new Date()
         : null;
     }
-    const updated = await this.db.user.update({
-      where: { id },
-      data,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        active: true,
-        monthlyFee: true,
-        subscriptionPaidUntil: true,
-        vipAccess: true,
-        vipGrantedAt: true,
-        deletionRequestedAt: true,
-      },
-    });
+    let updated;
+    try {
+      updated = await this.db.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          active: true,
+          monthlyFee: true,
+          subscriptionPaidUntil: true,
+          vipAccess: true,
+          vipGrantedAt: true,
+          deletionRequestedAt: true,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("Este e-mail já está cadastrado.");
+      throw error;
+    }
     await this.db.auditLog.create({
       data: {
         actorId: r.user.sub,
@@ -5006,9 +5574,11 @@ class MasterController {
         targetType: "USER",
         targetId: id,
         details: {
-          active: data.active,
-          monthlyFee: data.monthlyFee,
-          vipAccess: data.vipAccess,
+          active: b.active,
+          monthlyFee: b.monthlyFee,
+          vipAccess: b.vipAccess,
+          emailChanged,
+          phoneChanged,
         },
       },
     });
@@ -5196,7 +5766,10 @@ class AuditInterceptor {
   controllers: [
     AuthController,
     EventsController,
+    EventBoardController,
     ParticipantsController,
+    EventInvitationsController,
+    WhatsAppSettingsController,
     ParticipantRegistrationWebhookController,
     GoogleFormsOAuthController,
     CoordinatorFunctionsController,

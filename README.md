@@ -4,13 +4,13 @@ Aplicação para planejar eventos, cadastrar locais e espaços, escalar equipes 
 
 ## Executar com Docker
 
-1. Copie `.env.example` para `.env`, gere uma chave com `openssl rand -hex 32` e configure `JWT_SECRET`. Preencha `MASTER_EMAIL` e `MASTER_PASSWORD` com as credenciais iniciais do perfil master.
-2. Configure os dados SMTP para enviar senhas provisórias de coordenadores, avisos de pagamento e comprovantes por e-mail.
+1. Copie `.env.example` para `.env`. Gere valores diferentes com `openssl rand -hex 32` para `JWT_SECRET`, `EVOLUTION_API_KEY` e `EVOLUTION_DATABASE_PASSWORD`. Preencha `MASTER_EMAIL` e `MASTER_PASSWORD` com as credenciais iniciais do perfil master.
+2. Configure o SMTP para os e-mails de participantes, os avisos de pagamento e os comprovantes.
 3. Execute `docker compose up -d --wait`. O comando aguarda o banco, a API e a interface ficarem prontos; na primeira inicialização, o Angular pode levar alguns segundos para compilar.
 
 A interface fica em `http://localhost:4200`, a API em `http://localhost:3000/api/v1` e o PostgreSQL na porta `5433` do host. O backend executa `prisma db push` ao iniciar, aplicando o schema atual.
 
-O cadastro público de coordenadores está desativado. Entre com a conta master, abra **Administração** e use **Cadastrar coordenador** para informar nome, e-mail e mensalidade (use valor 0 para plano VIP). No plano mensal, a primeira cobrança pendente é criada automaticamente. A senha provisória é enviada ao e-mail cadastrado e deve ser trocada no primeiro acesso. Se o SMTP falhar, corrija a configuração e use **Enviar senha provisória** no cadastro. O backend recusa iniciar com um `JWT_SECRET` ausente, curto ou igual aos valores de exemplo.
+O cadastro público de coordenadores está desativado. Entre com a conta master, abra **Coordenadores** no menu e use **Cadastrar coordenador** para informar nome, e-mail, WhatsApp e mensalidade (use valor 0 para plano VIP). No plano mensal, a primeira cobrança pendente é criada automaticamente. O e-mail identifica o login. Para ativar o acesso ou recuperar a senha, o coordenador usa **Esqueci minha senha** na tela de login. A Evolution API envia uma senha provisória ao WhatsApp cadastrado, válida por 15 minutos e para um único acesso. Ao entrar com ela, o coordenador deve definir uma nova senha pessoal. Em **Coordenadores**, o master pode corrigir o número pela ação **Editar**. O backend recusa iniciar com um `JWT_SECRET` ausente, curto ou igual aos valores de exemplo.
 
 O perfil master é provisionado na inicialização da API e, no primeiro login, deve trocar o e-mail inicial e criar uma senha com pelo menos 12 caracteres. Depois de concluir a troca, remova `MASTER_PASSWORD` do `.env` e recrie o backend; a conta existente não será recriada nem terá a senha redefinida. O master gerencia coordenadores, valores e cobranças mensais, confirma pagamentos, inativa acessos, concede ou revoga o plano VIP, consulta logs e vê seu próprio perfil, mas não acessa dados, telas ou operações dos eventos. Os logs guardam metadados de auditoria, sem o conteúdo das requisições ou dados dos eventos. A cobrança é registrada manualmente; não há integração com gateway. A regra de acesso exige um plano mensal com valor definido e pagamento válido. Vencido o período ou sem plano mensal, o coordenador fica restrito ao perfil e às informações de cobrança para regularização; o acesso é restabelecido após o master registrar o pagamento. O plano VIP é gratuito enquanto o master o mantiver ativo e dispensa cobranças. Coordenadores consultam as cobranças no perfil e podem solicitar exclusão da conta. A exclusão de participante pelo coordenador remove seus vínculos dos eventos desse coordenador e apaga a conta quando não houver outros vínculos.
 
@@ -19,15 +19,28 @@ Se a porta PostgreSQL estiver ocupada, altere `POSTGRES_PORT` no `.env`. Os dado
 ## Funções implementadas
 
 - Login por e-mail e senha, criação administrativa de coordenadores pelo master e troca obrigatória da senha provisória no primeiro acesso.
-- Perfil master com administração de coordenadores, mensalidades mensais manuais, status de pagamento, ativação/inativação, solicitações de exclusão e logs de requisições.
+- Perfil **Responsável da banca**. No menu **Responsáveis da banca**, o master pode cadastrar e consultar contas pelo nome, e-mail e WhatsApp. Em **Eventos**, o coordenador do evento pode vincular um ou mais responsáveis por e-mail. Para criar a conta no primeiro vínculo, informe também nome e WhatsApp. O primeiro acesso é feito pelo login com a senha provisória solicitada em **Esqueci minha senha**, seguido da definição de uma senha pessoal. Em **Relatório de presença**, o responsável consulta nome, banca organizadora, data e totais de candidatos presentes e ausentes nas salas dos eventos vinculados. O coordenador pode revogar o acesso por evento. Consulte o [contrato da API](docs/banca.openapi.yaml).
+- Menu **Coordenadores** com cadastro e lista expansível. Em cada registro, o master pode editar nome, e-mail de acesso e WhatsApp, além de gerenciar acesso, plano e cobranças. A exclusão exige uma solicitação do coordenador e a confirmação do e-mail da conta. O menu **Logs do sistema** exibe os registros de auditoria.
 - Cadastro e edição de eventos com horários, contato do local, pagamento previsto e dados de treinamento online.
 - Perfil próprio com telefone e chave Pix tipada, validação básica e cópia da chave.
 - Locais, observações, andares, espaços, dimensionamento, funções e alocações múltiplas com horário de chegada.
 - Designação de assistentes por evento. Assistentes não recebem e-mail ou Pix dos participantes.
 - Checklist independente por evento, com criação, edição, exclusão e conferência.
-- Histórico de participação, presença e pagamento por evento. E-mails de pagamento e credenciais usam SMTP e falhas ficam registradas para reenvio.
+- Histórico de participação, presença e pagamento por evento. E-mails de pagamento e credenciais de participantes usam SMTP, com registro de falhas para reenvio.
 - Operação de malotes com processos separados de recebimento das provas e envio ao correio, incluindo fotos, ocorrências, visualização detalhada e edição após a conferência de envio.
 - Impressão da escala pela função de impressão do navegador, que pode salvar como PDF.
+
+## WhatsApp
+
+Em **Operação → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, use **Atualizar equipe** para carregar o vínculo e alocar o participante. Os dados de cadastro ficam disponíveis no evento confirmado.
+
+O Docker Compose inicia a Evolution API com PostgreSQL e Redis dedicados. O backend usa a rede interna do Docker. [Instalação oficial](https://docs.evolutionfoundation.com.br/evolution-api/install/docker)
+
+- **Painel master → WhatsApp**. O master pareia o número administrativo que envia senhas provisórias. Também define o endereço HTTPS da interface que os participantes abrem para aceitar convites. Esse domínio deve encaminhar `/api/v1` ao backend.
+- **Meu perfil → WhatsApp**. Cada coordenador informa seu número de envio, diferente do WhatsApp pessoal cadastrado no perfil. O sistema reserva o número, cria a instância exclusiva e gera o QR Code. No aparelho do número de envio, use **Aparelhos conectados → Conectar um aparelho** e escaneie o código. A tela acompanha o pareamento e confirma se o número vinculado é o esperado.
+- A configuração do Docker fornece automaticamente o endereço e a chave da Evolution API. O master pode definir inicialmente o endereço dos convites com `WHATSAPP_INVITATION_PUBLIC_URL`; o endereço salvo na tela tem prioridade.
+
+Os convites de cada evento saem pela instância do coordenador responsável. O envio de senhas do master usa a instância administrativa e funciona sem endereço público de convites.
 
 ## Dependências e validação
 

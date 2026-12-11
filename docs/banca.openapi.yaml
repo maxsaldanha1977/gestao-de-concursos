@@ -1,0 +1,163 @@
+openapi: 3.0.3
+info:
+  title: Gestão de Concursos — Responsáveis da banca
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /master/board-members:
+    get:
+      summary: Listar contas de responsáveis da banca
+      description: Exclusivo do administrador master.
+      responses:
+        '200':
+          description: Contas cadastradas, sem dados dos eventos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoardAccount'
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Perfil sem acesso à administração
+    post:
+      summary: Cadastrar uma conta de responsável da banca
+      description: Exclusivo do administrador master. A conta é criada sem vínculo com eventos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                phone: { type: string, maxLength: 30 }
+      responses:
+        '201':
+          description: Conta cadastrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardAccount'
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Perfil sem acesso à administração
+        '409':
+          description: E-mail já cadastrado
+  /banca/events:
+    get:
+      summary: Consultar relatórios dos eventos vinculados
+      description: Exclusivo do perfil RESPONSAVEL_BANCA. Os totais somam os campos registrados nas salas do evento.
+      responses:
+        '200':
+          description: Relatórios dos eventos vinculados à conta
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoardEventReport'
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Perfil sem acesso ou troca inicial de senha pendente
+  /banca/events/{eventId}/responsaveis:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      summary: Vincular um responsável ao evento
+      description: Exclusivo do coordenador responsável pelo evento. Uma nova conta exige nome e WhatsApp e pode solicitar a senha provisória em /auth/forgot-password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                name:
+                  type: string
+                  maxLength: 120
+                phone:
+                  type: string
+                  maxLength: 30
+      responses:
+        '201':
+          description: Responsável vinculado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+        '400':
+          description: Dados inválidos ou incompletos
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Acesso negado ao evento
+        '409':
+          description: Conta inelegível ou cadastro alterado simultaneamente
+  /banca/events/{eventId}/responsaveis/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      summary: Revogar o vínculo de um responsável
+      description: Exclusivo do coordenador responsável pelo evento.
+      responses:
+        '204':
+          description: Vínculo removido ou já ausente
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Acesso negado ao evento
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    BoardAccount:
+      type: object
+      required: [id, name, email, phone]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+    BoardEventReport:
+      type: object
+      required: [id, name, organizer, date, present, absent]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        organizer: { type: string, nullable: true }
+        date: { type: string, format: date-time, nullable: true }
+        present: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }

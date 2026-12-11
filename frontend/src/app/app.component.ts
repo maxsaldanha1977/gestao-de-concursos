@@ -13,12 +13,27 @@ import { MatListModule } from "@angular/material/list";
 import { MatInputModule } from "@angular/material/input";
 import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
+import { WhatsAppSettingsComponent } from "./whatsapp-settings.component";
 import { ThemePreferenceComponent } from "./theme-preference.component";
+import { EventInvitationComponent } from "./event-invitation.component";
 import { FeedbackService } from "./feedback.service";
 import { BrazilianDateAdapter } from "./brazilian-date-adapter";
 import { MatExpansionModule } from "@angular/material/expansion";
 import { finalize, firstValueFrom, type Observable } from "rxjs";
 import Swal from "sweetalert2";
+
+interface ContestHistoryEntry {
+  name: string;
+  date: string | null;
+  coordinator: { name: string };
+}
+
+interface DirectoryParticipant {
+  id: string;
+  name: string;
+  contests: ContestHistoryEntry[];
+  workedWithCoordinator: boolean;
+}
 
 interface RpaTemplateConfig {
   title: string;
@@ -38,6 +53,25 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
   secondSignature: "Assinatura do(a) responsável pelo pagamento",
 };
 
+interface BoardMember {
+  id: string;
+  name: string;
+}
+
+interface BoardAccount extends BoardMember {
+  email: string;
+  phone: string | null;
+}
+
+interface BoardEventReport {
+  id: string;
+  name: string;
+  organizer: string | null;
+  date: string | null;
+  present: number;
+  absent: number;
+}
+
 @Component({
   selector: "app-root",
   standalone: true,
@@ -56,6 +90,8 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     ThemePreferenceComponent,
+    WhatsAppSettingsComponent,
+    EventInvitationComponent,
   ],
 
   providers: [
@@ -303,10 +339,34 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         color: var(--color-danger);
       }
 
+      .board-account-list { display: grid; gap: 8px; }
+      .board-account-list mat-list-item {
+        height: auto;
+        min-height: 56px;
+        padding-block: 12px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-divider);
+        border-radius: 9px;
+      }
+      .board-account-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+        gap: 6px 12px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .board-members-heading, .board-member-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
       .master-admin { display: grid; gap: 18px; }
-      .master-admin-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-      .master-coordinator { padding: 18px; border: 1px solid var(--color-info-border); border-radius: 14px; background: var(--color-surface); }
-      .master-coordinator-head, .master-invoice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .master-whatsapp-card mat-card-title { display: flex; align-items: center; gap: 8px; }
+      .master-whatsapp-card mat-card-content { padding-top: 16px; }
+      .master-coordinator-details {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+        margin: 0 0 12px;
+      }
+      .master-coordinator-details p { margin: 0; overflow-wrap: anywhere; }
+      .master-invoice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .master-coordinator-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
       .master-coordinator-controls button { display: inline-flex; align-items: center; gap: 7px; }
       .master-coordinator-controls button mat-icon { width: 18px; height: 18px; font-size: 18px; }
@@ -393,7 +453,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
       }
     `,
   ],
-  template: ` <main
+  template: `
+    <ng-template #whatsappIcon>
+      <svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>
+    </ng-template>
+    @if (invitationCode !== null) {
+      <app-event-invitation [code]="invitationCode" [api]="api" />
+    } @else {
+    <main
     class="shell"
     [class.auth-shell]="!token || forcePasswordChange"
     [class.app-shell]="token && !forcePasswordChange"
@@ -421,7 +488,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           height="44"
         />
         <div>
-          <strong>Gestão de Concursos</strong><small>Operação e equipe</small>
+          <span class="h3"><strong>Gestão de Concursos</strong></span> <small>Operação e equipe</small>
         </div>
       </div>
       <div class="header-session-actions">
@@ -463,6 +530,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             autocomplete="current-password"
             required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
         <button class="primary">Acessar painel</button>
+        <button class="text-button recovery-action" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
         <p class="error" *ngIf="error" role="alert">{{ error }}</p>
       </form>
     </section>
@@ -472,7 +540,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         <p class="eyebrow">PRIMEIRO ACESSO</p>
         <h1>{{ user?.role === 'MASTER' ? 'Proteja o acesso master.' : 'Defina uma senha pessoal.' }}</h1>
         <p *ngIf="user?.role === 'MASTER'">Troque o e-mail inicial e crie uma senha forte de pelo menos 12 caracteres antes de acessar o sistema.</p>
-        <p *ngIf="user?.role !== 'MASTER'">A senha provisória deixa de funcionar depois desta etapa.</p>
+        <p *ngIf="user?.role !== 'MASTER'">Defina uma senha pessoal para concluir o acesso.</p>
       </div>
       <form (ngSubmit)="user?.role === 'MASTER' ? completeMasterSetup() : changeTemporaryPassword()">
         <h2>{{ user?.role === 'MASTER' ? 'Novas credenciais' : 'Nova senha' }}</h2>
@@ -505,21 +573,39 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         aria-label="Menu principal"
       >
         <span class="nav-caption">MENU</span>
-        <button *ngIf="user?.role === 'MASTER'" [class.active]="activeSection === 'admin'" [attr.aria-current]="activeSection === \'admin\' ? \'page\' : null" (click)="navigate('admin')"><mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Administração</button>
+        <ng-container *ngIf="user?.role === 'MASTER'">
+          <button type="button" [class.active]="activeSection === 'admin'" [attr.aria-current]="activeSection === 'admin' ? 'page' : null" (click)="navigate('admin')">
+            <mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Painel master
+          </button>
+          <button type="button" [class.active]="activeSection === 'master-coordinators'" [attr.aria-current]="activeSection === 'master-coordinators' ? 'page' : null" (click)="navigate('master-coordinators')">
+            <mat-icon aria-hidden="true">groups</mat-icon> Coordenadores
+          </button>
+          <button type="button" [class.active]="activeSection === 'master-board-members'" [attr.aria-current]="activeSection === 'master-board-members' ? 'page' : null" (click)="navigate('master-board-members')">
+            <mat-icon aria-hidden="true">badge</mat-icon> Responsáveis da banca
+          </button>
+          <button type="button" [class.active]="activeSection === 'master-logs'" [attr.aria-current]="activeSection === 'master-logs' ? 'page' : null" (click)="navigate('master-logs')">
+            <mat-icon aria-hidden="true">history</mat-icon> Logs do sistema
+          </button>
+        </ng-container>
+        <button *ngIf="user?.role === 'RESPONSAVEL_BANCA'" type="button"
+          class="active" aria-current="page" (click)="navigate('board-report')">
+          <mat-icon aria-hidden="true">assessment</mat-icon> Relatório de presença
+        </button>
         <button
-          *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
+          *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
           [class.active]="activeSection === 'dashboard'" [attr.aria-current]="activeSection === \'dashboard\' ? \'page\' : null"
           (click)="navigate('dashboard')"
         >
           <mat-icon aria-hidden="true">space_dashboard</mat-icon> Visão geral
         </button>
         <button
+          *ngIf="user?.role !== 'RESPONSAVEL_BANCA'"
           [class.active]="activeSection === 'profile'" [attr.aria-current]="activeSection === \'profile\' ? \'page\' : null"
           (click)="navigate('profile')"
         ><mat-icon aria-hidden="true">person</mat-icon> Meu perfil
         </button>
         <button
-          *ngIf="user?.role !== 'MASTER' && !coordinatorAccessRestricted"
+          *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
           [class.active]="activeSection === 'events'" [attr.aria-current]="activeSection === \'events\' ? \'page\' : null"
           (click)="navigate('events')"
         >
@@ -603,7 +689,8 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           <div>
             <p class="eyebrow">
               {{
-                activeSection === "dashboard"
+                activeSection === "board-report" ? "BANCA ORGANIZADORA"
+                  : activeSection === "dashboard"
                   ? "PAINEL DE CONTROLE"
                   : activeSection === "events"
                     ? "AGENDA"
@@ -615,7 +702,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       ? (user?.role === "MASTER" ? "PERFIL MASTER" : "DADOS DA CONTA")
                   : activeSection === "payments"
                         ? "FINANCEIRO"
-                        : activeSection === "admin"
+                        : (activeSection === "admin" || activeSection === "master-coordinators" || activeSection === "master-board-members" || activeSection === "master-logs")
                           ? "ADMINISTRAÇÃO DO SISTEMA"
                           : "GESTÃO OPERACIONAL"
               }}
@@ -652,7 +739,8 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 >person</mat-icon
               >
               {{
-                activeSection === "dashboard"
+                activeSection === "board-report" ? "Relatório de presença"
+                  : activeSection === "dashboard"
                   ? "Olá, " + user?.name
                   : activeSection === "events"
                     ? "Eventos"
@@ -666,12 +754,19 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                         ? "Pagamentos"
                         : activeSection === "admin"
                           ? "Painel master"
-                          : "Operação"
+                          : activeSection === "master-coordinators"
+                            ? "Coordenadores"
+                            : activeSection === "master-board-members"
+                              ? "Responsáveis da banca"
+                              : activeSection === "master-logs"
+                                ? "Logs do sistema"
+                              : "Operação"
               }}
             </h1>
             <p>
               {{
-                activeSection === "dashboard"
+                activeSection === "board-report" ? "Acompanhe os totais de candidatos presentes e ausentes nos seus eventos."
+                  : activeSection === "dashboard"
                   ? "Resumo e próximos eventos."
                   : activeSection === "events"
                     ? "Consulte e gerencie os concursos cadastrados."
@@ -684,8 +779,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                       : activeSection === "payments"
                         ? "Acompanhe valores previstos e pagamentos por evento."
                         : activeSection === "admin"
-                          ? "Gerencie coordenadores, mensalidades, acessos e logs do sistema."
-                          : "Escolha um evento para acompanhar espaços, equipes, malotes, e checklist."
+                          ? "Configure o número de envio de senhas provisórias pelo WhatsApp."
+                          : activeSection === "master-coordinators"
+                            ? "Gerencie os cadastros, acessos e cobranças dos coordenadores."
+                            : activeSection === "master-board-members"
+                              ? "Cadastre as contas que os coordenadores poderão vincular aos eventos."
+                              : activeSection === "master-logs"
+                                ? "Consulte os registros de auditoria do sistema."
+                              : "Escolha um evento para acompanhar espaços, equipes, malotes, e checklist."
               }}
             </p>
           </div>
@@ -711,7 +812,50 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           >
             <mat-icon>person_add</mat-icon>
           </button>
+          <button
+            mat-icon-button
+            class="action-icon-button add-icon-action"
+            type="button"
+            *ngIf="user?.role === 'MASTER' && activeSection === 'master-coordinators'"
+            (click)="createCoordinator()"
+            aria-label="Cadastrar coordenador"
+            matTooltip="Cadastrar coordenador"
+            matTooltipPosition="above"
+          >
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+          </button>
+          <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+            *ngIf="user?.role === 'MASTER' && activeSection === 'master-board-members'"
+            (click)="createMasterBoardMember()" aria-label="Cadastrar responsável da banca"
+            matTooltip="Cadastrar responsável da banca" matTooltipPosition="above">
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+          </button>
         </div>
+
+        <section class="event-list" *ngIf="activeSection === 'board-report' && user?.role === 'RESPONSAVEL_BANCA'" aria-label="Relatório por evento">
+          <p *ngIf="loadingBoardReports" class="loading-status" role="status">
+            <mat-spinner diameter="20" aria-hidden="true" /> Carregando relatório…
+          </p>
+          <p *ngIf="boardReportsLoadError" class="error" role="alert">Não foi possível carregar o relatório de presença.</p>
+          <p *ngIf="!loadingBoardReports && !boardReportsLoadError && !boardReports.length" class="empty">Nenhum evento vinculado à sua conta.</p>
+          @for (report of boardReports; track report.id) {
+            <mat-expansion-panel class="event-panel">
+              <mat-expansion-panel-header>
+                <mat-panel-title class="event-panel-title">
+                  <mat-icon aria-hidden="true">event</mat-icon>{{ report.name }}
+                </mat-panel-title>
+              </mat-expansion-panel-header>
+              <dl class="event-details-summary">
+                <div><dt>Banca organizadora</dt><dd>{{ report.organizer || "Não informada" }}</dd></div>
+                <div><dt>Data da prova</dt><dd>{{ report.date ? (report.date | date:"dd/MM/yyyy":"+0000") : "A definir" }}</dd></div>
+              </dl>
+              <div class="stats">
+                <article><span class="stats-label">Candidatos presentes</span><b>{{ report.present }}</b></article>
+                <article><span class="stats-label">Candidatos ausentes</span><b>{{ report.absent }}</b></article>
+              </div>
+            </mat-expansion-panel>
+          }
+        </section>
 
         <div
           *ngIf="activeSection === 'dashboard' && user?.role === 'COORDENADOR'"
@@ -996,12 +1140,12 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             </p>
           </mat-expansion-panel>
           <label class="participant-roster-search">
-            Pesquisar na equipe
+            Pesquisar participantes
             <input
               name="participantRosterSearch"
               type="search"
               [(ngModel)]="participantRosterSearch"
-                  placeholder="Nome, CPF, e-mail, WhatsApp ou chave Pix"
+              placeholder="Nome ou dados do seu cadastro"
             />
           </label>
           <p *ngIf="loadingParticipantRoster" role="status" class="loading-status">
@@ -1009,9 +1153,30 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
             Carregando participantes…
           </p>
           <p *ngIf="rosterLoadError" class="error" role="alert">Não foi possível carregar sua lista de participantes.</p>
+          <ng-template #contestHistoryRow let-contest>
+            <strong>{{ contest.name }}</strong>
+            <div class="participant-event-meta">
+              <span><b>Coordenador:</b> {{ contest.coordinator?.name || "Não informado" }}</span>
+              <span class="participant-event-date">
+                <mat-icon aria-hidden="true">calendar_today</mat-icon>
+                <span class="cdk-visually-hidden">Data do concurso</span>
+                <time *ngIf="contest.date; else noContestDate" [attr.datetime]="contest.date.slice(0, 10)">
+                  {{ contest.date | date: "dd/MM/yyyy" : "+0000" }}
+                </time>
+                <ng-template #noContestDate>Data a definir</ng-template>
+              </span>
+            </div>
+          </ng-template>
+          <ng-template #rosterParticipantSummary let-count let-worked="worked">
+            <span class="roster-contest-count">{{ count }} {{ count === 1 ? "concurso" : "concursos" }}</span>
+            <span class="roster-worked-label" [class.roster-worked-positive]="worked">
+              {{ worked ? "Já trabalhou com você" : "Ainda não trabalhou com você" }}
+            </span>
+          </ng-template>
+          <h3>Minha equipe</h3>
           <div class="participant-list participant-expansion-list">
             <mat-expansion-panel
-              class="participant-entry"
+              class="participant-entry roster-participant-entry"
               *ngFor="let participant of filteredParticipantRoster"
               [expanded]="rosterPanelExpanded[participant.id] || editingRosterParticipantId === participant.id"
               (expandedChange)="rosterPanelExpanded[participant.id] = $event"
@@ -1021,8 +1186,8 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   <mat-icon aria-hidden="true">account_circle</mat-icon>
                   {{ participant.name }}
                 </mat-panel-title>
-                <mat-panel-description>
-                  {{ participant.participations?.length || 0 }} concursos
+                <mat-panel-description class="roster-participant-summary">
+                  <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, worked: participant.workedWithCoordinator }" />
                 </mat-panel-description>
 
               </mat-expansion-panel-header>
@@ -1123,7 +1288,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                     <strong>{{ participant.email || "Não informado" }}</strong>
                   </div>
                   <div class="participant-info-item">
-                    <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span>
+                    <span><ng-container *ngTemplateOutlet="whatsappIcon" />WhatsApp</span>
                     <strong>{{ participant.phone ? formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
                   </div>
                   <div class="participant-info-item">
@@ -1132,21 +1297,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   </div>
                 </div>
                 <h3>Concursos</h3>
-                <div class="participant-list">
-                  <article
-                    class="participant-event-row"
-                    *ngFor="let participation of participant.participations"
-                  >
-                    <div>
-                      <strong>{{ participation.event.name }}</strong>
-                      <small>
-                        {{ participation.event.date
-                          ? (participation.event.date | date: "dd/MM/yyyy" : "+0000")
-                          : "Data a definir" }}
-                      </small>
-                    </div>
-                  </article>
-                </div>
+                <ul class="participant-list participant-event-list">
+                  <li class="participant-event-row" *ngFor="let participation of participant.participations">
+                    <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: participation.event }" />
+                  </li>
+                </ul>
                 <p
                   *ngIf="!participant.participations?.length"
                   class="muted"
@@ -1159,15 +1314,41 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           <p *ngIf="!loadingParticipantRoster && !rosterLoadError && !participantRoster.length" class="empty">
             Sua lista está vazia. Adicione participantes para poder alocá-los nos eventos.
           </p>
+          <h3>Participantes de outras coordenações</h3>
+          <p *ngIf="loadingParticipantDirectory" role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true" />
+            Carregando catálogo…
+          </p>
+          <p *ngIf="directoryLoadError" class="error" role="alert">Não foi possível carregar o catálogo de participantes.</p>
+          <div class="participant-list participant-expansion-list">
+            <mat-expansion-panel class="participant-entry roster-participant-entry" *ngFor="let participant of filteredExternalParticipants">
+              <mat-expansion-panel-header class="participant-panel-header">
+                <mat-panel-title class="participant-panel-title">{{ participant.name }}</mat-panel-title>
+                <mat-panel-description class="roster-participant-summary">
+                  <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.contests.length, worked: participant.workedWithCoordinator }" />
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              <h3>Concursos realizados</h3>
+              <ul class="participant-list participant-event-list" *ngIf="participant.contests.length; else noContests">
+                <li class="participant-event-row" *ngFor="let contest of participant.contests">
+                  <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: contest }" />
+                </li>
+              </ul>
+              <ng-template #noContests><p class="muted">Nenhum concurso realizado registrado.</p></ng-template>
+            </mat-expansion-panel>
+          </div>
           <div
-            *ngIf="!loadingParticipantRoster && !rosterLoadError && participantRoster.length && !filteredParticipantRoster.length"
+            *ngIf="!loadingParticipantRoster && !loadingParticipantDirectory && !rosterLoadError && !directoryLoadError && participantRosterSearch.trim() && !filteredParticipantRoster.length && !filteredExternalParticipants.length"
             class="empty roster-search-empty"
           >
-            <span role="status">Nenhum membro da equipe corresponde à pesquisa.</span>
+            <span role="status">Nenhum participante corresponde à pesquisa.</span>
             <button type="button" class="secondary-action" (click)="participantRosterSearch = ''">
               Limpar pesquisa
             </button>
           </div>
+          <p *ngIf="!loadingParticipantDirectory && !directoryLoadError && !externalParticipants.length && !participantRosterSearch.trim()" class="empty">
+            Nenhum participante de outra coordenação no catálogo.
+          </p>
         </section>
 
         <section
@@ -1265,7 +1446,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               <div class="form-grid">
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="profileDraft.name" required /></label>
                 <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="profile.email" disabled /></label>
-                <label><span class="profile-field-label"><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
+                <label><span class="profile-field-label"><ng-container *ngTemplateOutlet="whatsappIcon" />WhatsApp</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="formatBrazilianPhone(profileDraft.phone)" (ngModelChange)="profileDraft.phone = phoneDigits($event)" /></label>
               </div>
               <p class="muted profile-role">Perfil: {{ profile.role }}</p>
             </section>
@@ -1301,6 +1482,14 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               <button mat-button class="primary save-action" type="submit">Salvar</button>
             </mat-card-actions>
           </form>
+          <mat-expansion-panel *ngIf="user?.role === 'COORDENADOR'" class="event-panel">
+            <mat-expansion-panel-header>
+              <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">chat</mat-icon>WhatsApp</mat-panel-title>
+            </mat-expansion-panel-header>
+            <ng-template matExpansionPanelContent>
+              <app-whatsapp-settings [api]="api" [token]="token" />
+            </ng-template>
+          </mat-expansion-panel>
           <form
             class="profile-form"
             *ngIf="user?.role === 'COORDENADOR'"
@@ -1588,6 +1777,29 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                   <strong>{{ e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "A definir" }}</strong>
                 </div>
               </div>
+              <section *ngIf="user?.role === 'COORDENADOR' && e.coordinatorId === user?.id" aria-label="Responsáveis da banca">
+                <div class="board-members-heading">
+                  <h4>Responsáveis da banca</h4>
+                  <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+                    aria-label="Vincular responsável da banca" matTooltip="Vincular responsável da banca"
+                    (click)="addBoardMember(e)">
+                    <mat-icon aria-hidden="true">person_add</mat-icon>
+                  </button>
+                </div>
+                <p *ngIf="!e.boardMembers?.length" class="muted">Nenhum responsável vinculado.</p>
+                <ul *ngIf="e.boardMembers?.length" class="assistant-list event-team-list">
+                  @for (member of e.boardMembers; track member.user.id) {
+                    <li class="board-member-row">
+                      <strong>{{ member.user.name }}</strong>
+                      <button mat-icon-button type="button" class="action-icon-button danger-icon"
+                        [attr.aria-label]="'Remover vínculo de ' + member.user.name" matTooltip="Remover vínculo"
+                        (click)="removeBoardMember(e, member.user)">
+                        <mat-icon aria-hidden="true">link_off</mat-icon>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </section>
               <ul
                 class="assistant-list event-team-list"
                 *ngIf="e.coordinator?.name || e.assistants?.length"
@@ -1700,27 +1912,125 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
           </div>
         </div>
 
-        <section class="master-admin" *ngIf="activeSection === 'admin' && user?.role === 'MASTER'">
-          <div class="master-admin-header"><h2>Coordenadores</h2><button mat-icon-button class="action-icon-button add-icon-action" type="button" (click)="createCoordinator()" aria-label="Cadastrar coordenador" matTooltip="Cadastrar coordenador" matTooltipPosition="above"><mat-icon aria-hidden="true">person_add</mat-icon></button></div>
-          <article *ngFor="let coordinator of masterCoordinators" class="master-coordinator">
-            <div class="master-coordinator-head"><div><h2>{{ coordinator.name }}</h2><p>{{ coordinator.email }}</p><small>Cadastrado em {{ coordinator.createdAt | date:'dd/MM/yyyy' }}</small></div><strong>{{ coordinator.active ? 'Ativo' : 'Inativo' }}</strong></div>
-            <div class="master-coordinator-controls">
-              <label *ngIf="!coordinator.vipAccess">Mensalidade (R$)<input type="number" min="0.01" step="0.01" [(ngModel)]="masterFees[coordinator.id]" name="fee-{{ coordinator.id }}"></label>
-              <button *ngIf="!coordinator.vipAccess" class="secondary-action save-action" type="button" (click)="saveCoordinatorFee(coordinator)"><mat-icon aria-hidden="true">save</mat-icon> Salvar valor</button>
-              <button class="secondary-action" type="button" (click)="toggleCoordinatorVip(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.vipAccess ? 'star' : 'star_border' }}</mat-icon> {{ coordinator.vipAccess ? 'Revogar plano VIP' : 'Conceder plano VIP gratuito' }}</button>
-              <button class="secondary-action" type="button" (click)="toggleCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.active ? 'block' : 'check_circle' }}</mat-icon> {{ coordinator.active ? 'Inativar acesso' : 'Ativar acesso' }}</button>
-              <button class="secondary-action" type="button" (click)="resetCoordinatorCredentials(coordinator)"><mat-icon>mail</mat-icon> Enviar senha provisória</button>
-              <button *ngIf="!coordinator.vipAccess" class="secondary-action" type="button" (click)="createCoordinatorInvoice(coordinator)"><mat-icon aria-hidden="true">receipt</mat-icon> Gerar cobrança do mês</button>
-              <button class="secondary-action danger-icon" type="button" [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.deletionRequestedAt ? 'delete_forever' : 'hourglass_empty' }}</mat-icon> {{ coordinator.deletionRequestedAt ? 'Excluir dados solicitados' : 'Aguardando pedido de exclusão' }}</button>
+        <mat-card *ngIf="activeSection === 'admin' && user?.role === 'MASTER'" class="master-whatsapp-card">
+          <mat-card-header>
+            <mat-card-title><mat-icon aria-hidden="true">chat</mat-icon> WhatsApp</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <app-whatsapp-settings [api]="api" [token]="token" [master]="true" />
+          </mat-card-content>
+        </mat-card>
+
+        <section class="master-admin" *ngIf="activeSection === 'master-coordinators' && user?.role === 'MASTER'" aria-label="Lista de coordenadores">
+          <p *ngIf="loadingMasterCoordinators" class="loading-status" role="status">
+            <mat-spinner diameter="20" aria-hidden="true" /> Carregando coordenadores…
+          </p>
+          <p *ngIf="masterCoordinatorsLoadError" class="error" role="alert">Não foi possível carregar os coordenadores.</p>
+          @for (coordinator of sortedMasterCoordinators; track coordinator.id) {
+            <div class="master-coordinator-row">
+              <mat-expansion-panel class="event-panel master-coordinator">
+                <mat-expansion-panel-header>
+                  <mat-panel-title class="event-panel-title">
+                    <mat-icon aria-hidden="true">account_circle</mat-icon>
+                    <span class="master-coordinator-name">{{ coordinator.name }}</span>
+                  </mat-panel-title>
+                </mat-expansion-panel-header>
+                <div class="master-coordinator-details">
+                  <p class="profile-field-label">
+                    <mat-icon aria-hidden="true">mail</mat-icon>
+                    <span class="cdk-visually-hidden">E-mail</span>
+                    <span>{{ coordinator.email }}</span>
+                  </p>
+                  <p class="profile-field-label">
+                    <ng-container *ngTemplateOutlet="whatsappIcon" />
+                    <span class="cdk-visually-hidden">WhatsApp</span>
+                    <span>{{ formatBrazilianPhone(coordinator.phone) || "Não informado" }}</span>
+                  </p>
+                  <p class="profile-field-label">
+                    <mat-icon aria-hidden="true">calendar_today</mat-icon>
+                    <span class="cdk-visually-hidden">Data de cadastro</span>
+                    <span>{{ coordinator.createdAt | date:'dd/MM/yyyy' }}</span>
+                  </p>
+                </div>
+                <p *ngIf="!coordinator.deletionRequestedAt" class="muted">A exclusão fica disponível após a solicitação do coordenador.</p>
+                <div class="master-coordinator-controls">
+                  <label *ngIf="!coordinator.vipAccess">Mensalidade (R$)<input type="number" min="0.01" step="0.01" [(ngModel)]="masterFees[coordinator.id]" name="fee-{{ coordinator.id }}"></label>
+                  <button *ngIf="!coordinator.vipAccess" class="secondary-action save-action" type="button" (click)="saveCoordinatorFee(coordinator)"><mat-icon aria-hidden="true">save</mat-icon> Salvar valor</button>
+                  <button class="secondary-action" type="button" (click)="toggleCoordinatorVip(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.vipAccess ? 'star' : 'star_border' }}</mat-icon> {{ coordinator.vipAccess ? 'Revogar plano VIP' : 'Conceder plano VIP gratuito' }}</button>
+                  <button class="secondary-action" type="button" (click)="toggleCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.active ? 'block' : 'check_circle' }}</mat-icon> {{ coordinator.active ? 'Inativar acesso' : 'Ativar acesso' }}</button>
+                  <button *ngIf="!coordinator.vipAccess" class="secondary-action" type="button" (click)="createCoordinatorInvoice(coordinator)"><mat-icon aria-hidden="true">receipt</mat-icon> Gerar cobrança do mês</button>
+                </div>
+                <p *ngIf="coordinator.vipAccess" class="muted">Plano VIP ativo desde {{ coordinator.vipGrantedAt | date:'dd/MM/yyyy' }}. Mensalidade dispensada enquanto o plano estiver ativo.</p>
+                <p *ngIf="!coordinator.vipAccess && !coordinator.monthlyFee" class="error">Sem mensalidade definida: o coordenador só pode acessar o perfil até receber um plano mensal ou VIP.</p>
+                <p *ngIf="coordinator.deletionRequestedAt" class="error">Solicitação de exclusão enviada em {{ coordinator.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
+                <div *ngFor="let invoice of coordinator.subscriptionInvoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? ('Pago em ' + (invoice.paidAt | date:'dd/MM/yyyy')) : 'Pendente' }}</span><button class="secondary-action" type="button" (click)="setInvoicePaid(coordinator, invoice, !invoice.paidAt)"><mat-icon aria-hidden="true">{{ invoice.paidAt ? 'undo' : 'check_circle' }}</mat-icon> {{ invoice.paidAt ? 'Desfazer confirmação' : 'Confirmar pagamento' }}</button></div>
+                <p *ngIf="!coordinator.subscriptionInvoices?.length" class="muted">Nenhuma cobrança mensal gerada.</p>
+              </mat-expansion-panel>
+              <div class="master-coordinator-toolbar">
+                <button mat-icon-button class="action-icon-button edit-icon-action" type="button"
+                  aria-label="Editar coordenador" matTooltip="Editar coordenador" (click)="editCoordinator(coordinator)">
+                  <mat-icon aria-hidden="true">edit</mat-icon>
+                </button>
+                <button mat-icon-button class="action-icon-button danger-icon" type="button"
+                  aria-label="Excluir coordenador" matTooltip="Excluir coordenador"
+                  [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)">
+                  <mat-icon aria-hidden="true">delete</mat-icon>
+                </button>
+                <span class="master-coordinator-status" [class.is-active]="coordinator.active">
+                  {{ coordinator.active ? "Ativo" : "Inativo" }}
+                </span>
+              </div>
             </div>
-            <p *ngIf="coordinator.vipAccess" class="muted">Plano VIP ativo desde {{ coordinator.vipGrantedAt | date:'dd/MM/yyyy' }}. Mensalidade dispensada enquanto o plano estiver ativo.</p>
-            <p *ngIf="!coordinator.vipAccess && !coordinator.monthlyFee" class="error">Sem mensalidade definida: o coordenador só pode acessar o perfil até receber um plano mensal ou VIP.</p>
-            <p *ngIf="coordinator.deletionRequestedAt" class="error">Solicitação de exclusão enviada em {{ coordinator.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
-            <div *ngFor="let invoice of coordinator.subscriptionInvoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? ('Pago em ' + (invoice.paidAt | date:'dd/MM/yyyy')) : 'Pendente' }}</span><button class="secondary-action" type="button" (click)="setInvoicePaid(coordinator, invoice, !invoice.paidAt)"><mat-icon aria-hidden="true">{{ invoice.paidAt ? 'undo' : 'check_circle' }}</mat-icon> {{ invoice.paidAt ? 'Desfazer confirmação' : 'Confirmar pagamento' }}</button></div>
-            <p *ngIf="!coordinator.subscriptionInvoices?.length" class="muted">Nenhuma cobrança mensal gerada.</p>
-          </article>
-          <p *ngIf="!masterCoordinators.length" class="empty">Nenhum coordenador cadastrado.</p>
-          <section class="detail master-logs"><h2>Logs do sistema</h2><table><thead><tr><th>Data</th><th>Usuário</th><th>Ação</th><th>Detalhes</th></tr></thead><tbody><tr *ngFor="let log of masterLogs"><td>{{ log.createdAt | date:"dd/MM/yyyy 'às' HH'h'mm:ss" }}</td><td>{{ log.actorId || 'Anônimo' }}</td><td>{{ log.action }}</td><td>{{ log.details | json }}</td></tr></tbody></table></section>
+          }
+          <p *ngIf="!loadingMasterCoordinators && !masterCoordinatorsLoadError && !masterCoordinators.length" class="empty">Nenhum coordenador cadastrado.</p>
+        </section>
+
+        <section *ngIf="activeSection === 'master-board-members' && user?.role === 'MASTER'" aria-label="Cadastro de responsáveis da banca">
+          <p *ngIf="loadingBoardAccounts" class="loading-status" role="status">
+            <mat-spinner diameter="20" aria-hidden="true" /> Carregando responsáveis…
+          </p>
+          <p *ngIf="boardAccountsLoadError" class="error" role="alert">Não foi possível carregar os responsáveis da banca.</p>
+          <p *ngIf="!loadingBoardAccounts && !boardAccountsLoadError && !boardAccounts.length" class="empty">Nenhum responsável cadastrado.</p>
+          <mat-list *ngIf="!loadingBoardAccounts && !boardAccountsLoadError && boardAccounts.length" class="board-account-list" aria-label="Responsáveis cadastrados">
+            @for (account of sortedBoardAccounts; track account.id) {
+              <mat-list-item>
+                <div class="board-account-row">
+                  <strong>{{ account.name }}</strong>
+                  <span class="profile-field-label">
+                    <mat-icon aria-hidden="true">mail</mat-icon>
+                    <span class="cdk-visually-hidden">E-mail</span>
+                    <span>{{ account.email }}</span>
+                  </span>
+                  <span class="profile-field-label">
+                    <ng-container *ngTemplateOutlet="whatsappIcon" />
+                    <span class="cdk-visually-hidden">WhatsApp</span>
+                    <span>{{ formatBrazilianPhone(account.phone) || "Não informado" }}</span>
+                  </span>
+                </div>
+              </mat-list-item>
+            }
+          </mat-list>
+        </section>
+
+        <section *ngIf="activeSection === 'master-logs' && user?.role === 'MASTER'" aria-label="Auditoria do sistema">
+          <p *ngIf="loadingMasterLogs" class="loading-status" role="status">
+            <mat-spinner diameter="20" aria-hidden="true" /> Carregando logs…
+          </p>
+          <p *ngIf="masterLogsLoadError" class="error" role="alert">Não foi possível carregar os logs do sistema.</p>
+          <p *ngIf="!loadingMasterLogs && !masterLogsLoadError && !masterLogs.length" class="empty">Nenhum log registrado.</p>
+          <div *ngIf="!loadingMasterLogs && !masterLogsLoadError && masterLogs.length" class="detail master-logs">
+            <table aria-label="Logs do sistema">
+              <thead><tr><th scope="col">Data</th><th scope="col">Usuário</th><th scope="col">Ação</th><th scope="col">Detalhes</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let log of masterLogs">
+                  <td>{{ log.createdAt | date:"dd/MM/yyyy 'às' HH'h'mm:ss" }}</td>
+                  <td>{{ log.actorId || 'Anônimo' }}</td>
+                  <td>{{ log.action }}</td>
+                  <td>{{ log.details | json }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section
@@ -2681,6 +2991,10 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
               ></mat-expansion-panel-header
             >
              <div class="panel-content-actions" *ngIf="user?.role === 'COORDENADOR'">
+               <button type="button" class="secondary-action" (click)="refreshSelectedEvent()">Atualizar equipe</button>
+               <button type="button" class="secondary-action" [disabled]="sendingParticipantInvitation" (click)="inviteParticipant()">
+                 <mat-icon aria-hidden="true">mail_outline</mat-icon> Convidar por WhatsApp
+               </button>
                <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
              </div>
             <div class="team-allocation-section">
@@ -3089,7 +3403,7 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
                 >
                   <div class="participant-info-grid">
                     <div class="participant-info-item" *ngIf="user?.role === 'COORDENADOR'">
-                      <span><svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>WhatsApp</span>
+                      <span><ng-container *ngTemplateOutlet="whatsappIcon" />WhatsApp</span>
                       <a
                         *ngIf="whatsappUrl(p.user?.phone) as whatsappLink"
                         class="whatsapp-contact-link"
@@ -3375,13 +3689,17 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
         <p class="error" *ngIf="error" role="alert">{{ error }}</p>
       </section>
     </div>
-  </main>`,
+  </main>
+  }`,
 })
 export class AppComponent {
   private http = inject(HttpClient);
   private changeDetector = inject(ChangeDetectorRef);
   private readonly feedback = inject(FeedbackService);
-  private api = "http://localhost:3000/api/v1";
+  readonly api = ["localhost", "127.0.0.1"].includes(location.hostname)
+    ? `${location.protocol}//${location.hostname}:3000/api/v1`
+    : "/api/v1";
+  readonly invitationCode = new URLSearchParams(location.hash.slice(1)).get("convite");
   token = localStorage.getItem("token") || "";
   email = "";
   masterLoginEmail = "";
@@ -3397,6 +3715,10 @@ export class AppComponent {
   user: any = null;
   events: any[] = [];
   participantRoster: any[] = [];
+  participantDirectory: DirectoryParticipant[] = [];
+  loadingParticipantDirectory = false;
+  directoryLoadError = false;
+  sendingParticipantInvitation = false;
   participantRosterSearch = "";
   loadingParticipantRoster = false;
   rosterLoadError = false;
@@ -3426,8 +3748,18 @@ export class AppComponent {
   personal: any = null;
   coordinatorAbsences: any[] = [];
   profile: any = null;
+  boardAccounts: BoardAccount[] = [];
+  loadingBoardAccounts = false;
+  boardAccountsLoadError = false;
+  boardReports: BoardEventReport[] = [];
+  loadingBoardReports = false;
+  boardReportsLoadError = false;
   masterCoordinators: any[] = [];
+  loadingMasterCoordinators = false;
+  masterCoordinatorsLoadError = false;
   masterLogs: any[] = [];
+  loadingMasterLogs = false;
+  masterLogsLoadError = false;
   masterFees: Record<string, number | null> = {};
   coordinatorSubscription: any = null;
   subscriptionBlocked: boolean | null = null;
@@ -3551,7 +3883,11 @@ export class AppComponent {
     | "payments"
     | "participants"
     | "functions"
-    | "admin" = "dashboard";
+    | "admin"
+    | "master-coordinators"
+    | "master-logs"
+    | "master-board-members"
+    | "board-report" = "dashboard";
   loadingEvents = false;
   eventLoadError = false;
   loadingDashboard = false;
@@ -3593,6 +3929,7 @@ export class AppComponent {
     }
   };
   constructor() {
+    if (this.invitationCode !== null) return;
     window.addEventListener("message", this.handleGoogleFormsOAuthMessage);
     const savedUser = localStorage.getItem("user");
     if (this.token && savedUser) {
@@ -3600,7 +3937,8 @@ export class AppComponent {
         this.user = JSON.parse(savedUser);
         this.forcePasswordChange = !!this.user?.mustChangePassword;
         if (this.user?.role === "MASTER") this.activeSection = "admin";
-        this.load();
+        if (this.user?.role === "RESPONSAVEL_BANCA") this.activeSection = "board-report";
+        if (!this.forcePasswordChange) this.load();
       } catch {
         this.logout();
       }
@@ -3725,6 +4063,7 @@ export class AppComponent {
     return this.sortEventsByDate(this.personal?.events || []);
   }
   get canOpenOperations() {
+    if (this.user?.role === "RESPONSAVEL_BANCA") return false;
     return (
       this.user?.role === "COORDENADOR" ||
       this.events.some((e) =>
@@ -3786,6 +4125,11 @@ export class AppComponent {
         "pt-BR",
         { sensitivity: "base" },
       ),
+    );
+  }
+  get sortedMasterCoordinators() {
+    return [...this.masterCoordinators].sort((first, second) =>
+      first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }),
     );
   }
   get upcomingEvents() {
@@ -4438,6 +4782,7 @@ export class AppComponent {
   private async formPopup(
     title: string,
     fields: any[],
+    save?: (values: Record<string, string>) => Promise<void>,
   ): Promise<Record<string, string> | null> {
     const html = `<div class="swal-form-fields">${fields
       .map((field) => {
@@ -4471,6 +4816,9 @@ export class AppComponent {
       },
       focusConfirm: false,
       showCancelButton: true,
+      showLoaderOnConfirm: !!save,
+      allowOutsideClick: () => !Swal.isLoading(),
+      allowEscapeKey: () => !Swal.isLoading(),
       confirmButtonText: "Salvar",
       cancelButtonText: "Cancelar",
       didOpen: () => {
@@ -4497,7 +4845,7 @@ export class AppComponent {
           updateVisibility();
         }
       },
-      preConfirm: () => {
+      preConfirm: async () => {
         const values: Record<string, string> = {};
         for (const field of fields) {
           const element = document.getElementById(`popup-${field.name}`) as
@@ -4527,6 +4875,18 @@ export class AppComponent {
             return false;
           }
           values[field.name] = value;
+        }
+        if (save) {
+          try {
+            await save(values);
+          } catch (error: any) {
+            const message = error?.error?.message;
+            Swal.showValidationMessage(
+              Array.isArray(message) ? message.join(", ")
+                : typeof message === "string" ? message : "Não foi possível salvar o cadastro.",
+            );
+            return false;
+          }
         }
         return values;
       },
@@ -4762,18 +5122,14 @@ export class AppComponent {
     }
     return created;
   }
-  navigate(
-    section:
-      | "dashboard"
-      | "events"
-      | "operations"
-      | "participants"
-      | "functions"
-      | "profile"
-      | "payments"
-      | "admin",
-  ) {
+  navigate(section: AppComponent["activeSection"]) {
     this.mobileMenuOpen = false;
+    if (this.user?.role === "RESPONSAVEL_BANCA") {
+      this.activeSection = "board-report";
+      this.loadBoardReports();
+      return;
+    }
+    if (section === "board-report") section = "dashboard";
     if (this.user?.role === "MASTER" && ["events", "operations", "participants", "functions", "payments"].includes(section)) section = "admin";
     if (this.coordinatorAccessRestricted && section !== "profile") section = "profile";
     if (section === "operations" && !this.canOpenOperations)
@@ -4784,14 +5140,17 @@ export class AppComponent {
       section = "dashboard";
     if (section === "payments" && this.user?.role !== "COORDENADOR")
       section = "dashboard";
-    if (section === "admin" && this.user?.role !== "MASTER") section = "dashboard";
+    if (this.user?.role !== "MASTER" && (section === "admin" || section === "master-coordinators" || section === "master-board-members" || section === "master-logs")) section = "dashboard";
     this.activeSection = section;
     this.error = "";
     if (section === "profile") {
       this.loadOwnProfile();
       if (this.user?.role === "COORDENADOR") this.loadCoordinatorSubscription();
     }
-    if (section === "participants") this.loadParticipantRoster();
+    if (section === "participants") {
+      this.loadParticipantRoster();
+      this.loadParticipantDirectory();
+    }
     if (section === "functions") this.loadCoordinatorFunctions();
     if (section === "payments") {
       this.loadRpaTemplate();
@@ -4804,7 +5163,9 @@ export class AppComponent {
       this.dashboard = null;
       this.loadingDashboard = false;
     }
-    if (section === "admin") this.loadMasterData();
+    if (section === "master-coordinators") this.loadMasterCoordinators();
+    if (section === "master-logs") this.loadMasterLogs();
+    if (section === "master-board-members") this.loadMasterBoardAccounts();
   }
   navigateToCrud(
     section: "structure" | "participants" | "mailbags" | "checklist",
@@ -4925,6 +5286,43 @@ export class AppComponent {
     this.activeSection = "events";
     this.showCreate = true;
   }
+  async forgotPassword(): Promise<void> {
+    const result = await Swal.fire<{ message: string }>({
+      title: "Recuperar acesso",
+      text: "Informe o e-mail de login. A senha provisória será enviada ao WhatsApp cadastrado.",
+      input: "email",
+      inputLabel: "E-mail de acesso",
+      inputValue: this.email,
+      inputAttributes: { autocomplete: "email", maxlength: "254", required: "true" },
+      showCancelButton: true,
+      confirmButtonText: "Solicitar senha",
+      cancelButtonText: "Cancelar",
+      showLoaderOnConfirm: true,
+      allowOutsideClick: () => !Swal.isLoading(),
+      preConfirm: async (email: string) => {
+        if (!email.trim()) {
+          Swal.showValidationMessage("Informe o e-mail de acesso.");
+          return false;
+        }
+        try {
+          return await firstValueFrom(this.http.post<{ message: string }>(
+            `${this.api}/auth/forgot-password`, { email: email.trim() },
+          ));
+        } catch {
+          Swal.showValidationMessage("Não foi possível registrar a solicitação. Confira o e-mail e tente novamente.");
+          return false;
+        }
+      },
+    });
+    if (!result.isConfirmed || !result.value) return;
+    await Swal.fire({
+      icon: "info",
+      title: "Solicitação registrada",
+      text: result.value.message,
+      confirmButtonText: "Entendi",
+    });
+  }
+
   login() {
     this.error = "";
     this.http
@@ -4940,7 +5338,8 @@ export class AppComponent {
           this.forcePasswordChange = !!r.user.mustChangePassword;
           localStorage.setItem("token", this.token);
           localStorage.setItem("user", JSON.stringify(this.user));
-          this.activeSection = r.user.role === "MASTER" ? "admin" : "dashboard";
+          this.activeSection = r.user.role === "MASTER" ? "admin"
+            : r.user.role === "RESPONSAVEL_BANCA" ? "board-report" : "dashboard";
           if (!this.forcePasswordChange) this.load();
         },
         error: () => (this.error = "E-mail ou senha inválidos."),
@@ -5023,15 +5422,21 @@ export class AppComponent {
     this.token = "";
     this.user = null;
     this.events = [];
+    this.boardReports = [];
+    this.boardAccounts = [];
     this.participantRoster = [];
+    this.participantDirectory = [];
     this.selected = null;
     this.dashboard = null;
     this.loadingDashboard = false;
   }
   load() {
     if (!this.token || !this.user) return;
+    if (this.user.role === "RESPONSAVEL_BANCA") {
+      this.loadBoardReports();
+      return;
+    }
     if (this.user.role === "MASTER") {
-      this.loadMasterData();
       this.loadOwnProfile();
       return;
     }
@@ -5144,71 +5549,188 @@ export class AppComponent {
       error: () => (this.profile = null),
     });
   }
-  loadMasterData() {
+  private loadBoardReports() {
+    const token = this.token;
+    this.loadingBoardReports = true;
+    this.boardReportsLoadError = false;
+    this.boardReports = [];
+    this.http.get<BoardEventReport[]>(`${this.api}/banca/events`, { headers: this.headers() }).subscribe({
+      next: (rows) => {
+        if (this.token !== token) return;
+        this.boardReports = rows;
+        this.loadingBoardReports = false;
+      },
+      error: () => {
+        if (this.token !== token) return;
+        this.loadingBoardReports = false;
+        this.boardReportsLoadError = true;
+      },
+    });
+  }
+
+  async addBoardMember(event: any) {
+    const values = await this.formPopup("Vincular responsável da banca", [
+      { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
+      { name: "name", label: "Nome completo (nova conta)", maxlength: 120 },
+      { name: "phone", label: "WhatsApp com DDD (nova conta)", type: "tel", maxlength: 30 },
+    ], async (data) => {
+      const user = await firstValueFrom(this.http.post<BoardMember>(
+        `${this.api}/banca/events/${event.id}/responsaveis`, data, { headers: this.headers() },
+      ));
+      const members: { user: BoardMember }[] = event.boardMembers ?? [];
+      event.boardMembers = [...members.filter((member) => member.user.id !== user.id), { user }].sort(
+        (first, second) => first.user.name.localeCompare(second.user.name, "pt-BR", { sensitivity: "base" }),
+      );
+    });
+    if (values) this.successAlert("Responsável vinculado", "No primeiro acesso, use “Esqueci minha senha” para receber a senha provisória no WhatsApp cadastrado.");
+  }
+
+  async removeBoardMember(event: any, user: BoardMember) {
+    const result = await Swal.fire({
+      icon: "warning",
+      title: "Remover vínculo?",
+      text: `${user.name} perderá acesso ao relatório de ${event.name}.`,
+      showCancelButton: true,
+      confirmButtonText: "Remover",
+      cancelButtonText: "Cancelar",
+      customClass: { confirmButton: "confirm-danger" },
+    });
+    if (!result.isConfirmed) return;
+    this.http.delete(`${this.api}/banca/events/${event.id}/responsaveis/${user.id}`, { headers: this.headers() }).subscribe({
+      next: () => {
+        event.boardMembers = event.boardMembers.filter((member: { user: BoardMember }) => member.user.id !== user.id);
+        this.successAlert("Vínculo removido", "O acesso ao relatório deste evento foi revogado.");
+      },
+      error: (error) => this.showError(error, "Não foi possível remover o vínculo."),
+    });
+  }
+
+  get sortedBoardAccounts() {
+    return [...this.boardAccounts].sort((first, second) =>
+      first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }),
+    );
+  }
+
+  private loadMasterBoardAccounts() {
+    const token = this.token;
+    this.loadingBoardAccounts = true;
+    this.boardAccountsLoadError = false;
+    this.http.get<BoardAccount[]>(`${this.api}/master/board-members`, { headers: this.headers() }).subscribe({
+      next: (rows) => {
+        if (this.token !== token) return;
+        this.boardAccounts = rows;
+        this.loadingBoardAccounts = false;
+      },
+      error: () => {
+        if (this.token !== token) return;
+        this.loadingBoardAccounts = false;
+        this.boardAccountsLoadError = true;
+      },
+    });
+  }
+
+  async createMasterBoardMember() {
+    const values = await this.formPopup("Cadastrar responsável da banca", [
+      { name: "name", label: "Nome completo", maxlength: 120, required: true },
+      { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
+      { name: "phone", label: "WhatsApp com DDD", type: "tel", maxlength: 30, required: true },
+    ], async (data) => {
+      await firstValueFrom(this.http.post<BoardAccount>(
+        `${this.api}/master/board-members`, data, { headers: this.headers() },
+      ));
+      this.loadMasterBoardAccounts();
+    });
+    if (values) this.successAlert("Responsável cadastrado", "Oriente a pessoa a usar “Esqueci minha senha” para receber a senha provisória no WhatsApp cadastrado.");
+  }
+
+  private loadMasterCoordinators() {
+    this.loadingMasterCoordinators = true;
+    this.masterCoordinatorsLoadError = false;
     this.http.get<any[]>(`${this.api}/master/coordinators`, { headers: this.headers() }).subscribe({
       next: (rows) => {
+        this.loadingMasterCoordinators = false;
         this.masterCoordinators = rows || [];
         this.masterFees = Object.fromEntries(this.masterCoordinators.map((row) => [row.id, row.monthlyFee == null ? 0 : Number(row.monthlyFee)]));
       },
-      error: (e) => this.showError(e, "Não foi possível carregar os coordenadores."),
+      error: () => {
+        this.loadingMasterCoordinators = false;
+        this.masterCoordinatorsLoadError = true;
+      },
     });
+  }
+  private loadMasterLogs() {
+    this.loadingMasterLogs = true;
+    this.masterLogsLoadError = false;
     this.http.get<any[]>(`${this.api}/master/logs`, { headers: this.headers() }).subscribe({
-      next: (rows) => (this.masterLogs = rows || []),
-      error: () => (this.masterLogs = []),
+      next: (rows) => {
+        this.masterLogs = rows || [];
+        this.loadingMasterLogs = false;
+      },
+      error: () => {
+        this.masterLogs = [];
+        this.loadingMasterLogs = false;
+        this.masterLogsLoadError = true;
+      },
     });
   }
   async createCoordinator() {
     const values = await this.formPopup("Cadastrar coordenador", [
       { name: "name", label: "Nome completo", required: true },
       { name: "email", label: "E-mail de acesso", type: "email", required: true },
+      { name: "phone", label: "WhatsApp", type: "tel", maxlength: 30, placeholder: "(21) 99999-9999", required: true },
       { name: "monthlyFee", label: "Mensalidade (R$; informe 0 para plano VIP)", type: "number", min: 0, step: 0.01, required: true },
     ]);
     if (!values) return;
     this.http.post<any>(`${this.api}/master/coordinators`, { ...values, monthlyFee: Number(values.monthlyFee) }, { headers: this.headers() }).subscribe({
       next: (result) => {
-        this.loadMasterData();
-        if (result.credentialsSent) this.successAlert("Coordenador cadastrado", `A senha provisória foi enviada para ${result.coordinator.email}. No primeiro acesso, ele deverá criar uma senha pessoal. ${result.coordinator.vipAccess ? "Plano VIP gratuito ativado." : "A primeira cobrança mensal está pendente e o acesso será liberado após a confirmação do pagamento."}`);
-        else void Swal.fire({ icon: "warning", title: "Conta criada; e-mail não enviado", text: result.message || "Verifique o SMTP e use “Enviar senha provisória” no cadastro do coordenador para tentar novamente.", confirmButtonText: "OK" });
+        this.loadMasterCoordinators();
+        this.successAlert("Coordenador cadastrado", `Oriente ${result.coordinator.name} a usar “Esqueci minha senha” na tela de login para receber a senha provisória pelo WhatsApp.`);
       },
       error: (e) => this.showError(e, "Não foi possível cadastrar o coordenador."),
     });
   }
-  resetCoordinatorCredentials(coordinator: any) {
-    void Swal.fire({ icon: "warning", title: "Enviar nova senha provisória?", text: `A senha atual de ${coordinator.name} será substituída se o envio do e-mail for concluído.`, showCancelButton: true, confirmButtonText: "Enviar senha", cancelButtonText: "Cancelar" }).then((confirmation) => {
-      if (!confirmation.isConfirmed) return;
-    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/credentials/reset`, {}, { headers: this.headers() }).subscribe({
-      next: (result) => result.sent
-        ? this.successAlert("Senha provisória enviada", `A nova senha foi enviada para ${coordinator.email}. No próximo acesso, o coordenador deverá criar uma senha pessoal.`)
-        : this.showError(null, result.message || "Não foi possível enviar a senha provisória."),
-      error: (e) => this.showError(e, "Não foi possível redefinir o acesso do coordenador."),
+  async editCoordinator(coordinator: any) {
+    const values = await this.formPopup("Editar coordenador", [
+      { name: "name", label: "Nome completo", required: true, value: coordinator.name },
+      { name: "email", label: "E-mail de acesso", type: "email", required: true, value: coordinator.email },
+      { name: "phone", label: "WhatsApp", type: "tel", maxlength: 30, placeholder: "(21) 99999-9999", value: coordinator.phone ?? "" },
+    ], async ({ name, email, phone }) => {
+      const updated = await firstValueFrom(this.http.patch<any>(
+        `${this.api}/master/coordinators/${coordinator.id}`,
+        { name, email, ...(phone ? { phone } : {}) },
+        { headers: this.headers() },
+      ));
+      this.masterCoordinators = this.masterCoordinators.map((entry) =>
+        entry.id === updated.id ? { ...entry, ...updated } : entry,
+      );
     });
-    });
+    if (values) this.successAlert("Coordenador atualizado", "Os dados do coordenador foram salvos.");
   }
   saveCoordinatorFee(coordinator: any) {
-    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { monthlyFee: this.masterFees[coordinator.id] }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível salvar a mensalidade.") });
+    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { monthlyFee: this.masterFees[coordinator.id] }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterCoordinators(), error: (e) => this.showError(e, "Não foi possível salvar a mensalidade.") });
   }
   toggleCoordinator(coordinator: any) {
-    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { active: !coordinator.active }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível alterar o acesso.") });
+    this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { active: !coordinator.active }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterCoordinators(), error: (e) => this.showError(e, "Não foi possível alterar o acesso.") });
   }
   toggleCoordinatorVip(coordinator: any) {
     const vipAccess = !coordinator.vipAccess;
     this.http.patch<any>(`${this.api}/master/coordinators/${coordinator.id}`, { vipAccess }, { headers: this.headers() }).subscribe({
-      next: () => this.loadMasterData(),
+      next: () => this.loadMasterCoordinators(),
       error: (e) => this.showError(e, "Não foi possível alterar o plano VIP."),
     });
   }
   createCoordinatorInvoice(coordinator: any) {
     const now = new Date();
     const periodStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices`, { periodStart, amount: this.masterFees[coordinator.id] ?? coordinator.monthlyFee }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível gerar a cobrança.") });
+    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices`, { periodStart, amount: this.masterFees[coordinator.id] ?? coordinator.monthlyFee }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterCoordinators(), error: (e) => this.showError(e, "Não foi possível gerar a cobrança.") });
   }
   setInvoicePaid(coordinator: any, invoice: any, paid: boolean) {
-    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices/${invoice.id}/paid`, { paid }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterData(), error: (e) => this.showError(e, "Não foi possível atualizar o pagamento.") });
+    this.http.post<any>(`${this.api}/master/coordinators/${coordinator.id}/invoices/${invoice.id}/paid`, { paid }, { headers: this.headers() }).subscribe({ next: () => this.loadMasterCoordinators(), error: (e) => this.showError(e, "Não foi possível atualizar o pagamento.") });
   }
   async deleteCoordinator(coordinator: any) {
-    const result = await Swal.fire({ icon: "warning", title: "Excluir todos os dados?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir dados", cancelButtonText: "Cancelar", customClass: { confirmButton: "confirm-danger" }, preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
+    const result = await Swal.fire({ icon: "warning", title: "Excluir coordenador?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir coordenador", cancelButtonText: "Cancelar", customClass: { confirmButton: "confirm-danger" }, preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
     if (!result.isConfirmed) return;
-    this.http.delete<any>(`${this.api}/master/coordinators/${coordinator.id}`, { headers: this.headers() }).subscribe({ next: () => { this.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos."); this.loadMasterData(); }, error: (e) => this.showError(e, "Não foi possível excluir os dados.") });
+    this.http.delete<any>(`${this.api}/master/coordinators/${coordinator.id}`, { headers: this.headers() }).subscribe({ next: () => { this.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos."); this.loadMasterCoordinators(); }, error: (e) => this.showError(e, "Não foi possível excluir os dados.") });
   }
   async requestCoordinatorDeletion() {
     const isCoordinator = this.user?.role === "COORDENADOR";
@@ -5232,8 +5754,11 @@ export class AppComponent {
     return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
   }
   formatBrazilianPhone(value: string | null | undefined): string {
-    const digits = this.phoneDigits(value);
+    const phone = this.phoneDigits(value);
+    const hasBrazilianCountryCode = /^55\d{10,11}$/.test(phone);
+    const digits = hasBrazilianCountryCode ? phone.slice(2) : phone;
     if (!digits) return "";
+    if (!hasBrazilianCountryCode && value?.trim().startsWith("+")) return value.trim();
     if (digits.length <= 2)
       return `(${digits}${digits.length === 2 ? ")" : ""}`;
     if (digits.length <= 11)
@@ -6103,6 +6628,28 @@ export class AppComponent {
           this.showError(e, "Não foi possível reenviar o aviso."),
       });
   }
+  loadParticipantDirectory() {
+    this.loadingParticipantDirectory = true;
+    this.directoryLoadError = false;
+    this.http.get<DirectoryParticipant[]>(`${this.api}/participants/directory`, { headers: this.headers() }).subscribe({
+      next: (participants) => {
+        this.participantDirectory = participants;
+        this.loadingParticipantDirectory = false;
+      },
+      error: () => {
+        this.directoryLoadError = true;
+        this.loadingParticipantDirectory = false;
+      },
+    });
+  }
+  get externalParticipants() {
+    const own = new Set(this.participantRoster.map((participant) => participant.id));
+    return this.participantDirectory.filter((participant) => !own.has(participant.id));
+  }
+  get filteredExternalParticipants() {
+    const query = this.participantRosterSearch.trim().toLocaleLowerCase("pt-BR");
+    return this.externalParticipants.filter((participant) => participant.name.toLocaleLowerCase("pt-BR").includes(query));
+  }
   get filteredParticipantRoster() {
     const query = this.participantRosterSearch.trim().toLocaleLowerCase("pt-BR");
     if (!query) return this.participantRoster;
@@ -6398,13 +6945,66 @@ export class AppComponent {
           this.showError(e, "Não foi possível remover o participante da lista."),
       });
   }
+  async inviteParticipant() {
+    const event = this.selected;
+    if (!event || this.sendingParticipantInvitation) return;
+    this.sendingParticipantInvitation = true;
+    try {
+      const participants = await firstValueFrom(this.http.get<DirectoryParticipant[]>(
+        `${this.api}/participants/directory`, { headers: this.headers() },
+      ));
+      if (this.selected?.id !== event.id) return;
+      const unavailable = new Set([
+        ...this.participantRoster.map((participant) => participant.id),
+        ...(event.participations || []).map((entry: any) => entry.userId),
+      ]);
+      const options = participants.filter((person) => !unavailable.has(person.id));
+      if (!options.length) {
+        await Swal.fire({ icon: "info", title: "Nenhum participante disponível para convite", confirmButtonText: "Entendi" });
+        return;
+      }
+      const result = await Swal.fire<string>({
+        title: "Convidar por WhatsApp",
+        text: event.name,
+        input: "select",
+        inputLabel: "Participante",
+        inputPlaceholder: "Selecione pelo nome",
+        inputOptions: new Map(options.map((person) => [
+          person.id, [person.name, ...person.contests.map((contest) => contest.name)].join(" · "),
+        ])),
+        inputValidator: (value) => value ? undefined : "Selecione um participante.",
+        confirmButtonText: "Enviar convite",
+        cancelButtonText: "Cancelar",
+        showCancelButton: true,
+      });
+      if (!result.isConfirmed || !result.value || this.selected?.id !== event.id) return;
+      await firstValueFrom(this.http.post(
+        `${this.api}/events/${event.id}/participant-invitations`,
+        { participantId: result.value },
+        { headers: this.headers() },
+      ));
+      this.successAlert("Convite enviado", "Os dados ficarão disponíveis na equipe após a confirmação do participante.");
+    } catch (error) {
+      this.showError(error, "Não foi possível enviar o convite.");
+    } finally {
+      this.sendingParticipantInvitation = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+
   async addParticipant() {
     const alreadyAllocated = new Set(
       (this.selected.participations || [])
         .filter((entry: any) => entry.assignments?.length)
         .map((entry: any) => entry.userId),
     );
-    const rosterOptions = this.participantRoster.filter(
+    const roster = new Map(this.participantRoster.map((person) => [person.id, person]));
+    for (const entry of this.selected.participations || []) {
+      if (entry.user && !roster.has(entry.userId)) {
+        roster.set(entry.userId, entry.user);
+      }
+    }
+    const rosterOptions = [...roster.values()].filter(
       (participant) => !alreadyAllocated.has(participant.id),
     );
     if (!rosterOptions.length) {
@@ -6413,7 +7013,7 @@ export class AppComponent {
         title: "Nenhum participante disponível",
         text: this.participantRoster.length
           ? "Todos os participantes da lista já estão alocados neste evento."
-          : "Adicione participantes à sua lista permanente antes de alocá-los neste evento.",
+          : "Cadastre um participante na sua equipe ou envie um convite pelo WhatsApp.",
         confirmButtonText: "Entendi",
       });
       return;

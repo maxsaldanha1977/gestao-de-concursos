@@ -18,7 +18,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     working_dir: /app
-    command: sh -c "npm ci && npx prisma generate && npx prisma db execute --schema prisma/schema.prisma --file prisma/hierarchy-upgrade.sql && npx prisma db push && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-spaces.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-participants.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-functions.sql && node prisma/backfill-sectors.cjs && npm run start:dev"
+    command: sh -c "npm ci && npx prisma generate && npx prisma db execute --schema prisma/schema.prisma --file prisma/hierarchy-upgrade.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261211103000_add_whatsapp_settings/migration.sql && npx prisma db push && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-spaces.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-participants.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-functions.sql && node prisma/backfill-sectors.cjs && npm run start:dev"
     environment:
       DATABASE_URL: postgresql://concursos:concursos@database:5432/concursos?schema=public
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET com uma chave aleatória de pelo menos 32 caracteres no .env}
@@ -31,6 +31,10 @@ services:
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:4200}
+      EVOLUTION_API_URL: http://evolution-api:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:?Gere EVOLUTION_API_KEY no .env}
+      EVOLUTION_INSTANCE_NAME: ${EVOLUTION_INSTANCE_NAME:-gestao-concursos}
+      WHATSAPP_INVITATION_PUBLIC_URL: ${WHATSAPP_INVITATION_PUBLIC_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -50,6 +54,76 @@ services:
     depends_on:
       database:
         condition: service_healthy
+
+  evolution-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: evolution
+      POSTGRES_USER: evolution
+      POSTGRES_PASSWORD: ${EVOLUTION_DATABASE_PASSWORD:?Gere EVOLUTION_DATABASE_PASSWORD no .env}
+    volumes:
+      - evolution-data:/var/lib/postgresql/data
+    networks: [evolution-storage]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evolution -d evolution"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  evolution-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - evolution-cache:/data
+    networks: [evolution-storage]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  evolution-api:
+    image: evoapicloud/evolution-api:v2.3.8
+    restart: unless-stopped
+    environment:
+      SERVER_URL: http://localhost:${EVOLUTION_PORT:-8080}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:?Gere EVOLUTION_API_KEY no .env}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DATABASE_PASSWORD:?Gere EVOLUTION_DATABASE_PASSWORD no .env}@evolution-postgres:5432/evolution?schema=public
+      DATABASE_CONNECTION_CLIENT_NAME: gestao_concursos
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      DATABASE_SAVE_IS_ON_WHATSAPP: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://evolution-redis:6379/0
+      CACHE_REDIS_PREFIX_KEY: gestao-concursos
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      TELEMETRY_ENABLED: "false"
+      LOG_LEVEL: ERROR,WARN
+    ports: ["127.0.0.1:${EVOLUTION_PORT:-8080}:8080"]
+    volumes:
+      - evolution-instances:/evolution/instances
+    networks: [default, evolution-storage]
+    depends_on:
+      evolution-postgres:
+        condition: service_healthy
+      evolution-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
 
   frontend:
     build:
@@ -75,3 +149,10 @@ volumes:
   concursos-data:
   backend-node-modules:
   frontend-node-modules:
+  evolution-data:
+  evolution-cache:
+  evolution-instances:
+
+networks:
+  evolution-storage:
+    internal: true

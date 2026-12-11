@@ -11,6 +11,7 @@ enum AccessRole {
   MASTER
   COORDENADOR
   PARTICIPANTE
+  RESPONSAVEL_BANCA
 }
 
 enum ParticipantRegistrationStatus {
@@ -45,9 +46,15 @@ model User {
   email                              String                           @unique
   name                               String
   passwordHash                       String
+  passwordSessionVersion             String?
+  coordinatorRecoveryHash            String?
+  coordinatorRecoveryExpiresAt       DateTime?
+  coordinatorRecoveryRequestedAt     DateTime?
   mustChangePassword                 Boolean                          @default(false)
   cpf                                String?                          @unique
   phone                              String?
+  whatsappSenderPhone                String?                          @unique
+  whatsappInvitationUrl             String?
   pixKey                             String?
   pixKeyType                         String?
   participantRegistrationFormUrl     String?
@@ -70,11 +77,13 @@ model User {
   createdAt                          DateTime                         @default(now())
   ownedEvents                        Event[]                          @relation("Coordinator")
   assistantEvents                    EventAssistant[]
+  boardEvents                        EventBoardMember[]
   participations                     Participation[]
   coordinatorRoster                  CoordinatorParticipant[]         @relation("CoordinatorRoster")
   participantRosters                 CoordinatorParticipant[]         @relation("ParticipantRoster")
   registrationRequestsReceived       ParticipantRegistrationRequest[] @relation("RegistrationRequestCoordinator")
   registrationRequests               ParticipantRegistrationRequest[] @relation("RegistrationRequestParticipant")
+  eventInvitations                   EventParticipantInvitation[]
   coordinatorFunctions               CoordinatorFunction[]
   subscriptionInvoices               SubscriptionInvoice[]
 }
@@ -179,11 +188,23 @@ model Event {
   coordinator        User             @relation("Coordinator", fields: [coordinatorId], references: [id])
   coordinatorSpace   Space?           @relation("EventCoordinatorSpace", fields: [coordinatorSpaceId], references: [id], onDelete: SetNull)
   assistants         EventAssistant[]
+  boardMembers       EventBoardMember[]
   venues             Venue[]
   functions          JobFunction[]
   checklist          ChecklistItem[]
   participations     Participation[]
+  participantInvitations EventParticipantInvitation[]
   mailbags           Mailbag[]
+}
+
+model EventBoardMember {
+  eventId String
+  userId  String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
 }
 
 model EventAssistant {
@@ -290,6 +311,19 @@ model JobFunction {
   assignments               Assignment[]
 
   @@index([coordinatorFunctionId])
+}
+
+model EventParticipantInvitation {
+  eventId     String
+  participantId String
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participant User     @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, participantId])
+  @@index([participantId])
 }
 
 model Participation {
