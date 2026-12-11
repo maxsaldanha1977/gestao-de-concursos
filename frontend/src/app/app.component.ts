@@ -2410,7 +2410,8 @@ interface BoardEventReport {
             </mat-expansion-panel-header>
             <ng-template matExpansionPanelContent>
               <app-event-notices [api]="api" [token]="token" [eventId]="selected.id"
-                [members]="selected.participations || []" [eventName]="selected.name" [onlineTraining]="selected.onlineTraining"
+                [members]="selected.participations || []" [eventName]="selected.name"
+                [coordinatorName]="selected.coordinator?.name || user?.name || ''" [onlineTraining]="selected.onlineTraining"
                 [trainingLink]="selected.trainingLink" [savedLeadDays]="selected.rsvpLeadDays"
                 (leadDaysSaved)="selected.rsvpLeadDays = $event" (rsvpSent)="refreshSelectedEvent()" />
             </ng-template>

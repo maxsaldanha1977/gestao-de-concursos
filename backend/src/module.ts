@@ -3727,8 +3727,8 @@ function noticeMessages(value: Prisma.JsonValue | null): Record<EventNoticeType,
   };
 }
 
-function renderNotice(message: string, name: string, event: string) {
-  return message.replace(/{{(nome|evento)}}/g, (_, field) => field === "nome" ? name : event);
+function renderNotice(message: string, values: Record<"nome" | "evento" | "coordenador", string>) {
+  return message.replace(/{{(nome|evento|coordenador)}}/g, (_, field: keyof typeof values) => values[field]);
 }
 
 async function connectedNoticeSender(coordinatorId: string, phone: string | null) {
@@ -3751,10 +3751,12 @@ async function deliverPaymentNotice(
       throw new BadRequestException("O membro da equipe não possui um WhatsApp ativo e válido.");
     const coordinator = await db.user.findUniqueOrThrow({
       where: { id: payment.event.coordinatorId },
-      select: { whatsappSenderPhone: true },
+      select: { name: true, whatsappSenderPhone: true },
     });
     const send = await connectedNoticeSender(payment.event.coordinatorId, coordinator.whatsappSenderPhone);
-    await send(phone, renderNotice(noticeMessages(payment.event.noticeMessages).payment, payment.user.name, payment.event.name));
+    await send(phone, renderNotice(noticeMessages(payment.event.noticeMessages).payment, {
+      nome: payment.user.name, evento: payment.event.name, coordenador: coordinator.name,
+    }));
   } catch (error) {
     await db.notificationDelivery.update({
       where: { id: deliveryId },
@@ -3841,7 +3843,7 @@ class EventRsvpService implements OnModuleInit, OnModuleDestroy {
           user: { select: { phone: true, name: true } },
           event: { select: {
             name: true, date: true, coordinatorId: true, rsvpLeadDays: true, noticeMessages: true,
-            coordinator: { select: { whatsappSenderPhone: true } },
+            coordinator: { select: { name: true, whatsappSenderPhone: true } },
           } },
         },
         orderBy: [{ rsvpAttemptedAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
@@ -3882,7 +3884,9 @@ class EventRsvpService implements OnModuleInit, OnModuleDestroy {
             }
             if (!await connected.get(instanceName)) return;
             await prepareWhatsAppTextSender(instanceName)(
-              recipient, await this.reminderMessage(publicUrl, id, day, renderNotice(noticeMessages(event.noticeMessages).rsvp, user.name, event.name)),
+              recipient, await this.reminderMessage(publicUrl, id, day, renderNotice(noticeMessages(event.noticeMessages).rsvp, {
+                nome: user.name, evento: event.name, coordenador: event.coordinator.name,
+              })),
             );
             await this.db.participation.updateMany({
               where: { id, rsvpAttemptedAt: now, event: { date: event.date } },
@@ -3989,7 +3993,7 @@ class EventNoticesController {
       where: { id: eventId, coordinatorId: user.sub },
       select: {
         id: true, name: true, date: true, operationStatus: true, onlineTraining: true, trainingLink: true, noticeMessages: true,
-        coordinator: { select: { whatsappSenderPhone: true } },
+        coordinator: { select: { name: true, whatsappSenderPhone: true } },
       },
     });
     if (!event) throw new ForbiddenException("Acesso negado ao evento.");
@@ -4064,7 +4068,9 @@ class EventNoticesController {
         if (dto.type === "rsvp" && member.rsvpConfirmedFor?.toISOString().slice(0, 10) === day)
           return { ...result, reason: "Presença já confirmada." };
         try {
-          const text = renderNotice(messages[dto.type], member.user.name, event.name);
+          const text = renderNotice(messages[dto.type], {
+            nome: member.user.name, evento: event.name, coordenador: event.coordinator.name,
+          });
           const message = dto.type === "training"
             ? `${text}\n\nLink do treinamento: ${trainingUrl!.href}`
             : await this.reminders.reminderMessage(publicUrl!, member.id, day!, text);

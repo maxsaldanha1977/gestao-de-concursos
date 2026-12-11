@@ -125,6 +125,7 @@ components:
       schema: { type: string, format: uuid }
   schemas:
     NoticeMessages:
+      description: "Os textos podem usar {{nome}}, {{evento}} e {{coordenador}}, substituídos no momento do envio."
       type: object
       required: [payment, training, rsvp]
       properties:

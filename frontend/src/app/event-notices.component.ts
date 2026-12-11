@@ -157,6 +157,7 @@ export class EventNoticesComponent implements OnChanges {
   @Input({ required: true }) eventId!: string;
   @Input() members: TeamMember[] = [];
   @Input() eventName = "";
+  @Input() coordinatorName = "";
   @Input() onlineTraining = false;
   @Input() trainingLink?: string;
   @Input() savedLeadDays?: number;
@@ -164,7 +165,7 @@ export class EventNoticesComponent implements OnChanges {
   @Output() rsvpSent = new EventEmitter<void>();
 
   private readonly http = inject(HttpClient);
-  readonly messagePlaceholders = "Use {{nome}} e {{evento}} para inserir o nome da pessoa e do evento.";
+  readonly messagePlaceholders = "Use {{nome}}, {{evento}} e {{coordenador}} para inserir o nome da pessoa, do evento e do coordenador responsável.";
   type: NoticeType = "payment";
   audience: Audience = "one";
   recipient = "";
@@ -224,8 +225,13 @@ export class EventNoticesComponent implements OnChanges {
   }
 
   get messagePreview() {
-    const body = this.messages?.[this.type]?.replace(/{{(nome|evento)}}/g, (_, field) =>
-      field === "nome" ? "Nome do participante" : this.eventName,
+    const values = {
+      nome: "Nome do participante",
+      evento: this.eventName,
+      coordenador: this.coordinatorName || "Nome do coordenador",
+    };
+    const body = this.messages?.[this.type]?.replace(
+      /{{(nome|evento|coordenador)}}/g, (_, field: keyof typeof values) => values[field],
     ) ?? "";
     if (this.type === "training") return `${body}\n\nLink do treinamento: ${this.trainingLink || "[link do evento]"}`;
     if (this.type === "rsvp") return `${body}\n\nData da prova: [data do evento]\nResponder: [link de confirmação]`;
