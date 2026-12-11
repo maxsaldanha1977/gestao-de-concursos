@@ -168,6 +168,8 @@ model Event {
   name               String
   organizer          String?
   date               DateTime?
+  rsvpLeadDays       Int              @default(2)
+  noticeMessages     Json?
   entryTime          String?
   exitNormal         String?
   exitExtra          String?
@@ -333,6 +335,9 @@ model Participation {
   attendance          Attendance      @default(NAO_REGISTRADO)
   attendanceUpdatedAt DateTime?
   attendanceUpdatedBy String?
+  rsvpAttemptedAt      DateTime?
+  rsvpSentFor          DateTime?
+  rsvpConfirmedFor     DateTime?
   paymentDone         Boolean         @default(false)
   paymentReceipt      PaymentReceipt?
   event               Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)

@@ -5,7 +5,7 @@ Aplicação para planejar eventos, cadastrar locais e espaços, escalar equipes 
 ## Executar com Docker
 
 1. Copie `.env.example` para `.env`. Gere valores diferentes com `openssl rand -hex 32` para `JWT_SECRET`, `EVOLUTION_API_KEY` e `EVOLUTION_DATABASE_PASSWORD`. Preencha `MASTER_EMAIL` e `MASTER_PASSWORD` com as credenciais iniciais do perfil master.
-2. Configure o SMTP para os e-mails de participantes, os avisos de pagamento e os comprovantes.
+2. Configure o SMTP para os e-mails de participantes e os comprovantes.
 3. Execute `docker compose up -d --wait`. O comando aguarda o banco, a API e a interface ficarem prontos; na primeira inicialização, o Angular pode levar alguns segundos para compilar.
 
 A interface fica em `http://localhost:4200`, a API em `http://localhost:3000/api/v1` e o PostgreSQL na porta `5433` do host. O backend executa `prisma db push` ao iniciar, aplicando o schema atual.
@@ -26,19 +26,25 @@ Se a porta PostgreSQL estiver ocupada, altere `POSTGRES_PORT` no `.env`. Os dado
 - Locais, observações, andares, espaços, dimensionamento, funções e alocações múltiplas com horário de chegada.
 - Designação de assistentes por evento. Assistentes não recebem e-mail ou Pix dos participantes.
 - Checklist independente por evento, com criação, edição, exclusão e conferência.
-- Histórico de participação, presença e pagamento por evento. E-mails de pagamento e credenciais de participantes usam SMTP, com registro de falhas para reenvio.
+- Histórico de participação, presença e pagamento por evento. O aviso de pagamento usa o WhatsApp do coordenador, com registro de falhas para reenvio. Credenciais de participantes usam SMTP.
 - Operação de malotes com processos separados de recebimento das provas e envio ao correio, incluindo fotos, ocorrências, visualização detalhada e edição após a conferência de envio.
 - Impressão da escala pela função de impressão do navegador, que pode salvar como PDF.
 
+Nos eventos com mais de um dia de prova, use **Quadro de horários → Adicionar dia de prova**. Cada data tem seu próprio quadro de manhã e tarde. A primeira data em ordem cronológica é usada no calendário e para programar o lembrete de presença do evento.
+
 ## WhatsApp
 
-Em **Operação → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, use **Atualizar equipe** para carregar o vínculo e alocar o participante. Os dados de cadastro ficam disponíveis no evento confirmado.
+O menu **Participantes** reúne sua lista e o catálogo geral. Em **Cadastros do evento → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, use **Atualizar equipe** para carregar o vínculo e alocar o participante. Os dados de cadastro ficam disponíveis no evento confirmado.
 
 O Docker Compose inicia a Evolution API com PostgreSQL e Redis dedicados. O backend usa a rede interna do Docker. [Instalação oficial](https://docs.evolutionfoundation.com.br/evolution-api/install/docker)
 
 - **Painel master → WhatsApp**. O master pareia o número administrativo que envia senhas provisórias. Também define o endereço HTTPS da interface que os participantes abrem para aceitar convites. Esse domínio deve encaminhar `/api/v1` ao backend.
 - **Meu perfil → WhatsApp**. Cada coordenador informa seu número de envio, diferente do WhatsApp pessoal cadastrado no perfil. O sistema reserva o número, cria a instância exclusiva e gera o QR Code. No aparelho do número de envio, use **Aparelhos conectados → Conectar um aparelho** e escaneie o código. A tela acompanha o pareamento e confirma se o número vinculado é o esperado.
 - A configuração do Docker fornece automaticamente o endereço e a chave da Evolution API. O master pode definir inicialmente o endereço dos convites com `WHATSAPP_INVITATION_PUBLIC_URL`; o endereço salvo na tela tem prioridade.
+
+O sistema envia um lembrete aos participantes vinculados com WhatsApp cadastrado, no fuso de São Paulo. O padrão é 2 dias corridos antes do evento. Em **Cadastros do evento → Avisos**, o coordenador pode ajustar a **Antecedência** do lembrete. Deixar o campo vazio usa o padrão. A mensagem sai pelo número do coordenador e abre uma página com **Confirmo** e **Não comparecerei**. O aceite aparece na lista **Equipe** como **Confirmado**, independentemente do registro de presença no dia da prova. A recusa remove o vínculo e as alocações somente daquele evento. O cadastro geral e os demais eventos ficam preservados.
+
+Em **Cadastros do evento → Avisos**, o coordenador pode visualizar e editar as mensagens de **Pagamento efetuado**, **Treinamento online** e **Confirmar presença**. A confirmação do pagamento envia automaticamente o aviso ao membro correspondente. Treinamento e confirmação de presença também podem ser enviados manualmente para uma pessoa, uma seleção ou toda a equipe. O sistema acrescenta os links ao texto salvo e informa o resultado do envio por destinatário.
 
 Os convites de cada evento saem pela instância do coordenador responsável. O envio de senhas do master usa a instância administrativa e funciona sem endereço público de convites.
 

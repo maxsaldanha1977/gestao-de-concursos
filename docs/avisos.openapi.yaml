@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: Gestão de Concursos — Avisos do evento
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /events/{eventId}/notices:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      summary: Enviar avisos por WhatsApp aos membros da equipe
+      description: Exclusivo do coordenador do evento. Informe toda a equipe ou uma seleção de IDs de usuários vinculados ao evento.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, all]
+              properties:
+                type: { type: string, enum: [training, rsvp] }
+                all: { type: boolean }
+                participantIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Resultado individual de cada tentativa ou destinatário ignorado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, name, sent]
+                      properties:
+                        userId: { type: string, format: uuid }
+                        name: { type: string }
+                        sent: { type: boolean }
+                        reason: { type: string }
+        '400':
+          description: Dados incompletos, destinatário fora da equipe ou configuração indisponível
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Evento fora do escopo do coordenador
+        '503':
+          description: Instância WhatsApp indisponível ou desconectada
+  /events/{eventId}/notices/messages:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      summary: Consultar as mensagens editáveis do evento
+      responses:
+        '200':
+          description: Mensagens atuais ou padrões do sistema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeMessages'
+        '403':
+          description: Evento fora do escopo do coordenador
+    put:
+      summary: Salvar as mensagens editáveis do evento
+      description: O aviso de pagamento usa a mensagem salva quando o pagamento é confirmado. Os links de treinamento e resposta de presença são acrescentados automaticamente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeMessages'
+      responses:
+        '200':
+          description: Mensagens salvas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeMessages'
+        '400':
+          description: Mensagem inválida
+        '403':
+          description: Evento fora do escopo do coordenador
+  /events/{eventId}/notices/reminder:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    put:
+      summary: Atualizar a antecedência do lembrete automático
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderSettings'
+      responses:
+        '200':
+          description: Antecedência salva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderSettings'
+        '400':
+          description: Antecedência inválida
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Evento fora do escopo do coordenador
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    NoticeMessages:
+      type: object
+      required: [payment, training, rsvp]
+      properties:
+        payment: { type: string, minLength: 1, maxLength: 2000 }
+        training: { type: string, minLength: 1, maxLength: 2000 }
+        rsvp: { type: string, minLength: 1, maxLength: 2000 }
+    ReminderSettings:
+      type: object
+      required: [rsvpLeadDays]
+      properties:
+        rsvpLeadDays: { type: integer, minimum: 1, maximum: 2147483647, default: 2 }

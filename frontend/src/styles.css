@@ -1003,10 +1003,68 @@ input:focus {
   color: var(--color-text-secondary);
   font: 700 14px var(--font-heading);
 }
+.event-form-fields {
+  align-items: start;
+  row-gap: 8px;
+}
+.event-form-field {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.event-form-field > label {
+  align-self: center;
+}
+.event-form-field mat-form-field {
+  align-self: start;
+}
+.event-form .event-form-fields input.mat-mdc-input-element,
+.event-form .event-training-link input.mat-mdc-input-element {
+  min-height: 0;
+  border: 0;
+  padding: 0;
+}
+.event-training-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+.event-training-link {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+  gap: 8px;
+}
+.event-training-link label {
+  margin: 0;
+}
 .event-shift-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+.event-exam-day {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.event-exam-day + .event-exam-day {
+  border-top: 1px solid var(--color-divider);
+  margin-top: 6px;
+  padding-top: 16px;
+}
+.event-exam-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.event-exam-day h4,
+.event-exam-day h5,
+.event-exam-day > p {
+  margin: 0;
 }
 .event-shift-card {
   display: grid;
@@ -1154,6 +1212,17 @@ mat-list.function-catalog-list {
   color: var(--color-text);
   font: 700 14px var(--font-heading);
   overflow-wrap: anywhere;
+}
+.team-participant-header .team-rsvp-status {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  max-inline-size: 45%;
+  text-align: end;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.team-participant-header .team-rsvp-status.confirmed {
+  color: var(--color-action);
 }
 .participant-entry .participant-panel-title mat-icon {
   flex: 0 0 auto;

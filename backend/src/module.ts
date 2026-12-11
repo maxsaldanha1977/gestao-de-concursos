@@ -57,10 +57,12 @@ import {
   IsEmail,
   IsBoolean,
   IsInt,
+  IsIn,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   IsUUID,
   Matches,
@@ -474,10 +476,17 @@ class ExamShiftDto {
   @IsOptional() @IsString() examEndWithoutExtraTime?: string;
   @IsOptional() @IsString() examEndWithExtraTime?: string;
 }
+class ExamDayDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
+  @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) morning?: ExamShiftDto;
+  @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) afternoon?: ExamShiftDto;
+}
 class EventScheduleDetailsDto {
   @IsOptional() @IsString() description?: string;
   @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) morning?: ExamShiftDto;
   @IsOptional() @ValidateNested() @Type(() => ExamShiftDto) afternoon?: ExamShiftDto;
+  @IsOptional() @IsArray() @IsObject({ each: true })
+  @ValidateNested({ each: true }) @Type(() => ExamDayDto) additionalDays?: ExamDayDto[];
 }
 class CreateBoardAccountDto {
   @IsEmail() @MaxLength(254) email!: string;
@@ -519,6 +528,7 @@ class EventDto {
   @IsString() name!: string;
   @IsOptional() @IsString() organizer?: string;
   @IsOptional() date?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(2147483647) rsvpLeadDays?: number;
   @IsOptional() @IsString() entryTime?: string;
   @IsOptional() @IsString() exitNormal?: string;
   @IsOptional() @IsString() exitExtra?: string;
@@ -535,6 +545,57 @@ class EventDto {
   @Type(() => EventScheduleDetailsDto)
   scheduleDetails?: EventScheduleDetailsDto;
 }
+function normalizeExamSchedule(date: string | undefined, schedule?: EventScheduleDetailsDto) {
+  const primary = date ? new Date(date) : null;
+  if (primary && !Number.isFinite(primary.getTime()))
+    throw new BadRequestException("Informe uma data de prova válida.");
+  const additional = schedule?.additionalDays ?? [];
+  if (!additional.length) return { date: primary, schedule };
+  if (!primary) throw new BadRequestException("Informe a primeira data de prova.");
+
+  const days = [
+    { date: primary.toISOString().slice(0, 10), morning: schedule?.morning, afternoon: schedule?.afternoon },
+    ...additional,
+  ];
+  const seen = new Set<string>();
+  for (const day of days) {
+    const parsed = new Date(`${day.date}T00:00:00.000Z`);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day.date)
+      throw new BadRequestException("Informe datas de prova válidas.");
+    if (seen.has(day.date))
+      throw new BadRequestException("Cada data de prova deve ser informada uma única vez.");
+    seen.add(day.date);
+  }
+
+  days.sort((first, second) => first.date.localeCompare(second.date));
+  const [first, ...remaining] = days;
+  return {
+    date: new Date(first.date),
+    schedule: { ...schedule, morning: first.morning, afternoon: first.afternoon, additionalDays: remaining },
+  };
+}
+
+type ScheduledEvent = {
+  date: Date | null;
+  scheduleDetails?: unknown;
+  teamArrival?: string | null;
+  teamDeparture?: string | null;
+  entryTime?: string | null;
+  exitNormal?: string | null;
+  exitExtra?: string | null;
+};
+
+function scheduledEventDays(event: ScheduledEvent) {
+  if (!event.date) return [];
+  const schedule = event.scheduleDetails as EventScheduleDetailsDto | null;
+  return [
+    { date: event.date, schedule: schedule ?? null },
+    ...(schedule?.additionalDays ?? []).map(({ date, morning, afternoon }) => ({
+      date: new Date(date), schedule: { morning, afternoon },
+    })),
+  ];
+}
+
 function timeInMinutes(value: unknown): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || ""));
   if (!match) return null;
@@ -542,9 +603,8 @@ function timeInMinutes(value: unknown): number | null {
   const minutes = Number(match[2]);
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
 }
-function eventTimeRanges(event: any): Array<[number, number]> {
-  const schedule = event.scheduleDetails as Record<string, any> | null;
-  const ranges = ["morning", "afternoon"].flatMap((shiftName) => {
+function eventTimeRanges(event: ScheduledEvent, schedule: EventScheduleDetailsDto | null): Array<[number, number]> {
+  const ranges = (["morning", "afternoon"] as const).flatMap((shiftName) => {
     const shift = schedule?.[shiftName];
     if (!shift) return [];
     const start =
@@ -577,19 +637,19 @@ function eventTimeRanges(event: any): Array<[number, number]> {
   if (normalizedEnd <= normalizedStart) normalizedEnd += 24 * 60;
   return [[normalizedStart, normalizedEnd]];
 }
-function eventsOverlap(first: any, second: any): boolean {
-  if (!first.date || !second.date) return false;
-  if (
-    first.date.toISOString().slice(0, 10) !==
-    second.date.toISOString().slice(0, 10)
-  )
-    return false;
-  return eventTimeRanges(first).some(([firstStart, firstEnd]) =>
-    eventTimeRanges(second).some(
-      ([secondStart, secondEnd]) =>
+function eventsOverlap(first: ScheduledEvent, second: ScheduledEvent): boolean {
+  const secondDays = new Map(scheduledEventDays(second).map((day) =>
+    [day.date.toISOString().slice(0, 10), day.schedule],
+  ));
+  return scheduledEventDays(first).some(({ date, schedule }) => {
+    const secondSchedule = secondDays.get(date.toISOString().slice(0, 10));
+    if (secondSchedule === undefined) return false;
+    return eventTimeRanges(first, schedule).some(([firstStart, firstEnd]) =>
+      eventTimeRanges(second, secondSchedule).some(([secondStart, secondEnd]) =>
         firstStart < secondEnd && secondStart < firstEnd,
-    ),
-  );
+      ),
+    );
+  });
 }
 function participantPixDetails(keyInput: unknown, typeInput: unknown) {
   const pixKey = String(keyInput || "").trim();
@@ -1215,7 +1275,7 @@ class EventBoardController {
       return await this.db.$transaction(async (tx) => {
         const user = await tx.user.findUnique({
           where: { email },
-          select: { id: true, name: true, role: true, active: true },
+          select: { id: true, name: true, phone: true, role: true, active: true },
         }) ?? await createBoardAccount(tx, email, body);
         if (user.role !== "RESPONSAVEL_BANCA" || !user.active)
           throw new ConflictException("Este e-mail pertence a uma conta inelegível para o perfil de banca.");
@@ -1224,7 +1284,7 @@ class EventBoardController {
           create: { eventId, userId: user.id },
           update: {},
         });
-        return { id: user.id, name: user.name };
+        return { id: user.id, name: user.name, phone: user.phone };
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
@@ -1253,16 +1313,15 @@ class EventsController {
     userId: string,
   ) {
     if (!event.date) return;
-    const date = event.date.toISOString().slice(0, 10);
-    const start = new Date(`${date}T00:00:00.000Z`);
-    const end = new Date(`${date}T23:59:59.999Z`);
+    const dates = scheduledEventDays(event).map(({ date }) => date.toISOString().slice(0, 10)).sort();
+    const end = new Date(`${dates.at(-1)}T23:59:59.999Z`);
     const existing = await this.db.participation.findMany({
       where: {
         userId,
         eventId: { not: event.id },
         assignments: { some: {} },
         event: {
-          date: { gte: start, lte: end },
+          date: { lte: end },
         },
       },
       include: {
@@ -1306,7 +1365,7 @@ class EventsController {
         coordinator: { select: { name: true } },
         boardMembers: {
           where: { event: { coordinatorId: r.user.sub } },
-          select: { user: { select: { id: true, name: true } } },
+          select: { user: { select: { id: true, name: true, phone: true } } },
           orderBy: { user: { name: "asc" } },
         },
         assistants: {
@@ -1456,7 +1515,8 @@ class EventsController {
   }
   @Post() async create(@Req() r: any, @Body() d: EventDto) {
     if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
-    const { date, paymentDate, scheduleDetails, ...rest } = d;
+    const { date, paymentDate, scheduleDetails, rsvpLeadDays, ...rest } = d;
+    const exam = normalizeExamSchedule(date, scheduleDetails);
     const coordinatorFunctions = await getCoordinatorFunctions(
       this.db,
       r.user.sub,
@@ -1464,10 +1524,11 @@ class EventsController {
     return this.db.event.create({
       data: {
         ...rest,
-        scheduleDetails: scheduleDetails
-          ? JSON.parse(JSON.stringify(scheduleDetails))
+        rsvpLeadDays: rsvpLeadDays ?? undefined,
+        scheduleDetails: exam.schedule
+          ? JSON.parse(JSON.stringify(exam.schedule))
           : undefined,
-        date: date ? new Date(date) : undefined,
+        date: exam.date ?? undefined,
         paymentDate: paymentDate ? new Date(paymentDate) : undefined,
         coordinatorId: r.user.sub,
         functions: {
@@ -1491,15 +1552,20 @@ class EventsController {
       where: { id, coordinatorId: r.user.sub },
     });
     if (!event) throw new ForbiddenException("Acesso negado ao evento");
-    const { date, paymentDate, scheduleDetails, ...rest } = d;
+    const { date, paymentDate, scheduleDetails, rsvpLeadDays, ...rest } = d;
+    const previousSchedule = event.scheduleDetails as EventScheduleDetailsDto | null;
+    const exam = normalizeExamSchedule(date, scheduleDetails
+      ? { ...scheduleDetails, additionalDays: scheduleDetails.additionalDays ?? previousSchedule?.additionalDays }
+      : previousSchedule ?? undefined);
     return this.db.event.update({
       where: { id },
       data: {
         ...rest,
-        scheduleDetails: scheduleDetails
-          ? JSON.parse(JSON.stringify(scheduleDetails))
+        rsvpLeadDays: rsvpLeadDays ?? undefined,
+        scheduleDetails: exam.schedule
+          ? JSON.parse(JSON.stringify(exam.schedule))
           : undefined,
-        date: date ? new Date(date) : null,
+        date: exam.date,
         paymentDate: paymentDate ? new Date(paymentDate) : null,
       },
     });
@@ -3159,9 +3225,9 @@ class EventsController {
       if (receiptName.length > 255)
         throw new BadRequestException("O nome do comprovante é muito longo");
     }
-    const updated = await this.db.$transaction(async (tx: any) => {
-      await tx.participation.update({
-        where: { id: before.id },
+    const { updated, deliveryId } = await this.db.$transaction(async (tx) => {
+      const changed = await tx.participation.updateMany({
+        where: { id: before.id, paymentDone: !b.paymentDone },
         data: { paymentDone: b.paymentDone },
       });
       if (receiptData && receiptName && receiptType) {
@@ -3181,47 +3247,24 @@ class EventsController {
           },
         });
       }
-      return tx.participation.findUniqueOrThrow({
+      const updated = await tx.participation.findUniqueOrThrow({
         where: { id: before.id },
         include: { paymentReceipt: true },
       });
+      const delivery = changed.count && b.paymentDone
+        ? await tx.notificationDelivery.create({
+            data: { eventId: id, userId, type: "PAYMENT", status: "PENDING" },
+            select: { id: true },
+          })
+        : null;
+      return { updated, deliveryId: delivery?.id };
     });
     let notificationSent = true;
-    if (!before.paymentDone && b.paymentDone) {
-      notificationSent = false;
-      let notificationId: string | undefined;
+    if (deliveryId) {
       try {
-        const log = await this.db.notificationDelivery.create({
-          data: { eventId: id, userId, type: "PAYMENT", status: "PENDING" },
-        });
-        notificationId = log.id;
-        await sendEmail(
-          before.user.email,
-          `Pagamento realizado: ${before.event.name}`,
-          `Olá, ${before.user.name}.
-
-O pagamento referente ao evento ${before.event.name} foi realizado.
-
-Gestão de Concursos`,
-        );
-        await this.db.notificationDelivery.update({
-          where: { id: log.id },
-          data: { status: "SENT", attempts: 1, sentAt: new Date() },
-        });
-        notificationSent = true;
-      } catch (e: any) {
-        const lastError = String(e?.message || e).slice(0, 500);
-        console.error("Payment saved, but payment notification failed", e);
-        if (notificationId) {
-          try {
-            await this.db.notificationDelivery.update({
-              where: { id: notificationId },
-              data: { status: "FAILED", attempts: 1, lastError },
-            });
-          } catch (logError) {
-            console.error("Failed to record payment notification failure", logError);
-          }
-        }
+        notificationSent = await deliverPaymentNotice(this.db, before, deliveryId);
+      } catch {
+        notificationSent = false;
       }
     }
     const { paymentReceipt, ...paymentStatus } = updated;
@@ -3261,40 +3304,11 @@ Gestão de Concursos`,
       log = await this.db.notificationDelivery.create({
         data: { eventId: id, userId, type: "PAYMENT", status: "PENDING" },
       });
-    try {
-      await sendEmail(
-        participation.user.email,
-        `Pagamento realizado: ${participation.event.name}`,
-        `Olá, ${participation.user.name}.
-
-O pagamento referente ao evento ${participation.event.name} foi realizado.
-
-Gestão de Concursos`,
-      );
-      await this.db.notificationDelivery.update({
-        where: { id: log.id },
-        data: {
-          status: "SENT",
-          attempts: { increment: 1 },
-          lastError: null,
-          sentAt: new Date(),
-        },
-      });
-      return { sent: true };
-    } catch (e: any) {
-      await this.db.notificationDelivery.update({
-        where: { id: log.id },
-        data: {
-          status: "FAILED",
-          attempts: { increment: 1 },
-          lastError: String(e?.message || e).slice(0, 500),
-        },
-      });
-      return {
-        sent: false,
-        message: "O pagamento continua salvo; o e-mail ainda não foi enviado.",
-      };
-    }
+    const sent = await deliverPaymentNotice(this.db, participation, log.id);
+    return {
+      sent,
+      ...(sent ? {} : { message: "O pagamento continua salvo. O WhatsApp ainda não confirmou o envio." }),
+    };
   }
   @Get(":id/notifications") async notificationStatus(
     @Req() r: any,
@@ -3675,6 +3689,426 @@ class WhatsAppSettingsController {
       data: { whatsappInvitationUrl: url?.href ?? null },
     });
     return { publicUrl: whatsappInvitationUrl(url?.href)?.href ?? "" };
+  }
+}
+
+const rsvpPurpose = "event-attendance-rsvp";
+const rsvpRetryMs = 15 * 60_000;
+const rsvpCalendar = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+class RsvpTokenDto {
+  @IsString() @MaxLength(1024) code!: string;
+}
+
+class RsvpResponseDto extends RsvpTokenDto {
+  @IsBoolean() confirmed!: boolean;
+}
+
+const eventNoticeTypes = ["payment", "training", "rsvp"] as const;
+type EventNoticeType = (typeof eventNoticeTypes)[number];
+
+const defaultNoticeMessages: Record<EventNoticeType, string> = {
+  payment: "Olá, {{nome}}! O pagamento referente ao evento {{evento}} foi efetuado.",
+  training: "Olá, {{nome}}! Acesse o treinamento online de {{evento}}.",
+  rsvp: "Olá, {{nome}}! Você faz parte da equipe de {{evento}}. Informe se vai comparecer.",
+};
+
+function noticeMessages(value: Prisma.JsonValue | null): Record<EventNoticeType, string> {
+  const overrides = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    payment: typeof overrides.payment === "string" ? overrides.payment : defaultNoticeMessages.payment,
+    training: typeof overrides.training === "string" ? overrides.training : defaultNoticeMessages.training,
+    rsvp: typeof overrides.rsvp === "string" ? overrides.rsvp : defaultNoticeMessages.rsvp,
+  };
+}
+
+function renderNotice(message: string, name: string, event: string) {
+  return message.replace(/{{(nome|evento)}}/g, (_, field) => field === "nome" ? name : event);
+}
+
+async function connectedNoticeSender(coordinatorId: string, phone: string | null) {
+  if (!phone) throw new BadRequestException("Configure o WhatsApp de envio em Meu perfil.");
+  const instanceName = coordinatorInstanceName(coordinatorId);
+  const instance = await evolutionInstance(instanceName);
+  if (instance?.connectionStatus !== "open" || evolutionOwnerNumber(instance.ownerJid) !== phone)
+    throw new ServiceUnavailableException("Conecte o número de envio em Meu perfil → WhatsApp.");
+  return prepareWhatsAppTextSender(instanceName);
+}
+
+async function deliverPaymentNotice(
+  db: Db,
+  payment: { event: { coordinatorId: string; name: string; noticeMessages: Prisma.JsonValue | null }; user: { phone: string | null; active: boolean; name: string } },
+  deliveryId: string,
+) {
+  try {
+    const phone = whatsappRecipient(payment.user.phone);
+    if (!phone || !payment.user.active)
+      throw new BadRequestException("O membro da equipe não possui um WhatsApp ativo e válido.");
+    const coordinator = await db.user.findUniqueOrThrow({
+      where: { id: payment.event.coordinatorId },
+      select: { whatsappSenderPhone: true },
+    });
+    const send = await connectedNoticeSender(payment.event.coordinatorId, coordinator.whatsappSenderPhone);
+    await send(phone, renderNotice(noticeMessages(payment.event.noticeMessages).payment, payment.user.name, payment.event.name));
+  } catch (error) {
+    await db.notificationDelivery.update({
+      where: { id: deliveryId },
+      data: { status: "FAILED", attempts: { increment: 1 }, lastError: String((error as Error)?.message || error).slice(0, 500) },
+    });
+    return false;
+  }
+
+  await db.notificationDelivery.update({
+    where: { id: deliveryId },
+    data: { status: "SENT", attempts: { increment: 1 }, lastError: null, sentAt: new Date() },
+  });
+  return true;
+}
+
+class NoticeMessagesDto {
+  @IsString() @MinLength(1) @MaxLength(2000) payment!: string;
+  @IsString() @MinLength(1) @MaxLength(2000) training!: string;
+  @IsString() @MinLength(1) @MaxLength(2000) rsvp!: string;
+}
+
+class EventNoticeDto {
+  @IsIn(["training", "rsvp"]) type!: Exclude<EventNoticeType, "payment">;
+  @IsBoolean() all!: boolean;
+  @IsOptional() @IsArray() @IsUUID("all", { each: true }) participantIds?: string[];
+}
+
+class EventReminderSettingsDto {
+  @IsInt() @Min(1) @Max(2147483647) rsvpLeadDays!: number;
+}
+
+type RsvpToken = { purpose: string; participationId: string; date: string };
+
+@Injectable()
+class EventRsvpService implements OnModuleInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+  private running = false;
+  private readonly logger = new Logger(EventRsvpService.name);
+
+  constructor(private db: Db, private jwt: JwtService) {}
+
+  onModuleInit() {
+    this.timer = setInterval(() => void this.sendDueReminders(), 60_000);
+    this.timer.unref();
+    void this.sendDueReminders();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+
+  private async sendDueReminders() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const now = new Date();
+      const today = rsvpCalendar.format(now);
+      const windows = await this.db.$queryRaw<{ day: Date; leadDays: number }[]>`
+        SELECT DISTINCT date_trunc('day', "date") AS day, "rsvpLeadDays" AS "leadDays"
+        FROM "Event"
+        WHERE "operationStatus" = 'NAO_INICIADO'
+          AND "date"::date - ${today}::date = "rsvpLeadDays"
+      `;
+      if (!windows.length) return;
+
+      const retry = [{ rsvpAttemptedAt: null }, { rsvpAttemptedAt: { lte: new Date(now.getTime() - rsvpRetryMs) } }];
+      const candidates = await this.db.participation.findMany({
+        where: {
+          event: {
+            operationStatus: "NAO_INICIADO",
+            coordinator: { active: true, whatsappSenderPhone: { not: null } },
+          },
+          user: { active: true, role: "PARTICIPANTE", phone: { not: null } },
+          AND: [{ OR: retry }, { OR: windows.map(({ day, leadDays }) => ({
+            event: {
+              date: { gte: day, lt: new Date(day.getTime() + 86_400_000) },
+              rsvpLeadDays: leadDays,
+            },
+            AND: [{ OR: this.unsentFor(day) }, { OR: this.unconfirmedFor(day) }],
+          })) }],
+        },
+        select: {
+          id: true,
+          user: { select: { phone: true, name: true } },
+          event: { select: {
+            name: true, date: true, coordinatorId: true, rsvpLeadDays: true, noticeMessages: true,
+            coordinator: { select: { whatsappSenderPhone: true } },
+          } },
+        },
+        orderBy: [{ rsvpAttemptedAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
+        take: 100,
+      });
+      if (!candidates.length) return;
+      const master = await this.db.user.findFirst({
+        where: { role: "MASTER" },
+        select: { whatsappInvitationUrl: true },
+      });
+      const publicUrl = whatsappInvitationUrl(master?.whatsappInvitationUrl);
+      if (!publicUrl) return;
+
+      const connected = new Map<string, Promise<boolean>>();
+      for (let offset = 0; offset < candidates.length; offset += 8) {
+        await Promise.all(candidates.slice(offset, offset + 8).map(async ({ id, event, user }) => {
+          const recipient = whatsappRecipient(user.phone);
+          if (!event.date) return;
+          const day = event.date.toISOString().slice(0, 10);
+          const eventDate = new Date(`${day}T00:00:00.000Z`);
+          const instanceName = coordinatorInstanceName(event.coordinatorId);
+          try {
+            const claim = await this.db.participation.updateMany({
+              where: {
+                id,
+                event: { date: event.date, rsvpLeadDays: event.rsvpLeadDays, operationStatus: "NAO_INICIADO" },
+                user: { active: true, phone: user.phone },
+                AND: [{ OR: this.unsentFor(eventDate) }, { OR: this.unconfirmedFor(eventDate) }, { OR: retry }],
+              },
+              data: { rsvpAttemptedAt: now },
+            });
+            if (!claim.count || !recipient) return;
+            if (!connected.has(instanceName)) {
+              connected.set(instanceName, evolutionInstance(instanceName).then((instance) =>
+                instance?.connectionStatus === "open" &&
+                evolutionOwnerNumber(instance.ownerJid) === event.coordinator.whatsappSenderPhone,
+              ));
+            }
+            if (!await connected.get(instanceName)) return;
+            await prepareWhatsAppTextSender(instanceName)(
+              recipient, await this.reminderMessage(publicUrl, id, day, renderNotice(noticeMessages(event.noticeMessages).rsvp, user.name, event.name)),
+            );
+            await this.db.participation.updateMany({
+              where: { id, rsvpAttemptedAt: now, event: { date: event.date } },
+              data: { rsvpSentFor: eventDate },
+            });
+          } catch {
+            this.logger.warn("Falha ao enviar um lembrete de presença. O envio será tentado novamente na janela programada.");
+          }
+        }));
+      }
+    } catch {
+      this.logger.error("Não foi possível processar a fila de confirmações de presença.");
+    } finally {
+      this.running = false;
+    }
+  }
+
+  async reminderMessage(publicUrl: URL, participationId: string, day: string, message: string) {
+    const expiresAt = new Date(`${day}T00:00:00-03:00`);
+    expiresAt.setUTCDate(expiresAt.getUTCDate() + 1);
+    const code = await this.jwt.signAsync(
+      { purpose: rsvpPurpose, participationId, date: day } satisfies RsvpToken,
+      { expiresIn: Math.floor((expiresAt.getTime() - Date.now()) / 1000) },
+    );
+    const link = new URL(publicUrl);
+    link.hash = new URLSearchParams({ presenca: code }).toString();
+    return `${message}\n\nData da prova: ${day.split("-").reverse().join("/")}\nResponder: ${link.href}`;
+  }
+
+  private unsentFor(day: Date): Prisma.ParticipationWhereInput[] {
+    return [{ rsvpSentFor: null }, { rsvpSentFor: { not: day } }];
+  }
+
+  private unconfirmedFor(day: Date): Prisma.ParticipationWhereInput[] {
+    return [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }];
+  }
+
+  private async readCode(code: string) {
+    let payload: RsvpToken;
+    try {
+      payload = await this.jwt.verifyAsync<RsvpToken>(code);
+    } catch {
+      throw new NotFoundException("Solicitação inválida ou expirada.");
+    }
+    if (payload.purpose !== rsvpPurpose) throw new NotFoundException("Solicitação inválida ou expirada.");
+    const day = new Date(`${payload.date}T00:00:00.000Z`);
+    const end = new Date(day);
+    end.setUTCDate(end.getUTCDate() + 1);
+    return {
+      day,
+      where: {
+        id: payload.participationId,
+        event: { date: { gte: day, lt: end }, operationStatus: "NAO_INICIADO" },
+        user: { active: true, role: "PARTICIPANTE" },
+      } satisfies Prisma.ParticipationWhereInput,
+    };
+  }
+
+  async preview(code: string) {
+    const { day, where } = await this.readCode(code);
+    const participation = await this.db.participation.findFirst({
+      where,
+      select: { event: { select: { name: true, date: true } }, rsvpConfirmedFor: true },
+    });
+    if (!participation) throw new NotFoundException("Solicitação inválida ou expirada.");
+    return { event: participation.event, confirmed: participation.rsvpConfirmedFor?.getTime() === day.getTime() };
+  }
+
+  async respond(code: string, confirmed: boolean) {
+    const { day, where } = await this.readCode(code);
+    await this.db.$transaction(async (tx) => {
+      const participation = await tx.participation.findFirst({
+        where, select: { id: true, userId: true, eventId: true },
+      });
+      if (!participation) throw new NotFoundException("Solicitação inválida ou expirada.");
+      const result = await tx.participation.updateMany({
+        where: {
+          ...where,
+          OR: [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }],
+        },
+        data: { rsvpConfirmedFor: day },
+      });
+      if (!result.count) {
+        if (confirmed && await tx.participation.findFirst({ where: { ...where, rsvpConfirmedFor: day } })) return;
+        throw new ConflictException("A solicitação já foi respondida ou não está mais disponível.");
+      }
+      if (!confirmed) {
+        await tx.eventAssistant.deleteMany({ where: { eventId: participation.eventId, userId: participation.userId } });
+        await tx.participation.delete({ where: { id: participation.id } });
+      }
+    });
+    return { confirmed };
+  }
+}
+
+@Controller("events/:eventId/notices")
+@UseGuards(AuthGuard)
+class EventNoticesController {
+  constructor(private db: Db, private reminders: EventRsvpService) {}
+
+  private async ownedEvent(user: { role: string; sub: string }, eventId: string) {
+    if (user.role !== "COORDENADOR") throw new ForbiddenException();
+    const event = await this.db.event.findFirst({
+      where: { id: eventId, coordinatorId: user.sub },
+      select: {
+        id: true, name: true, date: true, operationStatus: true, onlineTraining: true, trainingLink: true, noticeMessages: true,
+        coordinator: { select: { whatsappSenderPhone: true } },
+      },
+    });
+    if (!event) throw new ForbiddenException("Acesso negado ao evento.");
+    return event;
+  }
+
+  @Get("messages")
+  async getMessages(@Req() r: any, @Param("eventId") eventId: string) {
+    const event = await this.ownedEvent(r.user, eventId);
+    return noticeMessages(event.noticeMessages);
+  }
+
+  @Put("messages")
+  async saveMessages(@Req() r: any, @Param("eventId") eventId: string, @Body() dto: NoticeMessagesDto) {
+    await this.ownedEvent(r.user, eventId);
+    const messages = { payment: dto.payment.trim(), training: dto.training.trim(), rsvp: dto.rsvp.trim() };
+    if (Object.values(messages).some((message) => !message))
+      throw new BadRequestException("Preencha o texto dos três avisos.");
+    await this.db.event.update({ where: { id: eventId }, data: { noticeMessages: messages } });
+    return messages;
+  }
+
+  @Put("reminder")
+  async updateReminder(@Req() r: any, @Param("eventId") eventId: string, @Body() dto: EventReminderSettingsDto) {
+    await this.ownedEvent(r.user, eventId);
+    return this.db.event.update({
+      where: { id: eventId },
+      data: { rsvpLeadDays: dto.rsvpLeadDays },
+      select: { rsvpLeadDays: true },
+    });
+  }
+
+  @Post()
+  async send(@Req() r: any, @Param("eventId") eventId: string, @Body() dto: EventNoticeDto) {
+    const event = await this.ownedEvent(r.user, eventId);
+    const ids = [...new Set(dto.participantIds ?? [])];
+    if (!dto.all && !ids.length) throw new BadRequestException("Selecione pelo menos um membro da equipe.");
+    if (dto.all && ids.length) throw new BadRequestException("Informe todos ou uma seleção de destinatários.");
+
+    const trainingUrl = URL.parse(event.trainingLink?.trim() ?? "");
+    if (dto.type === "training" && (!event.onlineTraining || !trainingUrl ||
+        !["http:", "https:"].includes(trainingUrl.protocol) || trainingUrl.username || trainingUrl.password))
+      throw new BadRequestException("Ative o treinamento online e informe um link válido nos dados do evento.");
+
+    const day = event.date?.toISOString().slice(0, 10);
+    let publicUrl: URL | null = null;
+    if (dto.type === "rsvp") {
+      if (!day || day < rsvpCalendar.format(new Date()) || event.operationStatus !== "NAO_INICIADO")
+        throw new BadRequestException("O evento precisa ter data válida e ainda não ter começado.");
+      const master = await this.db.user.findFirst({ where: { role: "MASTER" }, select: { whatsappInvitationUrl: true } });
+      publicUrl = whatsappInvitationUrl(master?.whatsappInvitationUrl);
+      if (!publicUrl) throw new BadRequestException("Configure o endereço HTTPS público no painel master.");
+    }
+
+    const members = await this.db.participation.findMany({
+      where: { eventId, ...(!dto.all ? { userId: { in: ids } } : {}) },
+      select: { id: true, userId: true, rsvpConfirmedFor: true,
+        user: { select: { name: true, phone: true, active: true } } },
+    });
+    if (!dto.all && members.length !== ids.length)
+      throw new BadRequestException("Um ou mais destinatários não fazem parte da equipe.");
+    if (!members.length) throw new BadRequestException("Este evento ainda não tem equipe.");
+
+    const sendText = await connectedNoticeSender(r.user.sub, event.coordinator.whatsappSenderPhone);
+    const messages = noticeMessages(event.noticeMessages);
+    const results: { userId: string; name: string; sent: boolean; reason?: string }[] = [];
+    for (let offset = 0; offset < members.length; offset += 8) {
+      results.push(...await Promise.all(members.slice(offset, offset + 8).map(async (member) => {
+        const result = { userId: member.userId, name: member.user.name, sent: false };
+        const phone = whatsappRecipient(member.user.phone);
+        if (!member.user.active || !phone) return { ...result, reason: "Conta inativa ou WhatsApp inválido." };
+        if (dto.type === "rsvp" && member.rsvpConfirmedFor?.toISOString().slice(0, 10) === day)
+          return { ...result, reason: "Presença já confirmada." };
+        try {
+          const text = renderNotice(messages[dto.type], member.user.name, event.name);
+          const message = dto.type === "training"
+            ? `${text}\n\nLink do treinamento: ${trainingUrl!.href}`
+            : await this.reminders.reminderMessage(publicUrl!, member.id, day!, text);
+          await sendText(phone, message);
+        } catch {
+          return { ...result, reason: "O WhatsApp não confirmou o envio." };
+        }
+        if (dto.type === "rsvp") {
+          await this.db.participation.updateMany({
+            where: { id: member.id, event: { date: event.date, operationStatus: "NAO_INICIADO" } },
+            data: { rsvpSentFor: new Date(day!) },
+          });
+        }
+        return { ...result, sent: true };
+      })));
+    }
+    return { results };
+  }
+}
+
+@Controller("event-rsvps")
+class EventRsvpController {
+  constructor(private reminders: EventRsvpService, private api: Api, private db: Db) {}
+
+  @Get(":eventId/team")
+  @UseGuards(AuthGuard)
+  async team(@Req() r: any, @Param("eventId") eventId: string) {
+    await this.api.scoped(r.user, eventId);
+    return this.db.participation.findMany({
+      where: { eventId },
+      select: { id: true, rsvpSentFor: true, rsvpConfirmedFor: true },
+    });
+  }
+
+  @Post("preview")
+  @HttpCode(200)
+  preview(@Body() dto: RsvpTokenDto) {
+    return this.reminders.preview(dto.code);
+  }
+
+  @Post("respond")
+  @HttpCode(200)
+  respond(@Body() dto: RsvpResponseDto) {
+    return this.reminders.respond(dto.code, dto.confirmed);
   }
 }
 
@@ -5769,6 +6203,8 @@ class AuditInterceptor {
     EventBoardController,
     ParticipantsController,
     EventInvitationsController,
+    EventRsvpController,
+    EventNoticesController,
     WhatsAppSettingsController,
     ParticipantRegistrationWebhookController,
     GoogleFormsOAuthController,
@@ -5785,6 +6221,7 @@ class AuditInterceptor {
     ParticipantFormWebhookGuard,
     ParticipantRegistrationService,
     GoogleFormsSyncService,
+    EventRsvpService,
     AuditInterceptor,
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

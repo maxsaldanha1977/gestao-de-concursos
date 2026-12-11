@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, inject } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { CommonModule } from "@angular/common";
 import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { FormsModule } from "@angular/forms";
@@ -15,11 +16,12 @@ import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { WhatsAppSettingsComponent } from "./whatsapp-settings.component";
 import { ThemePreferenceComponent } from "./theme-preference.component";
+import { EventNoticesComponent } from "./event-notices.component";
 import { EventInvitationComponent } from "./event-invitation.component";
 import { FeedbackService } from "./feedback.service";
 import { BrazilianDateAdapter } from "./brazilian-date-adapter";
 import { MatExpansionModule } from "@angular/material/expansion";
-import { finalize, firstValueFrom, type Observable } from "rxjs";
+import { catchError, EMPTY, exhaustMap, finalize, firstValueFrom, interval, tap, type Observable } from "rxjs";
 import Swal from "sweetalert2";
 
 interface ContestHistoryEntry {
@@ -56,11 +58,11 @@ const DEFAULT_RPA_TEMPLATE: RpaTemplateConfig = {
 interface BoardMember {
   id: string;
   name: string;
+  phone: string | null;
 }
 
 interface BoardAccount extends BoardMember {
   email: string;
-  phone: string | null;
 }
 
 interface BoardEventReport {
@@ -92,6 +94,7 @@ interface BoardEventReport {
     ThemePreferenceComponent,
     WhatsAppSettingsComponent,
     EventInvitationComponent,
+    EventNoticesComponent,
   ],
 
   providers: [
@@ -355,7 +358,7 @@ interface BoardEventReport {
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      .board-members-heading, .board-member-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+      .board-members-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
       .master-admin { display: grid; gap: 18px; }
       .master-whatsapp-card mat-card-title { display: flex; align-items: center; gap: 8px; }
       .master-whatsapp-card mat-card-content { padding-top: 16px; }
@@ -457,7 +460,9 @@ interface BoardEventReport {
     <ng-template #whatsappIcon>
       <svg class="whatsapp-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 8.2c.2-.4.4-.4.7-.4h.4c.2 0 .3.1.4.4l.7 1.7c.1.2.1.4 0 .5l-.5.6c-.2.2-.2.4-.1.6.4.7 1 1.3 1.7 1.7.2.1.4.1.6-.1l.6-.6c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.2.3.4 0 .3-.2 1.1-.7 1.4-.5.4-1.1.5-1.8.3-1.1-.3-2.3-1-3.4-2.1s-1.8-2.3-2.1-3.4c-.2-.7-.1-1.3.3-1.8.2-.3.5-.5.7-.6Z" fill="currentColor" /></svg>
     </ng-template>
-    @if (invitationCode !== null) {
+    @if (rsvpCode !== null) {
+      <app-event-invitation [code]="rsvpCode" [api]="api" [rsvp]="true" />
+    } @else if (invitationCode !== null) {
       <app-event-invitation [code]="invitationCode" [api]="api" />
     } @else {
     <main
@@ -616,7 +621,7 @@ interface BoardEventReport {
           [class.active]="activeSection === 'participants'" [attr.aria-current]="activeSection === \'participants\' ? \'page\' : null"
           (click)="navigate('participants')"
         >
-          <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+          <mat-icon aria-hidden="true">groups</mat-icon> Participantes
         </button>
         <button
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
@@ -641,6 +646,11 @@ interface BoardEventReport {
         </button>
         <ng-container *ngIf="canOpenOperations && !coordinatorAccessRestricted">
           <span class="nav-caption crud-caption">CADASTROS DO EVENTO</span>
+          <button class="crud-nav" *ngIf="user?.role === 'COORDENADOR'"
+            [class.active]="activeSection === 'operations' && expandedPanels.notices"
+            (click)="navigateToCrud('notices')">
+            <mat-icon aria-hidden="true">campaign</mat-icon> Avisos
+          </button>
           <button
             class="crud-nav"
             [class.active]="
@@ -745,7 +755,7 @@ interface BoardEventReport {
                   : activeSection === "events"
                     ? "Eventos"
                     : activeSection === "participants"
-                      ? "Equipe"
+                      ? "Participantes"
                     : activeSection === "functions"
                       ? "Funções"
                     : activeSection === "profile"
@@ -771,7 +781,7 @@ interface BoardEventReport {
                   : activeSection === "events"
                     ? "Consulte e gerencie os concursos cadastrados."
                     : activeSection === "participants"
-                      ? "Gerencie sua equipe e reutilize os membros em diferentes eventos."
+                      ? "Consulte o cadastro geral e gerencie sua lista de participantes."
                     : activeSection === "functions"
                       ? "Cadastre funções uma vez e defina o valor de cada uma separadamente em cada evento."
                     : activeSection === "profile"
@@ -1173,7 +1183,7 @@ interface BoardEventReport {
               {{ worked ? "Já trabalhou com você" : "Ainda não trabalhou com você" }}
             </span>
           </ng-template>
-          <h3>Minha equipe</h3>
+          <h3>Minha lista de participantes</h3>
           <div class="participant-list participant-expansion-list">
             <mat-expansion-panel
               class="participant-entry roster-participant-entry"
@@ -1642,83 +1652,138 @@ interface BoardEventReport {
               <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="scheduleDetails.description"></textarea></label>
               <div class="event-form-subarea">
                 <h5>Data e banca organizadora</h5>
-                <div class="form-grid">
-                  <label>Órgão / banca organizadora<input name="organizer" [(ngModel)]="organizer" /></label>
-                  <mat-form-field appearance="outline" class="event-date-field">
-                    <mat-label>Data da prova</mat-label>
-                    <input matInput name="date" [matDatepicker]="datePicker" [(ngModel)]="date" placeholder="dd/mm/aaaa" />
-                    <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
-                    <mat-datepicker #datePicker></mat-datepicker>
-                    <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
-                  </mat-form-field>
+                <div class="form-grid event-form-fields">
+                  <div class="event-form-field">
+                    <label for="event-organizer">Órgão / banca organizadora</label>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <input matInput id="event-organizer" name="organizer" [(ngModel)]="organizer" />
+                    </mat-form-field>
+                  </div>
+                  <div class="event-form-field">
+                    <label for="event-exam-date">Primeira data de prova</label>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <input matInput id="event-exam-date" name="date" [matDatepicker]="datePicker" [(ngModel)]="date" placeholder="dd/mm/aaaa" />
+                      <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
+                      <mat-datepicker #datePicker></mat-datepicker>
+                      <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+                    </mat-form-field>
+                  </div>
                 </div>
               </div>
             </section>
             <section class="event-form-section">
-              <h4>Turnos e provas</h4>
-              <div class="event-shift-grid">
-                <fieldset class="event-shift-card">
-                  <legend>Manhã</legend>
-                  <label>Prova
-                    <select name="morningExamType" [(ngModel)]="scheduleDetails.morning.examType">
-                      <option value="">Selecione</option>
-                      <option value="Prova Objetiva">Objetiva</option>
-                      <option value="Prova Discursiva">Discursiva</option>
-                      <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
-                    </select>
-                  </label>
-                  <div class="event-shift-fields">
-                    <label>Chegada dos Coordenadores<input name="morningCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.morning.coordinatorArrival" /></label>
-                    <label>Chegada da Equipe<input name="morningTeamArrival" type="time" [(ngModel)]="scheduleDetails.morning.teamArrival" /></label>
-                    <label>Conferência e Organização Final do Local<input name="morningVenueCheck" type="time" [(ngModel)]="scheduleDetails.morning.venueCheck" /></label>
-                    <label>Abertura dos Portões<input name="morningGatesOpen" type="time" [(ngModel)]="scheduleDetails.morning.gatesOpen" /></label>
-                    <label>Fechamento dos Portões<input name="morningGatesClose" type="time" [(ngModel)]="scheduleDetails.morning.gatesClose" /></label>
-                    <label>Início da Prova<input name="morningExamStart" type="time" [(ngModel)]="scheduleDetails.morning.examStart" /></label>
-                    <label>Saída sem o Caderno de Questões<input name="morningExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithoutQuestionBooklet" /></label>
-                    <label>Saída com o Caderno de Questões<input name="morningExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.morning.exitWithQuestionBooklet" /></label>
-                    <label>Término sem Tempo Adicional<input name="morningEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithoutExtraTime" /></label>
-                    <label>Término com Tempo Adicional<input name="morningEndWithExtra" type="time" [(ngModel)]="scheduleDetails.morning.examEndWithExtraTime" /></label>
-                  </div>
-                </fieldset>
-                <fieldset class="event-shift-card">
-                  <legend>Tarde</legend>
-                  <label>Prova
-                    <select name="afternoonExamType" [(ngModel)]="scheduleDetails.afternoon.examType">
-                      <option value="">Selecione</option>
-                      <option value="Prova Objetiva">Objetiva</option>
-                      <option value="Prova Discursiva">Discursiva</option>
-                      <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
-                    </select>
-                  </label>
-                  <div class="event-shift-fields">
-                    <label>Chegada dos Coordenadores<input name="afternoonCoordinatorArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.coordinatorArrival" /></label>
-                    <label>Chegada da Equipe<input name="afternoonTeamArrival" type="time" [(ngModel)]="scheduleDetails.afternoon.teamArrival" /></label>
-                    <label>Conferência e Organização Final do Local<input name="afternoonVenueCheck" type="time" [(ngModel)]="scheduleDetails.afternoon.venueCheck" /></label>
-                    <label>Abertura dos Portões<input name="afternoonGatesOpen" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesOpen" /></label>
-                    <label>Fechamento dos Portões<input name="afternoonGatesClose" type="time" [(ngModel)]="scheduleDetails.afternoon.gatesClose" /></label>
-                    <label>Início da Prova<input name="afternoonExamStart" type="time" [(ngModel)]="scheduleDetails.afternoon.examStart" /></label>
-                    <label>Saída sem o Caderno de Questões<input name="afternoonExitWithoutBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithoutQuestionBooklet" /></label>
-                    <label>Saída com o Caderno de Questões<input name="afternoonExitWithBooklet" type="time" [(ngModel)]="scheduleDetails.afternoon.exitWithQuestionBooklet" /></label>
-                    <label>Término sem Tempo Adicional<input name="afternoonEndWithoutExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithoutExtraTime" /></label>
-                    <label>Término com Tempo Adicional<input name="afternoonEndWithExtra" type="time" [(ngModel)]="scheduleDetails.afternoon.examEndWithExtraTime" /></label>
-                  </div>
-                </fieldset>
+              <div class="event-exam-day-header">
+                <h4>Quadro de horários</h4>
+                <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+                  aria-label="Adicionar dia de prova" matTooltip="Adicionar dia de prova" (click)="addExamDay()">
+                  <mat-icon aria-hidden="true">add</mat-icon>
+                </button>
               </div>
+              @for (day of examScheduleDrafts; track day.schedule; let index = $index) {
+                <section class="event-exam-day">
+                  <div class="event-exam-day-header">
+                    <h5>Dia {{ index + 1 }}</h5>
+                    <button *ngIf="additionalExamDays.length" mat-icon-button type="button" class="action-icon-button danger-icon"
+                      [attr.aria-label]="'Remover o dia de prova ' + (index + 1)" matTooltip="Remover dia de prova" (click)="removeExamDay(index)">
+                      <mat-icon aria-hidden="true">delete</mat-icon>
+                    </button>
+                  </div>
+                  @if (index === 0) {
+                    <p class="muted">{{ date ? (date | date:"dd/MM/yyyy") : "Data a definir" }}</p>
+                  } @else {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="event-date-field">
+                      <mat-label>Data da prova</mat-label>
+                      <input matInput [name]="'exam-day-date-' + index" [matDatepicker]="additionalDatePicker"
+                        [(ngModel)]="day.date" placeholder="dd/mm/aaaa" required />
+                      <mat-datepicker-toggle matIconSuffix [for]="additionalDatePicker"></mat-datepicker-toggle>
+                      <mat-datepicker #additionalDatePicker></mat-datepicker>
+                      <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+                    </mat-form-field>
+                  }
+                  <div class="event-shift-grid">
+                    <fieldset class="event-shift-card">
+                      <legend>Manhã</legend>
+                      <label>Prova
+                        <select [name]="'morningExamType-' + index" [(ngModel)]="day.schedule.morning.examType">
+                          <option value="">Selecione</option>
+                          <option value="Prova Objetiva">Objetiva</option>
+                          <option value="Prova Discursiva">Discursiva</option>
+                          <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                        </select>
+                      </label>
+                      <div class="event-shift-fields">
+                        <label>Chegada dos Coordenadores<input [name]="'morningCoordinatorArrival-' + index" type="time" [(ngModel)]="day.schedule.morning.coordinatorArrival" /></label>
+                        <label>Chegada da Equipe<input [name]="'morningTeamArrival-' + index" type="time" [(ngModel)]="day.schedule.morning.teamArrival" /></label>
+                        <label>Conferência e Organização Final do Local<input [name]="'morningVenueCheck-' + index" type="time" [(ngModel)]="day.schedule.morning.venueCheck" /></label>
+                        <label>Abertura dos Portões<input [name]="'morningGatesOpen-' + index" type="time" [(ngModel)]="day.schedule.morning.gatesOpen" /></label>
+                        <label>Fechamento dos Portões<input [name]="'morningGatesClose-' + index" type="time" [(ngModel)]="day.schedule.morning.gatesClose" /></label>
+                        <label>Início da Prova<input [name]="'morningExamStart-' + index" type="time" [(ngModel)]="day.schedule.morning.examStart" /></label>
+                        <label>Saída sem o Caderno de Questões<input [name]="'morningExitWithoutBooklet-' + index" type="time" [(ngModel)]="day.schedule.morning.exitWithoutQuestionBooklet" /></label>
+                        <label>Saída com o Caderno de Questões<input [name]="'morningExitWithBooklet-' + index" type="time" [(ngModel)]="day.schedule.morning.exitWithQuestionBooklet" /></label>
+                        <label>Término sem Tempo Adicional<input [name]="'morningEndWithoutExtra-' + index" type="time" [(ngModel)]="day.schedule.morning.examEndWithoutExtraTime" /></label>
+                        <label>Término com Tempo Adicional<input [name]="'morningEndWithExtra-' + index" type="time" [(ngModel)]="day.schedule.morning.examEndWithExtraTime" /></label>
+                      </div>
+                    </fieldset>
+                    <fieldset class="event-shift-card">
+                      <legend>Tarde</legend>
+                      <label>Prova
+                        <select [name]="'afternoonExamType-' + index" [(ngModel)]="day.schedule.afternoon.examType">
+                          <option value="">Selecione</option>
+                          <option value="Prova Objetiva">Objetiva</option>
+                          <option value="Prova Discursiva">Discursiva</option>
+                          <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                        </select>
+                      </label>
+                      <div class="event-shift-fields">
+                        <label>Chegada dos Coordenadores<input [name]="'afternoonCoordinatorArrival-' + index" type="time" [(ngModel)]="day.schedule.afternoon.coordinatorArrival" /></label>
+                        <label>Chegada da Equipe<input [name]="'afternoonTeamArrival-' + index" type="time" [(ngModel)]="day.schedule.afternoon.teamArrival" /></label>
+                        <label>Conferência e Organização Final do Local<input [name]="'afternoonVenueCheck-' + index" type="time" [(ngModel)]="day.schedule.afternoon.venueCheck" /></label>
+                        <label>Abertura dos Portões<input [name]="'afternoonGatesOpen-' + index" type="time" [(ngModel)]="day.schedule.afternoon.gatesOpen" /></label>
+                        <label>Fechamento dos Portões<input [name]="'afternoonGatesClose-' + index" type="time" [(ngModel)]="day.schedule.afternoon.gatesClose" /></label>
+                        <label>Início da Prova<input [name]="'afternoonExamStart-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examStart" /></label>
+                        <label>Saída sem o Caderno de Questões<input [name]="'afternoonExitWithoutBooklet-' + index" type="time" [(ngModel)]="day.schedule.afternoon.exitWithoutQuestionBooklet" /></label>
+                        <label>Saída com o Caderno de Questões<input [name]="'afternoonExitWithBooklet-' + index" type="time" [(ngModel)]="day.schedule.afternoon.exitWithQuestionBooklet" /></label>
+                        <label>Término sem Tempo Adicional<input [name]="'afternoonEndWithoutExtra-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examEndWithoutExtraTime" /></label>
+                        <label>Término com Tempo Adicional<input [name]="'afternoonEndWithExtra-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examEndWithExtraTime" /></label>
+                      </div>
+                    </fieldset>
+                  </div>
+                </section>
+              }
             </section>
             <section class="event-form-section">
               <h4>Logística e contato</h4>
-              <div class="form-grid">
-                <label>Contato do local<input name="venueContact" [(ngModel)]="venueContact" /></label>
-                <label>WhatsApp do local<input name="venueWhatsapp" [(ngModel)]="venueWhatsapp" /></label>
-                <mat-form-field appearance="outline" class="event-date-field">
-                    <mat-label>Data prevista de pagamento</mat-label>
-                    <input matInput name="paymentDate" [matDatepicker]="paymentDatePicker" [(ngModel)]="paymentDate" placeholder="dd/mm/aaaa" />
+              <div class="form-grid event-form-fields">
+                <div class="event-form-field">
+                  <label for="event-venue-contact">Contato do local</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input matInput id="event-venue-contact" name="venueContact" [(ngModel)]="venueContact" />
+                  </mat-form-field>
+                </div>
+                <div class="event-form-field">
+                  <label for="event-venue-whatsapp">WhatsApp do local</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" [(ngModel)]="venueWhatsapp" />
+                  </mat-form-field>
+                </div>
+                <div class="event-form-field">
+                  <label for="event-payment-date">Data prevista de pagamento</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input matInput id="event-payment-date" name="paymentDate" [matDatepicker]="paymentDatePicker" [(ngModel)]="paymentDate" placeholder="dd/mm/aaaa" />
                     <mat-datepicker-toggle matIconSuffix [for]="paymentDatePicker"></mat-datepicker-toggle>
                     <mat-datepicker #paymentDatePicker></mat-datepicker>
                     <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
                   </mat-form-field>
-                <mat-slide-toggle class="check-label" name="onlineTraining" [(ngModel)]="onlineTraining">Treinamento online</mat-slide-toggle>
-                <label *ngIf="onlineTraining">Link do treinamento<input name="trainingLink" type="url" [(ngModel)]="trainingLink" /></label>
+                </div>
+              </div>
+              <div class="event-training-options">
+                <mat-slide-toggle name="onlineTraining" [(ngModel)]="onlineTraining">Treinamento online</mat-slide-toggle>
+                <div *ngIf="onlineTraining" class="event-training-link">
+                  <label for="event-training-link">Link do treinamento</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input matInput id="event-training-link" name="trainingLink" type="url" [(ngModel)]="trainingLink" />
+                  </mat-form-field>
+                </div>
               </div>
             </section>
             <div class="event-form-actions">
@@ -1747,7 +1812,7 @@ interface BoardEventReport {
                 <div class="event-list-header-meta">
                   <span class="event-list-participant-count" *ngIf="user?.role !== 'PARTICIPANTE'">
                     <mat-icon aria-hidden="true">groups</mat-icon>
-                    {{ e.participations?.length || 0 }} participantes
+                    {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
                   </span>
 
                 </div>
@@ -1773,13 +1838,13 @@ interface BoardEventReport {
                   <strong>{{ e.organizer || "Não informado" }}</strong>
                 </div>
                 <div>
-                  <span>Data da prova</span>
+                  <span>{{ e.scheduleDetails?.additionalDays?.length ? "Primeira data de prova" : "Data da prova" }}</span>
                   <strong>{{ e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "A definir" }}</strong>
                 </div>
               </div>
-              <section *ngIf="user?.role === 'COORDENADOR' && e.coordinatorId === user?.id" aria-label="Responsáveis da banca">
+              <section *ngIf="user?.role === 'COORDENADOR' && e.coordinatorId === user?.id" aria-label="Responsáveis">
                 <div class="board-members-heading">
-                  <h4>Responsáveis da banca</h4>
+                  <h4>Responsáveis</h4>
                   <button mat-icon-button type="button" class="action-icon-button add-icon-action"
                     aria-label="Vincular responsável da banca" matTooltip="Vincular responsável da banca"
                     (click)="addBoardMember(e)">
@@ -1789,13 +1854,27 @@ interface BoardEventReport {
                 <p *ngIf="!e.boardMembers?.length" class="muted">Nenhum responsável vinculado.</p>
                 <ul *ngIf="e.boardMembers?.length" class="assistant-list event-team-list">
                   @for (member of e.boardMembers; track member.user.id) {
-                    <li class="board-member-row">
-                      <strong>{{ member.user.name }}</strong>
-                      <button mat-icon-button type="button" class="action-icon-button danger-icon"
-                        [attr.aria-label]="'Remover vínculo de ' + member.user.name" matTooltip="Remover vínculo"
-                        (click)="removeBoardMember(e, member.user)">
-                        <mat-icon aria-hidden="true">link_off</mat-icon>
-                      </button>
+                    <li>
+                      <div class="assistant-card-header">
+                        <strong class="assistant-card-name">
+                          <mat-icon aria-hidden="true">account_circle</mat-icon>
+                          {{ member.user.name }}
+                        </strong>
+                        <button mat-icon-button type="button" class="action-icon-button danger-icon"
+                          [attr.aria-label]="'Remover vínculo de ' + member.user.name" matTooltip="Remover vínculo"
+                          (click)="removeBoardMember(e, member.user)">
+                          <mat-icon aria-hidden="true">link_off</mat-icon>
+                        </button>
+                      </div>
+                      <div class="assistant-card-allocation">
+                        <mat-icon aria-hidden="true">badge</mat-icon>
+                        <span>Responsável da banca</span>
+                      </div>
+                      <div class="assistant-card-allocation">
+                        <ng-container *ngTemplateOutlet="whatsappIcon" />
+                        <span class="cdk-visually-hidden">WhatsApp</span>
+                        <span>{{ formatBrazilianPhone(member.user.phone) || "Não informado" }}</span>
+                      </div>
                     </li>
                   }
                 </ul>
@@ -1834,28 +1913,35 @@ interface BoardEventReport {
                   </div>
                 </li>
               </ul>
-              <div class="event-shift-details" *ngIf="e.scheduleDetails as schedule">
-                <article *ngIf="schedule.morning as morning">
-                  <h4>Manhã</h4>
-                  <p *ngIf="morning.examType">{{ morning.examType }}</p>
-                  <dl>
-                    <div *ngFor="let row of eventShiftTimes(schedule, 'morning')">
-                      <dt>{{ row.label }}</dt>
-                      <dd>{{ formatBrazilianTime(row.time) }}</dd>
-                    </div>
-                  </dl>
-                </article>
-                <article *ngIf="schedule.afternoon as afternoon">
-                  <h4>Tarde</h4>
-                  <p *ngIf="afternoon.examType">{{ afternoon.examType }}</p>
-                  <dl>
-                    <div *ngFor="let row of eventShiftTimes(schedule, 'afternoon')">
-                      <dt>{{ row.label }}</dt>
-                      <dd>{{ formatBrazilianTime(row.time) }}</dd>
-                    </div>
-                  </dl>
-                </article>
-              </div>
+              @for (schedule of eventExamDays(e); track schedule.date) {
+                <section class="event-exam-day">
+                  <h4>
+                    {{ schedule.date ? (schedule.date | date:"dd/MM/yyyy":"+0000") : "Data a definir" }}
+                  </h4>
+                  <div class="event-shift-details">
+                    <article *ngIf="schedule.morning as morning">
+                      <h4>Manhã</h4>
+                      <p *ngIf="morning.examType">{{ morning.examType }}</p>
+                      <dl>
+                        <div *ngFor="let row of eventShiftTimes(schedule, 'morning')">
+                          <dt>{{ row.label }}</dt>
+                          <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                    <article *ngIf="schedule.afternoon as afternoon">
+                      <h4>Tarde</h4>
+                      <p *ngIf="afternoon.examType">{{ afternoon.examType }}</p>
+                      <dl>
+                        <div *ngFor="let row of eventShiftTimes(schedule, 'afternoon')">
+                          <dt>{{ row.label }}</dt>
+                          <dd>{{ formatBrazilianTime(row.time) }}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  </div>
+                </section>
+              }
               <p class="muted" *ngIf="!e.scheduleDetails">
                 A programação detalhada ainda não foi cadastrada.
               </p>
@@ -1897,7 +1983,7 @@ interface BoardEventReport {
             <span class="operation-event-meta">
               <span class="event-list-participant-count" *ngIf="user?.role !== 'PARTICIPANTE'">
                 <mat-icon aria-hidden="true">groups</mat-icon>
-                {{ e.participations?.length || 0 }} participantes
+                {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
               </span>
               <span class="operation-event-date">{{
                 e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
@@ -2316,6 +2402,20 @@ interface BoardEventReport {
             </article>
           </div>
           <div class="operations-panels">
+          <mat-expansion-panel *ngIf="user?.role === 'COORDENADOR' && selected.coordinatorId === user?.id"
+            class="event-panel" id="crud-notices" [expanded]="expandedPanels.notices"
+            (expandedChange)="expandedPanels.notices = $event">
+            <mat-expansion-panel-header>
+              <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">campaign</mat-icon>Avisos</mat-panel-title>
+            </mat-expansion-panel-header>
+            <ng-template matExpansionPanelContent>
+              <app-event-notices [api]="api" [token]="token" [eventId]="selected.id"
+                [members]="selected.participations || []" [eventName]="selected.name" [onlineTraining]="selected.onlineTraining"
+                [trainingLink]="selected.trainingLink" [savedLeadDays]="selected.rsvpLeadDays"
+                (leadDaysSaved)="selected.rsvpLeadDays = $event" (rsvpSent)="refreshSelectedEvent()" />
+            </ng-template>
+          </mat-expansion-panel>
+
           <mat-expansion-panel
             class="event-panel mailbag-panel"
             id="crud-mailbags"
@@ -2991,8 +3091,12 @@ interface BoardEventReport {
               ></mat-expansion-panel-header
             >
              <div class="panel-content-actions" *ngIf="user?.role === 'COORDENADOR'">
-               <button type="button" class="secondary-action" (click)="refreshSelectedEvent()">Atualizar equipe</button>
-               <button type="button" class="secondary-action" [disabled]="sendingParticipantInvitation" (click)="inviteParticipant()">
+               <button type="button" class="secondary-action" (click)="refreshSelectedEvent()"
+                 matTooltip="Recarrega a equipe do evento para exibir quem já aceitou o convite." matTooltipPosition="above">
+                 Atualizar equipe
+               </button>
+               <button type="button" class="secondary-action" [disabled]="sendingParticipantInvitation" (click)="inviteParticipant()"
+                 matTooltip="Selecione um participante do catálogo para enviar um link de confirmação pelo WhatsApp." matTooltipPosition="above">
                  <mat-icon aria-hidden="true">mail_outline</mat-icon> Convidar por WhatsApp
                </button>
                <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
@@ -3199,12 +3303,16 @@ interface BoardEventReport {
                 [expanded]="participantPanelExpanded[p.userId] || editingParticipantId === p.userId"
                 (expandedChange)="participantPanelExpanded[p.userId] = $event"
               >
-                <mat-expansion-panel-header class="participant-panel-header">
+                <mat-expansion-panel-header class="participant-panel-header team-participant-header">
                   <mat-panel-title class="participant-panel-title">
                     <mat-icon aria-hidden="true">account_circle</mat-icon>
-                    {{ p.user?.name || "Membro da equipe" }}
+                    <span>{{ p.user?.name || "Membro da equipe" }}</span>
+                    @if (p.rsvpConfirmedFor?.slice(0, 10) === selected.date?.slice(0, 10) && p.rsvpConfirmedFor) {
+                      <span class="team-rsvp-status confirmed">Confirmado</span>
+                    } @else if (p.rsvpSentFor?.slice(0, 10) === selected.date?.slice(0, 10) && p.rsvpSentFor) {
+                      <span class="team-rsvp-status">Aguardando resposta</span>
+                    }
                   </mat-panel-title>
-
                 </mat-expansion-panel-header>
                 <div
                     class="participant-header-actions panel-content-actions"
@@ -3699,6 +3807,7 @@ export class AppComponent {
   readonly api = ["localhost", "127.0.0.1"].includes(location.hostname)
     ? `${location.protocol}//${location.hostname}:3000/api/v1`
     : "/api/v1";
+  readonly rsvpCode = new URLSearchParams(location.hash.slice(1)).get("presenca");
   readonly invitationCode = new URLSearchParams(location.hash.slice(1)).get("convite");
   token = localStorage.getItem("token") || "";
   email = "";
@@ -3778,6 +3887,7 @@ export class AppComponent {
   eventName = "";
   organizer = "";
   date: Date | null = null;
+  additionalExamDays: { date: Date | null; schedule: ReturnType<AppComponent["normalizeEventScheduleDetails"]> }[] = [];
   scheduleDetails: any = {
     description: "",
     morning: {
@@ -3897,6 +4007,7 @@ export class AppComponent {
     | "participants"
     | "mailbags"
     | "checklist"
+    | "notices"
     | null = null;
   expandedPanels = {
     structure: false,
@@ -3904,6 +4015,7 @@ export class AppComponent {
     functions: false,
     mailbags: false,
     checklist: false,
+    notices: false,
   };
   private handleGoogleFormsOAuthMessage = (event: MessageEvent) => {
     if (
@@ -3929,7 +4041,11 @@ export class AppComponent {
     }
   };
   constructor() {
-    if (this.invitationCode !== null) return;
+    if (this.invitationCode !== null || this.rsvpCode !== null) return;
+    interval(30_000).pipe(
+      exhaustMap(() => this.checkTeamRsvp()),
+      takeUntilDestroyed(),
+    ).subscribe();
     window.addEventListener("message", this.handleGoogleFormsOAuthMessage);
     const savedUser = localStorage.getItem("user");
     if (this.token && savedUser) {
@@ -3945,6 +4061,24 @@ export class AppComponent {
     } else if (this.token) {
       this.logout();
     }
+  }
+  private checkTeamRsvp() {
+    const event = this.selected;
+    if (!event || this.activeSection !== "operations" || !this.expandedPanels.participants || document.hidden) return EMPTY;
+    return this.http.get<{ id: string; rsvpSentFor: string | null; rsvpConfirmedFor: string | null }[]>(
+      `${this.api}/event-rsvps/${event.id}/team`, { headers: this.headers() },
+    ).pipe(
+      tap((statuses) => {
+        if (this.selected !== event) return;
+        const members = new Map<string, any>(event.participations.map((member: any) => [member.id, member]));
+        if (statuses.length !== members.size || statuses.some((status) => {
+          const member = members.get(status.id);
+          return !member || (member.rsvpSentFor ?? null) !== status.rsvpSentFor ||
+            (member.rsvpConfirmedFor ?? null) !== status.rsvpConfirmedFor;
+        })) this.refreshSelectedEvent();
+      }),
+      catchError(() => EMPTY),
+    );
   }
   private get todayKey() {
     const now = new Date();
@@ -4015,6 +4149,26 @@ export class AppComponent {
       );
     }
     this.selected = selected;
+  }
+  get examScheduleDrafts() {
+    return [{ date: this.date, schedule: this.scheduleDetails }, ...this.additionalExamDays];
+  }
+  addExamDay() {
+    this.additionalExamDays.push({ date: null, schedule: this.normalizeEventScheduleDetails() });
+  }
+  removeExamDay(index: number) {
+    if (index > 0) {
+      this.additionalExamDays.splice(index - 1, 1);
+      return;
+    }
+    const first = this.additionalExamDays.shift();
+    if (!first) return;
+    this.date = first.date;
+    this.scheduleDetails = { ...first.schedule, description: this.scheduleDetails.description };
+  }
+  eventExamDays(event: any) {
+    if (!event.scheduleDetails) return [];
+    return [{ ...event.scheduleDetails, date: event.date }, ...(event.scheduleDetails.additionalDays ?? [])];
   }
   eventShiftTimes(
     schedule: any,
@@ -5168,7 +5322,7 @@ export class AppComponent {
     if (section === "master-board-members") this.loadMasterBoardAccounts();
   }
   navigateToCrud(
-    section: "structure" | "participants" | "mailbags" | "checklist",
+    section: "structure" | "participants" | "mailbags" | "checklist" | "notices",
   ) {
     this.mobileMenuOpen = false;
     this.activeSection = "operations";
@@ -5185,6 +5339,7 @@ export class AppComponent {
           participants: "o cadastro da equipe",
           mailbags: "os malotes",
           checklist: "o checklist",
+          notices: "os avisos",
         } as Record<string, string>
       )[section || ""] || "o cadastro"
     );
@@ -5246,43 +5401,8 @@ export class AppComponent {
       afternoon: normalizeShift("afternoon"),
     };
   }
-  private createSeplagScheduleDetails() {
-    return this.normalizeEventScheduleDetails({
-      morning: {
-        examType: "Prova Objetiva",
-        coordinatorArrival: "04:15",
-        teamArrival: "04:30",
-        venueCheck: "06:00",
-        gatesOpen: "06:30",
-        gatesClose: "07:30",
-        examStart: "08:00",
-        exitWithoutQuestionBooklet: "10:00",
-        exitWithQuestionBooklet: "11:30",
-        examEndWithoutExtraTime: "12:00",
-        examEndWithExtraTime: "13:00",
-      },
-      afternoon: {
-        examType: "Prova Objetiva e Discursiva",
-        coordinatorArrival: "",
-        teamArrival: "",
-        venueCheck: "12:30",
-        gatesOpen: "13:00",
-        gatesClose: "14:00",
-        examStart: "14:30",
-        exitWithoutQuestionBooklet: "16:30",
-        exitWithQuestionBooklet: "18:30",
-        examEndWithoutExtraTime: "19:00",
-        examEndWithExtraTime: "20:00",
-      },
-    });
-  }
   beginCreateEvent() {
     this.cancelEventEdit();
-    this.eventName =
-      "Provimento nos cargos efetivos de Especialista em Políticas Públicas e Gestão Governamental e Analista de Planejamento e Orçamento";
-    this.organizer = "SEPLAG/RJ";
-    this.date = BrazilianDateAdapter.fromApi("2026-11-29");
-    this.scheduleDetails = this.createSeplagScheduleDetails();
     this.activeSection = "events";
     this.showCreate = true;
   }
@@ -5898,7 +6018,7 @@ export class AppComponent {
     if (!formUrl) return "";
     const coordinatorName = String(this.profile?.name || "Coordenação").trim();
     return [
-      `Olá! ${coordinatorName} convida você a fazer seu pré-cadastro como participante da equipe. Preencha este formulário:`,
+      `Olá! ${coordinatorName} convida você a fazer seu pré-cadastro como participante. Preencha este formulário:`,
       formUrl,
       "",
       "Confira seus dados antes de enviar.",
@@ -5982,16 +6102,26 @@ export class AppComponent {
   savingEvent = false;
   saveEvent() {
     if (this.savingEvent) return;
+    const date = BrazilianDateAdapter.toApi(this.date);
+    const additionalDays = this.additionalExamDays.map(({ date, schedule }) => ({
+      date: BrazilianDateAdapter.toApi(date), morning: schedule.morning, afternoon: schedule.afternoon,
+    }));
+    const dates = [date, ...additionalDays.map((day) => day.date)];
+    if (additionalDays.length && (dates.some((day) => !day) || new Set(dates).size !== dates.length)) {
+      this.showError(null, "Informe datas de prova válidas e diferentes para cada dia.");
+      return;
+    }
     this.savingEvent = true;
     const editing = !!this.editingEventId;
     const payload = {
       name: this.eventName,
       organizer: this.organizer,
-      date: BrazilianDateAdapter.toApi(this.date),
+      date,
       scheduleDetails: {
         ...this.scheduleDetails,
         morning: { ...this.scheduleDetails.morning },
         afternoon: { ...this.scheduleDetails.afternoon },
+        additionalDays,
       },
       entryTime: this.entryTime || undefined,
       exitNormal: this.exitNormal || undefined,
@@ -6035,6 +6165,10 @@ export class AppComponent {
     this.scheduleDetails = this.normalizeEventScheduleDetails(
       event.scheduleDetails,
     );
+    this.additionalExamDays = (event.scheduleDetails?.additionalDays ?? []).map((day: any) => ({
+      date: BrazilianDateAdapter.fromApi(day.date),
+      schedule: this.normalizeEventScheduleDetails(day),
+    }));
     this.entryTime = event.entryTime || "";
     this.exitNormal = event.exitNormal || "";
     this.exitExtra = event.exitExtra || "";
@@ -6054,6 +6188,7 @@ export class AppComponent {
     this.eventName = "";
     this.organizer = "";
     this.date = null;
+    this.additionalExamDays = [];
     this.scheduleDetails = this.normalizeEventScheduleDetails();
     this.entryTime = "";
     this.exitNormal = "";
@@ -6552,7 +6687,7 @@ export class AppComponent {
     const confirmation = await Swal.fire({
       icon: "question",
       title: `Aprovar o cadastro de ${request.name}?`,
-      text: "A aprovação adicionará a pessoa à sua equipe. O acesso ao sistema é reservado para coordenadores, assistentes da coordenação e master.",
+      text: "A aprovação adicionará a pessoa à sua lista de participantes. O acesso ao sistema é reservado para coordenadores, assistentes da coordenação e master.",
       showCancelButton: true,
       confirmButtonText: "Aprovar cadastro",
       cancelButtonText: "Cancelar",
@@ -6570,8 +6705,8 @@ export class AppComponent {
           this.successAlert(
             "Cadastro aprovado",
             result.createdAccount
-              ? "A pessoa foi adicionada à equipe. O acesso ao sistema só será liberado se for designada assistente da coordenação."
-              : "A conta existente foi adicionada à equipe. O acesso ao sistema permanece restrito a assistentes designados.",
+              ? "A pessoa foi adicionada à sua lista de participantes. O acesso ao sistema só será liberado se for designada assistente da coordenação."
+              : "A conta existente foi adicionada à sua lista de participantes. O acesso ao sistema permanece restrito a assistentes designados.",
           );
         },
         error: (e) =>
@@ -6582,7 +6717,7 @@ export class AppComponent {
     const confirmation = await Swal.fire({
       icon: "warning",
       title: `Rejeitar o cadastro de ${request.name}?`,
-      text: "Nenhuma conta ou vínculo com a equipe será criado.",
+      text: "Nenhuma conta será criada e sua lista de participantes não será alterada.",
       showCancelButton: true,
       confirmButtonText: "Rejeitar",
       cancelButtonText: "Cancelar",
@@ -6846,7 +6981,7 @@ export class AppComponent {
           );
         },
         error: (e) =>
-          this.showError(e, "Não foi possível editar o membro da equipe."),
+          this.showError(e, "Não foi possível editar o cadastro do participante."),
       });
   }
   async addRosterParticipant() {
@@ -7013,7 +7148,7 @@ export class AppComponent {
         title: "Nenhum participante disponível",
         text: this.participantRoster.length
           ? "Todos os participantes da lista já estão alocados neste evento."
-          : "Cadastre um participante na sua equipe ou envie um convite pelo WhatsApp.",
+          : "Cadastre uma pessoa em Participantes ou envie um convite pelo WhatsApp.",
         confirmButtonText: "Entendi",
       });
       return;
@@ -9059,8 +9194,8 @@ export class AppComponent {
           if (notificationFailed)
             void Swal.fire({
               icon: "warning",
-              title: "Pagamento salvo; e-mail pendente",
-              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} Não foi possível confirmar o envio do aviso por e-mail; tente reenviá-lo na tela Pagamentos.`,
+              title: "Pagamento salvo; aviso pendente",
+              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} Não foi possível confirmar o envio do aviso pelo WhatsApp. Você pode tentar novamente em Pagamentos.`,
               confirmButtonText: "OK",
             });
           else

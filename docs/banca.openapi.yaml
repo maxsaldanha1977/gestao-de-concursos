@@ -101,10 +101,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, name]
+                required: [id, name, phone]
                 properties:
                   id: { type: string, format: uuid }
                   name: { type: string }
+                  phone: { type: string, nullable: true }
         '400':
           description: Dados inválidos ou incompletos
         '401':

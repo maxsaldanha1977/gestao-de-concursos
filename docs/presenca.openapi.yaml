@@ -1,0 +1,101 @@
+openapi: 3.0.3
+info:
+  title: Gestão de Concursos — Confirmação antecipada de presença
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /event-rsvps/preview:
+    post:
+      summary: Consultar uma solicitação enviada pelo WhatsApp
+      requestBody:
+        $ref: '#/components/requestBodies/Code'
+      responses:
+        '200':
+          description: Evento e estado da confirmação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event, confirmed]
+                properties:
+                  event:
+                    type: object
+                    required: [name, date]
+                    properties:
+                      name: { type: string }
+                      date: { type: string, format: date-time }
+                  confirmed: { type: boolean }
+        '404':
+          description: Solicitação inválida, expirada ou fora da data original do evento
+  /event-rsvps/respond:
+    post:
+      summary: Registrar a confirmação ou a recusa do comparecimento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, confirmed]
+              properties:
+                code: { type: string, maxLength: 1024 }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: Resposta registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmed]
+                properties:
+                  confirmed: { type: boolean }
+        '404':
+          description: Solicitação inválida ou indisponível
+        '409':
+          description: Resposta anterior impede a alteração
+  /event-rsvps/{eventId}/team:
+    get:
+      summary: Consultar as confirmações dos membros da equipe do evento
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Estado do lembrete e da confirmação por vínculo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, rsvpSentFor, rsvpConfirmedFor]
+                  properties:
+                    id: { type: string, format: uuid }
+                    rsvpSentFor: { type: string, format: date-time, nullable: true }
+                    rsvpConfirmedFor: { type: string, format: date-time, nullable: true }
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Evento fora do escopo da conta
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  requestBodies:
+    Code:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: { type: string, maxLength: 1024 }
