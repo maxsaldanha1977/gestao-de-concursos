@@ -60,7 +60,8 @@ import { Component, inject } from "@angular/core";
                 [value]="option.value"
                 [checked]="preference === option.value"
                 [attr.cdkFocusInitial]="preference === option.value ? '' : null"
-                (change)="setPreference(option.value)"
+                (click)="selectPreference(option.value)"
+                (change)="selectPreference(option.value)"
               />
               {{ option.label }}
             </label>
@@ -84,7 +85,10 @@ export class ThemePreferenceComponent {
   ] as const;
   preference = this.root.dataset["theme"] ?? "system";
 
-  setPreference(preference: string): void {
+  selectPreference(preference: string): void {
+    if (!this.open) return;
+
+    this.open = false;
     this.preference = preference;
     if (preference === "system") {
       delete this.root.dataset["theme"];
