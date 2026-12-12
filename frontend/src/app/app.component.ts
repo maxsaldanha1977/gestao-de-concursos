@@ -1913,6 +1913,7 @@ interface BoardEventReport {
                   </div>
                 </li>
               </ul>
+              <h4>Quadro de horários</h4>
               @for (schedule of eventExamDays(e); track schedule.date) {
                 <section class="event-exam-day">
                   <h4>
