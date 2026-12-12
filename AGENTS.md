@@ -9,3 +9,7 @@ Mantenha o repositório da fábrica ao lado deste checkout para que os caminhos 
 ## Frontend Angular
 
 Siga a [estrutura MVVM da fábrica](../Minha-Fabrica-Software/.agents/skills/padroes-frontend-angular.md#mvvm). Organize telas, modelos, integrações e rotas em `frontend/src/app/features/<domínio>/`. Use `core/` para infraestrutura e layout e `shared/` para recursos reutilizáveis. Preserve os links públicos de convite e presença e o carregamento sob demanda ao alterar a navegação.
+
+## Backend NestJS
+
+Aplique a [estrutura por camadas da fábrica](../Minha-Fabrica-Software/.agents/skills/padroes-backend-nestjs.md#camadas). Consulte o [guia local do backend](backend/README.md) para execução, responsabilidades e testes. Preserve os contratos HTTP e o escopo das transações Prisma.

@@ -1,3 +1,4 @@
+import { environment } from "../config/environment";
 import { ServiceUnavailableException } from "@nestjs/common";
 
 export function whatsappRecipient(phone: string | null): string | null {
@@ -12,9 +13,15 @@ export function coordinatorInstanceName(userId: string): string {
 }
 
 export async function evolutionRequest(path: string, method = "GET", body?: object) {
-  const apiUrl = URL.parse(process.env.EVOLUTION_API_URL?.trim() ?? "");
-  const apiKey = process.env.EVOLUTION_API_KEY?.trim();
-  if (!apiUrl || !["http:", "https:"].includes(apiUrl.protocol) || apiUrl.username || apiUrl.password || !apiKey) {
+  const apiUrl = URL.parse(environment.EVOLUTION_API_URL?.trim() ?? "");
+  const apiKey = environment.EVOLUTION_API_KEY?.trim();
+  if (
+    !apiUrl ||
+    !["http:", "https:"].includes(apiUrl.protocol) ||
+    apiUrl.username ||
+    apiUrl.password ||
+    !apiKey
+  ) {
     throw new ServiceUnavailableException("A Evolution API ainda não foi configurada no servidor.");
   }
   try {
@@ -31,10 +38,17 @@ export async function evolutionRequest(path: string, method = "GET", body?: obje
 }
 
 export async function evolutionInstance(instanceName: string) {
-  const response = await evolutionRequest(`/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`);
+  const response = await evolutionRequest(
+    `/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`,
+  );
   if (response.status === 404) return null;
-  if (!response.ok) throw new ServiceUnavailableException("Não foi possível consultar a instância no WhatsApp.");
-  const instances = await response.json() as { name: string; connectionStatus: string; ownerJid?: string }[];
+  if (!response.ok)
+    throw new ServiceUnavailableException("Não foi possível consultar a instância no WhatsApp.");
+  const instances = (await response.json()) as {
+    name: string;
+    connectionStatus: string;
+    ownerJid?: string;
+  }[];
   return instances.find((instance) => instance.name === instanceName) ?? null;
 }
 
@@ -43,22 +57,42 @@ export function evolutionOwnerNumber(ownerJid: string | undefined): string | nul
 }
 
 export function whatsappInvitationUrl(value?: string | null): URL | null {
-  const url = URL.parse(value?.trim() || process.env.WHATSAPP_INVITATION_PUBLIC_URL?.trim() || process.env.WEB_ORIGIN || "");
-  if (!url || url.protocol !== "https:" || url.username || url.password ||
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return null;
+  const url = URL.parse(
+    value?.trim() ||
+      environment.WHATSAPP_INVITATION_PUBLIC_URL?.trim() ||
+      environment.WEB_ORIGIN ||
+      "",
+  );
+  if (
+    !url ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  )
+    return null;
   return url;
 }
 
-export function prepareWhatsAppTextSender(instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim()) {
-  if (!instanceName) throw new ServiceUnavailableException("O envio pelo WhatsApp ainda não foi configurado.");
+export function prepareWhatsAppTextSender(
+  instanceName = environment.EVOLUTION_INSTANCE_NAME?.trim(),
+) {
+  if (!instanceName)
+    throw new ServiceUnavailableException("O envio pelo WhatsApp ainda não foi configurado.");
   const endpoint = `/message/sendText/${encodeURIComponent(instanceName)}`;
   return async (recipient: string, text: string) => {
-    const response = await evolutionRequest(endpoint, "POST", { number: recipient, text, linkPreview: false });
+    const response = await evolutionRequest(endpoint, "POST", {
+      number: recipient,
+      text,
+      linkPreview: false,
+    });
     if (response.ok) {
-      const result = await response.json() as { key?: { id?: string } };
+      const result = (await response.json()) as { key?: { id?: string } };
       if (result.key?.id) return;
     }
-    throw new ServiceUnavailableException("A Evolution API não confirmou o envio. Verifique se o WhatsApp está conectado e tente novamente.");
+    throw new ServiceUnavailableException(
+      "A Evolution API não confirmou o envio. Verifique se o WhatsApp está conectado e tente novamente.",
+    );
   };
 }
 
@@ -66,7 +100,9 @@ export function prepareWhatsAppInvitation(instanceName: string, publicUrl?: stri
   const send = prepareWhatsAppTextSender(instanceName);
   const invitationUrl = whatsappInvitationUrl(publicUrl);
   if (!invitationUrl) {
-    throw new ServiceUnavailableException("Configure o endereço HTTPS público da interface para enviar convites pelo WhatsApp.");
+    throw new ServiceUnavailableException(
+      "Configure o endereço HTTPS público da interface para enviar convites pelo WhatsApp.",
+    );
   }
 
   return async (recipient: string, eventName: string, invitationCode: string) => {

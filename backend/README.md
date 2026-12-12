@@ -1,0 +1,47 @@
+# API de Gestão de Concursos
+
+Backend em NestJS e TypeScript com PostgreSQL e Prisma. Use Node.js 22, como na imagem Docker do projeto.
+
+## Executar com Docker
+
+Siga a [configuração do projeto](../README.md#executar-com-docker) na raiz do repositório. O Compose usa o `.env` da raiz, prepara o banco e inicia o backend em modo de desenvolvimento. A raiz [localhost:3000](http://localhost:3000/) responde ao healthcheck e as rotas da API usam o prefixo `/api/v1`.
+
+## Executar o backend localmente
+
+1. Dentro de `backend/`, copie `.env.example` para `.env`. Configure `DATABASE_URL` com as credenciais do PostgreSQL e gere `JWT_SECRET` com `openssl rand -hex 32`. Para o primeiro acesso a uma base nova, configure também `MASTER_EMAIL` e `MASTER_PASSWORD`.
+2. Use um banco de desenvolvimento preparado pelo Compose. A porta padrão do PostgreSQL no host é 5433. Se a API do Compose estiver ativa, pare apenas o serviço `backend` antes de usar a porta 3000.
+3. Execute os comandos abaixo no diretório `backend/`.
+
+```sh
+npm ci
+npm run prisma:generate
+npm run start:dev
+```
+
+As variáveis das integrações com Google Forms, SMTP e Evolution API estão em `.env.example`. Preencha as correspondentes às funcionalidades usadas. Mantenha os segredos no ambiente local.
+
+## Compilar e testar
+
+```sh
+npm run build
+npm test
+```
+
+O comando de testes compila a API e executa Jest em série. Os testes HTTP usam uma porta local aleatória, uma chave efêmera e operações simuladas de persistência. A inicialização do Prisma e as tarefas periódicas ficam desativadas durante os testes. Ao alterar intencionalmente um endpoint, revise também o contrato em `tests/routes.json` e a documentação em `../docs/`.
+
+## Organização
+
+O projeto segue a [estrutura por camadas da fábrica](../../Minha-Fabrica-Software/.agents/skills/padroes-backend-nestjs.md#camadas). Em `src/`, `main.ts` inicia o servidor e `app.ts` registra os providers, controllers, CORS, validação global e prefixo.
+
+| Diretório | Responsabilidade |
+| --- | --- |
+| `config/` | Ambiente, conexão, JWT, SMTP e integrações |
+| `routes/` | Prefixos e decoradores HTTP por domínio |
+| `controllers/` | Parâmetros, DTOs, guards e respostas HTTP |
+| `services/` | Regras de negócio, integrações e coordenação das transações |
+| `repositories/` | Operações Prisma com o cliente compartilhado ou transacional |
+| `middlewares/` | Guards de sessão e webhook, interceptor de auditoria |
+| `models/` | DTOs, validações e tipos de domínio |
+| `utils/` | Funções auxiliares reutilizáveis |
+
+O schema, as migrações e os scripts de preparação do banco permanecem em `prisma/`. Para alterar uma operação transacional, passe o cliente da própria transação a todas as consultas que participam dela.

@@ -57,7 +57,7 @@ Para validar localmente:
 ```bash
 cd backend && npm ci
 DATABASE_URL='postgresql://concursos:concursos@localhost:5433/concursos?schema=public' npx prisma generate
-JWT_SECRET=local-development-secret-change-me npm run build
+npm test
 cd ../frontend && npm ci
 npx ng build --optimization=false
 ```
@@ -79,3 +79,7 @@ O Angular segue o padrão MVVM da [Minha Fábrica de Software](../Minha-Fabrica-
 - `shared/` reúne elementos visuais, estilos, diretivas e pipes reutilizáveis.
 
 A navegação interna preserva o endereço atual. Convites e confirmações de presença continuam usando os fragmentos `#convite` e `#presenca`. A configuração de desenvolvimento troca `src/environments/environment.ts` por `environment.development.ts` e usa a porta 3000 no localhost. Em produção, a API fica em `/api/v1` na mesma origem.
+
+## Backend
+
+Consulte o [guia do backend](backend/README.md) para a estrutura por camadas, execução local e testes Jest.

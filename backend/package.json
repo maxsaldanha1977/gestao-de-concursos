@@ -7,7 +7,8 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "test": "npm run build && jest --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -28,7 +29,15 @@
     "@types/bcrypt": "^5.0.2",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^8.0.2",
+    "jest": "^30.5.2",
     "prisma": "^6.0.0",
     "typescript": "^5.7.0"
+  },
+  "jest": {
+    "roots": [
+      "<rootDir>/tests"
+    ],
+    "testEnvironment": "node",
+    "transform": {}
   }
 }
