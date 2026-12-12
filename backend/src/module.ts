@@ -1,3 +1,4 @@
+import { organizerCatalog } from "./organizers";
 import {
   BadRequestException,
   Body,
@@ -1348,6 +1349,17 @@ class EventsController {
         "Este participante já está alocado em outro evento no mesmo horário.",
       );
   }
+  @Get("organizers")
+  async organizers(@Req() r: any) {
+    if (r.user.role !== "COORDENADOR") throw new ForbiddenException();
+    const events = await this.db.event.findMany({
+      where: { coordinatorId: r.user.sub, organizer: { not: null } },
+      select: { organizer: true },
+      distinct: ["organizer"],
+    });
+    return organizerCatalog(events);
+  }
+
   @Get() async list(@Req() r: any) {
     if (r.user.role === "MASTER")
       throw new ForbiddenException(

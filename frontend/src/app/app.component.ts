@@ -1,3 +1,4 @@
+import { MatAutocompleteModule } from "@angular/material/autocomplete";
 import { ChangeDetectorRef, Component, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { CommonModule } from "@angular/common";
@@ -88,6 +89,7 @@ interface BoardEventReport {
     MatDatepickerModule,
     MatFormFieldModule,
     MatInputModule,
+    MatAutocompleteModule,
     MatListModule,
     MatProgressSpinnerModule,
     MatSlideToggleModule,
@@ -1656,7 +1658,15 @@ interface BoardEventReport {
                   <div class="event-form-field">
                     <label for="event-organizer">Órgão / banca organizadora</label>
                     <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                      <input matInput id="event-organizer" name="organizer" [(ngModel)]="organizer" />
+                      <input matInput id="event-organizer" name="organizer" [(ngModel)]="organizer"
+                        [matAutocomplete]="boardOptions" (focus)="loadOrganizers()"
+                        placeholder="Busque ou digite um novo nome" />
+                      <mat-autocomplete #boardOptions="matAutocomplete">
+                        <mat-option *ngFor="let name of matchingOrganizers" [value]="name">{{ name }}</mat-option>
+                      </mat-autocomplete>
+                      <mat-hint>{{ organizerLoadFailed
+                        ? "Sugestões indisponíveis. Digite o nome para salvar com o evento."
+                        : "Se faltar uma banca, digite o nome e salve o evento para reutilizá-lo." }}</mat-hint>
                     </mat-form-field>
                   </div>
                   <div class="event-form-field">
@@ -3898,6 +3908,28 @@ export class AppComponent {
   editingEventId: string | null = null;
   eventName = "";
   organizer = "";
+  organizerNames: string[] = [];
+  organizerLoadFailed = false;
+
+  loadOrganizers() {
+    this.organizerNames = [];
+    this.organizerLoadFailed = false;
+    const token = this.token;
+    this.http.get<string[]>(`${this.api}/events/organizers`, { headers: this.headers() }).subscribe({
+      next: names => {
+        if (this.token === token) this.organizerNames = names;
+      },
+      error: () => this.organizerLoadFailed = true,
+    });
+  }
+
+  get matchingOrganizers() {
+    const normalize = (value: string) =>
+      value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const query = normalize(this.organizer.trim());
+    return this.organizerNames.filter(name => normalize(name).includes(query));
+  }
+
   date: Date | null = null;
   additionalExamDays: { date: Date | null; schedule: ReturnType<AppComponent["normalizeEventScheduleDetails"]> }[] = [];
   scheduleDetails: any = {
@@ -6127,7 +6159,7 @@ export class AppComponent {
     const editing = !!this.editingEventId;
     const payload = {
       name: this.eventName,
-      organizer: this.organizer,
+      organizer: this.organizer.trim().replace(/\s+/g, " "),
       date,
       scheduleDetails: {
         ...this.scheduleDetails,
