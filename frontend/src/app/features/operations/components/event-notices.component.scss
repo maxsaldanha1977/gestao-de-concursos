@@ -1,0 +1,10 @@
+:host { display: grid; gap: 18px; }
+.notice-settings, .notice-composer, .notice-composer form { display: grid; gap: 10px; }
+h3, p, label { margin: 0; }
+.notice-settings-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+fieldset { min-width: 0; border: 1px solid var(--color-divider); border-radius: 8px; }
+fieldset mat-list { max-height: 280px; overflow: auto; }
+.notice-recipient { display: flex; align-items: center; gap: 10px; }
+.notice-actions { display: flex; justify-content: flex-end; }
+.notice-preview { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--color-surface-subtle); }
+.notice-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }

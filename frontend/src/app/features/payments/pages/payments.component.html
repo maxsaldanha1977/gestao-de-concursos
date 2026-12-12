@@ -1,0 +1,238 @@
+<section
+  class="payment-report"
+  *ngIf="app.user?.role === 'COORDENADOR'"
+  aria-label="Relatório de pagamentos"
+>
+  <mat-expansion-panel class="payment-rpa-template-panel">
+    <mat-expansion-panel-header>
+      <mat-panel-title>
+        <mat-icon aria-hidden="true">description</mat-icon>
+        Modelo do RPA
+      </mat-panel-title>
+      <mat-panel-description>
+        Personalize os textos dos recibos
+      </mat-panel-description>
+    </mat-expansion-panel-header>
+    <p *ngIf="app.rpaTemplateLoading" class="muted">
+      Carregando modelo do RPA…
+    </p>
+    <form class="rpa-template-form" (ngSubmit)="saveRpaTemplate()">
+      <label>
+        Título do recibo
+        <input
+          type="text"
+          name="rpa-template-title"
+          maxlength="120"
+          required
+          [(ngModel)]="app.rpaTemplate.title"
+        />
+      </label>
+      <label>
+        Descrição da primeira parte do pagamento
+        <textarea
+          name="rpa-template-first-statement"
+          rows="3"
+          maxlength="2000"
+          required
+          [(ngModel)]="app.rpaTemplate.firstStatement"
+        ></textarea>
+      </label>
+      <label>
+        Assinatura da primeira parte
+        <input
+          type="text"
+          name="rpa-template-first-signature"
+          maxlength="200"
+          required
+          [(ngModel)]="app.rpaTemplate.firstSignature"
+        />
+      </label>
+      <label>
+        Descrição da segunda parte do pagamento
+        <textarea
+          name="rpa-template-second-statement"
+          rows="3"
+          maxlength="2000"
+          required
+          [(ngModel)]="app.rpaTemplate.secondStatement"
+        ></textarea>
+      </label>
+      <label>
+        Assinatura da segunda parte
+        <input
+          type="text"
+          name="rpa-template-second-signature"
+          maxlength="200"
+          required
+          [(ngModel)]="app.rpaTemplate.secondSignature"
+        />
+      </label>
+      <p class="muted rpa-template-tokens">
+          Campos disponíveis: <code>{{ '{{nome}}' }}</code>,
+          <code>{{ '{{cpf}}' }}</code>,
+          <code>{{ '{{evento}}' }}</code>,
+          <code>{{ '{{data_evento}}' }}</code>,
+          <code>{{ '{{funcao}}' }}</code>,
+          <code>{{ '{{ambiente}}' }}</code>,
+          <code>{{ '{{valor_base}}' }}</code>,
+          <code>{{ '{{adicional}}' }}</code>,
+          <code>{{ '{{valor_total}}' }}</code> e
+          <code>{{ '{{status}}' }}</code>.
+      </p>
+      <div class="rpa-template-actions">
+        <button
+          class="primary save-action"
+          type="submit"
+          [disabled]="app.rpaTemplateLoading || app.rpaTemplateSaving"
+        >
+          <mat-icon aria-hidden="true">save</mat-icon>
+          {{ app.rpaTemplateSaving ? "Salvando…" : "Salvar modelo" }}
+        </button>
+        <button
+          class="secondary-action"
+          type="button"
+          [disabled]="app.rpaTemplateLoading || app.rpaTemplateSaving"
+          (click)="restoreDefaultRpaTemplate()"
+        >
+          Restaurar padrão
+        </button>
+      </div>
+    </form>
+  </mat-expansion-panel>
+  <div class="payment-report-summary">
+    <article class="payment-indicator">
+      <span class="stats-label"><mat-icon aria-hidden="true">payments</mat-icon>Total a pagar</span>
+      <strong>{{ paymentTotals.due | currency: "BRL" }}</strong>
+      <small>Valores definidos nas funções</small>
+    </article>
+    <article class="payment-indicator paid">
+      <span class="stats-label"><mat-icon aria-hidden="true">check_circle</mat-icon>Total pago</span>
+      <strong>{{ paymentTotals.paid | currency: "BRL" }}</strong>
+      <small>{{ paymentTotals.paidCount }} participantes pagos</small>
+    </article>
+    <article class="payment-indicator pending">
+      <span class="stats-label"><mat-icon aria-hidden="true">schedule</mat-icon>Em aberto</span>
+      <strong>{{ paymentTotals.open | currency: "BRL" }}</strong>
+      <small>{{ paymentTotals.pendingCount }} participantes pendentes</small>
+    </article>
+    <article class="payment-indicator undefined">
+      <span class="stats-label"><mat-icon aria-hidden="true">help_outline</mat-icon>Sem valor definido</span>
+      <strong>{{ paymentTotals.unknownCount }}</strong>
+      <small>Participantes sem valor de função</small>
+    </article>
+  </div>
+
+  <div class="payment-event-list" *ngIf="app.paymentEvents.length; else noPaymentEvents">
+    <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let paymentEvent of app.paymentEvents">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title">
+          <mat-icon aria-hidden="true">event</mat-icon>
+          {{ paymentEvent.name }}
+        </mat-panel-title>
+        <mat-panel-description>
+          {{ paymentSummary(paymentEvent).paid | currency: "BRL" }} pagos ·
+          {{ paymentSummary(paymentEvent).pendingCount }} pendentes
+        </mat-panel-description>
+      </mat-expansion-panel-header>
+      <div class="payment-event-totals">
+        <article class="payment-indicator">
+          <span>Total a pagar</span>
+          <strong>{{ paymentSummary(paymentEvent).due | currency: "BRL" }}</strong>
+        </article>
+        <article class="payment-indicator paid">
+          <span>Total pago</span>
+          <strong>{{ paymentSummary(paymentEvent).paid | currency: "BRL" }}</strong>
+        </article>
+        <article class="payment-indicator pending">
+          <span>Em aberto</span>
+          <strong>{{ paymentSummary(paymentEvent).open | currency: "BRL" }}</strong>
+        </article>
+      </div>
+      <div class="payment-event-rpa-actions">
+        <button
+          class="payment-rpa-button"
+          type="button"
+          [attr.data-event-id]="paymentEvent.id"
+          [disabled]="!participantsWithRpaAmount(paymentEvent).length"
+          (click)="printEventRpasFromButton($event)"
+        >
+          <mat-icon aria-hidden="true">print</mat-icon>
+          Imprimir RPAs ({{ participantsWithRpaAmount(paymentEvent).length }})
+        </button>
+        <small>
+          Inclui participantes com valor definido, pagos ou pendentes.
+        </small>
+      </div>
+      <div class="payment-participant-list">
+        <article class="payment-participant-row" *ngFor="let participant of paymentEvent.participations; let participantIndex = index">
+          <div class="payment-participant-identity">
+            <strong>{{ participant.user?.name || "Participante sem nome" }}</strong>
+            <div class="payment-pix-row">
+              <small class="payment-pix-key">
+                <mat-icon aria-hidden="true">vpn_key</mat-icon>
+                Chave Pix: {{ app.participantPixDisplay(participant.user) }}
+              </small>
+              <button
+                mat-icon-button
+                class="pix-copy-button"
+                type="button"
+                *ngIf="participant.user?.pixKey"
+                aria-label="Copiar chave Pix"
+                matTooltip="Copiar chave Pix"
+                (click)="copyPixKey(participant)"
+              >
+                <mat-icon>content_copy</mat-icon>
+              </button>
+            </div>
+            <small>{{ participantPaymentFunctionName(paymentEvent, participant) }}</small>
+          </div>
+          <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone">
+            {{ participant.paymentDone ? "Pago" : "Pendente" }}
+          </span>
+          <div class="payment-participant-amounts">
+            <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
+            <span><small>Valor pago</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
+          </div>
+          <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
+            {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
+          </span>
+          <div class="payment-participant-actions">
+            <button
+              class="payment-rpa-button"
+              type="button"
+              [attr.data-event-id]="paymentEvent.id"
+              [attr.data-participant-index]="participantIndex"
+              [disabled]="participantPaymentAmount(paymentEvent, participant) === null"
+              matTooltip="Defina um valor base para gerar o RPA"
+              (click)="printParticipantRpaFromButton($event)"
+            >
+              <mat-icon aria-hidden="true">print</mat-icon>
+              Gerar / imprimir RPA
+            </button>
+            <button
+              mat-button
+              type="button"
+              *ngIf="participant.paymentDone && participant.paymentNotificationFailed"
+              (click)="retryPaymentNotification(paymentEvent, participant)"
+            >
+              Reenviar aviso de pagamento
+            </button>
+            <button
+              class="payment-confirm-button"
+              [class.confirmed]="participant.paymentDone"
+              type="button"
+              [disabled]="app.paymentSaving[paymentEvent.id + ':' + participant.userId]"
+              (click)="setPaymentFromReport(paymentEvent, participant, !participant.paymentDone)"
+            >
+              {{ app.paymentSaving[paymentEvent.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
+            </button>
+          </div>
+        </article>
+        <p class="muted" *ngIf="!paymentEvent.participations?.length">Nenhum participante cadastrado neste evento.</p>
+      </div>
+    </mat-expansion-panel>
+  </div>
+  <ng-template #noPaymentEvents>
+    <div class="empty">Nenhum evento com participantes para exibir no relatório.</div>
+  </ng-template>
+</section>

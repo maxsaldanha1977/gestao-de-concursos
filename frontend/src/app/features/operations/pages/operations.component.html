@@ -1,0 +1,390 @@
+<p
+  *ngIf="
+    !app.selected && app.pendingCrudSection
+  "
+  class="empty crud-instruction"
+>
+  Selecione um evento para abrir {{ crudLabel(app.pendingCrudSection) }}.
+</p>
+<div
+  *ngIf="
+    !app.selected && app.canOpenOperations
+  "
+  class="event-list operation-event-list"
+>
+  <button
+    class="event operation-list-item"
+    *ngFor="let e of app.events"
+    (click)="app.openEvent(e)"
+  >
+    <span class="event-list-title">
+      <mat-icon aria-hidden="true">event</mat-icon>
+      <span>{{ e.name }}</span>
+    </span>
+    <span class="operation-event-meta">
+      <span class="event-list-participant-count" *ngIf="app.user?.role !== 'PARTICIPANTE'">
+        <mat-icon aria-hidden="true">groups</mat-icon>
+        {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
+      </span>
+      <span class="operation-event-date">{{
+        e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
+      }}</span>
+    </span>
+    <span class="operation-cta">
+      Abrir operação <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+    </span>
+  </button>
+  <div *ngIf="!app.events.length && !app.loadingEvents && !app.eventLoadError" class="empty">
+    Nenhum evento disponível para operação.
+  </div>
+</div>
+
+<section
+  class="detail"
+  *ngIf="app.selected"
+>
+  <div class="section-title">
+    <div>
+      <p class="eyebrow">VISÃO DO EVENTO</p>
+      <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>{{ app.selected.name }}</h2>
+    </div>
+    <div>
+      <button class="secondary-action" (click)="printScale()">
+        Exportar escala / PDF
+      </button>
+      <button class="quiet" (click)="closeOperation()">
+        Voltar à lista
+      </button>
+    </div>
+  </div>
+  <div class="stats">
+    <article>
+      <span class="stats-label"
+        ><mat-icon aria-hidden="true">person_add</mat-icon>Equipe necessária</span
+      ><b>{{ app.dashboard?.participantsNeeded || 0 }}</b>
+    </article>
+    <article>
+      <span class="stats-label"
+        ><mat-icon aria-hidden="true">groups</mat-icon>Equipe alocada</span
+      ><b>{{ app.dashboard?.participantsAssigned || 0 }}</b>
+    </article>
+    <article>
+      <span class="stats-label"
+        ><mat-icon aria-hidden="true">meeting_room</mat-icon>Espaços</span
+      ><b>{{ app.dashboardSpaces.length }}</b>
+    </article>
+    <article>
+      <span class="stats-label"
+        ><mat-icon aria-hidden="true">checklist</mat-icon>Checklist concluído</span
+      ><b
+        >{{ app.dashboard?.checklist?.checked || 0 }} /
+        {{ app.dashboard?.checklist?.total || 0 }}</b
+      >
+    </article>
+  </div>
+  <div class="operations-panels">
+  <mat-expansion-panel *ngIf="app.user?.role === 'COORDENADOR' && app.selected.coordinatorId === app.user?.id"
+    class="event-panel" id="crud-notices" [expanded]="app.expandedPanels.notices"
+    (expandedChange)="app.expandedPanels.notices = $event">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">campaign</mat-icon>Avisos</mat-panel-title>
+    </mat-expansion-panel-header>
+    <ng-template matExpansionPanelContent>
+      <app-event-notices [eventId]="app.selected.id"
+        [members]="app.selected.participations || []" [eventName]="app.selected.name"
+        [coordinatorName]="app.selected.coordinator?.name || app.user?.name || ''" [onlineTraining]="app.selected.onlineTraining"
+        [trainingLink]="app.selected.trainingLink" [savedLeadDays]="app.selected.rsvpLeadDays"
+        (leadDaysSaved)="app.selected.rsvpLeadDays = $event" (rsvpSent)="app.refreshSelectedEvent()" />
+    </ng-template>
+  </mat-expansion-panel>
+
+  <mat-expansion-panel
+    class="event-panel mailbag-panel"
+    id="crud-mailbags"
+    [expanded]="app.expandedPanels.mailbags"
+    (expandedChange)="app.expandedPanels.mailbags = $event"
+    *ngIf="app.canManageSelectedEvent"
+    ><mat-expansion-panel-header
+      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title
+      ><mat-panel-description>{{
+        app.selected.operationStatus === "EM_ANDAMENTO"
+          ? "Em andamento"
+          : app.selected.operationStatus === "ENCERRADO"
+            ? "Encerrado"
+            : "Não iniciado"
+      }}</mat-panel-description
+      ></mat-expansion-panel-header
+    >
+     <div class="panel-content-actions" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'">
+      <button
+        mat-icon-button
+        class="action-icon-button add-icon-action"
+        type="button"
+        aria-label="Registrar recebimento de malote"
+        matTooltip="Registrar recebimento de malote"
+        matTooltipPosition="above"
+        (click)="openMailbagReceiptPopup()"
+      >
+        <mat-icon>move_to_inbox</mat-icon>
+      </button>
+    </div>
+    <button
+      class="primary"
+      type="button"
+      *ngIf="app.selected.operationStatus === 'NAO_INICIADO'"
+      (click)="startEventOperation()"
+    >
+      Iniciar evento
+    </button>
+    <button
+      class="secondary-action"
+      type="button"
+      *ngIf="app.selected.operationStatus === 'ENCERRADO'"
+      (click)="reopenEventOperation()"
+    >
+      Reabrir operação (voltar ao status inicial)
+    </button>
+    <article class="mailbag-card" *ngFor="let bag of app.selected.mailbags">
+      <header class="mailbag-card-header">
+        <div>
+          <span class="mailbag-link-label">MALOTE · ETIQUETA {{ bag.labelId }}</span>
+          <h4>Histórico da operação deste malote</h4>
+        </div>
+        <span class="mailbag-shared-id">{{ bag.labelId }}</span>
+      </header>
+      <div class="mailbag-process-grid">
+        <section class="mailbag-process">
+          <header class="mailbag-process-header">
+            <span class="mailbag-step">ETAPA 1</span>
+            <div>
+              <h5>Recebimento das provas</h5>
+              <p>Chegada do malote ao local da operação</p>
+            </div>
+            <span class="mailbag-process-status done" *ngIf="getMailbagCheck(bag, 'ABERTURA')">Recebido</span>
+          </header>
+          <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
+            <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
+              <p><strong>Lacre:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+              <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
+              <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
+              <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do recebimento das provas" />
+              <div class="mailbag-process-actions">
+                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar recebimento</button>
+                <button class="secondary-action" type="button" *ngIf="app.selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)" (click)="editMailbagCheck(c)">Editar conferência</button>
+              </div>
+            </div>
+            <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
+              <h5>Editar recebimento</h5>
+              <label>Número do lacre<input name="edit-open-seal-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealId" required /></label>
+              <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+              <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
+              <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft)" /></label>
+              <img *ngIf="app.mailbagCheckDraft.photoData" class="bag-photo" [src]="app.mailbagCheckDraft.photoData" alt="Foto atual do recebimento" />
+              <mat-slide-toggle class="check-label" name="edit-open-visual-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.visualConfirmed">Confirmei visualmente a etiqueta e o lacre</mat-slide-toggle>
+              <button class="primary save-action" type="submit">Salvar recebimento</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
+            </form>
+          </ng-container>
+        </section>
+        <section class="mailbag-process dispatch-process">
+          <header class="mailbag-process-header">
+            <span class="mailbag-step">ETAPA 2</span>
+            <div>
+              <h5>Envio do malote ao correio</h5>
+              <p>Conferência de saída do mesmo malote {{ bag.labelId }}</p>
+            </div>
+            <span class="mailbag-process-status done" *ngIf="hasClosingCheck(bag)">Enviado</span>
+            <span class="mailbag-process-status pending" *ngIf="!hasClosingCheck(bag)">Pendente</span>
+          </header>
+          <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
+            <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
+              <p><strong>Lacre na saída:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+              <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
+              <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
+              <p *ngIf="c.occurrence"><strong>Ocorrência:</strong> {{ c.occurrence }}</p>
+              <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do envio do malote ao correio" />
+              <div class="mailbag-process-actions">
+                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar envio</button>
+                <button class="secondary-action" type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
+              </div>
+            </div>
+            <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
+              <h5>Editar envio ao correio</h5>
+              <label>Lacre conferido na saída<input name="edit-close-seal-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealId" required /></label>
+              <label>Estado do lacre<select name="edit-close-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+              <label>Observação / divergência<input name="edit-close-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
+              <label>Ocorrência<input name="edit-close-occurrence-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.occurrence" /></label>
+              <label>Substituir foto (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft)" /></label>
+              <img *ngIf="app.mailbagCheckDraft.photoData" class="bag-photo" [src]="app.mailbagCheckDraft.photoData" alt="Foto atual do envio" />
+              <mat-slide-toggle class="check-label" name="edit-close-visual-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.visualConfirmed">Confirmei visualmente o lacre na saída</mat-slide-toggle>
+              <button class="primary save-action" type="submit">Salvar envio</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
+            </form>
+          </ng-container>
+          <form class="form-grid mailbag-dispatch-form" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO' && !hasClosingCheck(bag)" (ngSubmit)="saveClosingCheck(bag)">
+            <label>Lacre conferido para envio<input name="close-seal-{{ bag.id }}" [(ngModel)]="bag.closeDraft.sealId" required /></label>
+            <label>Estado do lacre<select name="close-status-{{ bag.id }}" [(ngModel)]="bag.closeDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+            <label>Observação / divergência<input name="close-observation-{{ bag.id }}" [(ngModel)]="bag.closeDraft.observation" /></label>
+            <label>Ocorrência (se não puder conferir)<input name="close-occurrence-{{ bag.id }}" [(ngModel)]="bag.closeDraft.occurrence" /></label>
+            <label>Foto do malote para envio<input type="file" accept="image/*" (change)="readBagPhoto($event, bag.closeDraft)" /></label>
+            <mat-slide-toggle class="check-label" name="close-visual-{{ bag.id }}" [(ngModel)]="bag.closeDraft.visualConfirmed">Confirmei visualmente o lacre na saída</mat-slide-toggle>
+            <button class="primary" type="submit">Registrar envio ao correio</button>
+          </form>
+        </section>
+      </div>
+    </article>
+    <p *ngIf="!app.selected.mailbags?.length" class="muted">
+      Nenhum malote registrado.
+    </p>
+    <mat-card-actions align="end" class="mailbag-finish-actions" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'">
+      <button class="secondary-action" type="button" (click)="finishEventOperation()">
+        Finalizar operação após os envios
+      </button>
+    </mat-card-actions></mat-expansion-panel
+  >
+  <app-team />
+  <app-structure />
+  <mat-expansion-panel
+    class="event-panel"
+    id="crud-checklist"
+    [expanded]="app.expandedPanels.checklist"
+    (expandedChange)="app.expandedPanels.checklist = $event"
+    ><mat-expansion-panel-header
+      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist</mat-panel-title
+      ><mat-panel-description
+        >{{ app.dashboard?.checklist?.checked || 0 }} de
+        {{ app.dashboard?.checklist?.total || 0 }}
+        conferidos</mat-panel-description
+      ></mat-expansion-panel-header
+    >
+     <div class="panel-content-actions" *ngIf="app.canManageSelectedEvent">
+       <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar item ao checklist" matTooltip="Adicionar item ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
+     </div>
+    <ul class="checklist checklist-list">
+      <li class="material-list-item checklist-list-item" *ngFor="let i of app.selected.checklist">
+        <form
+          class="checklist-edit"
+          *ngIf="app.editingChecklistId === i.id"
+          (ngSubmit)="saveChecklistItem(i)"
+        >
+          <label
+            >Descrição<input
+              name="edit-check-desc-{{ i.id }}"
+              [(ngModel)]="app.editingChecklistDescription"
+              required /></label
+          ><label
+            >Quantidade<input
+              name="edit-check-qty-{{ i.id }}"
+              type="number"
+              min="1"
+              [(ngModel)]="app.editingChecklistQuantity"
+              required /></label
+          ><button mat-button class="save-action" type="submit">Salvar</button
+          ><button
+            mat-button
+            class="cancel-action"
+            type="button"
+            (click)="cancelChecklistEdit()"
+          >
+            Cancelar
+          </button>
+        </form>
+        <ng-container *ngIf="app.editingChecklistId !== i.id"
+          >
+          <mat-slide-toggle
+            [checked]="i.checked"
+            [disabled]="app.checklistSaving.has(i.id)"
+            (change)="$event.source.checked = i.checked; toggleItem(i)"
+          >
+            {{ i.description }} <small>× {{ i.quantity }}</small>
+          </mat-slide-toggle>
+          <div
+            class="participant-actions"
+            *ngIf="app.canManageSelectedEvent"
+          >
+            <button
+              mat-icon-button
+              type="button"
+              aria-label="Editar item"
+              matTooltip="Editar item"
+              matTooltipPosition="above"
+              (click)="editChecklistItem(i)"
+            >
+              <mat-icon>edit</mat-icon></button
+            ><button
+              mat-icon-button
+              type="button"
+              class="danger-icon"
+              aria-label="Excluir item"
+              matTooltip="Excluir item"
+              matTooltipPosition="above"
+              (click)="deleteChecklistItem(i)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div></ng-container
+        >
+      </li>
+    </ul>
+    </mat-expansion-panel
+  >
+  </div>
+</section>
+<section
+  class="scale-export"
+  *ngIf="app.selected"
+  aria-label="Escala do evento"
+>
+  <h1>{{ app.selected.name }}</h1>
+  <p>
+    <strong>Data de realização:</strong>
+    {{
+      app.selected.date ? (app.selected.date | date: "dd/MM/yyyy" : "+0000") : "A definir"
+    }}
+  </p>
+  <p>
+    <strong>Coordenador responsável:</strong>
+    {{
+      app.selected.coordinator?.name ||
+        (app.user?.role === "COORDENADOR" ? app.user?.name : "Não informado")
+    }}
+  </p>
+  <p>
+    <strong>Sala de coordenação:</strong>
+    {{ app.coordinatorRoomLabel() }}
+  </p>
+  <h2>Escala da equipe</h2>
+  <section class="scale-venue" *ngFor="let venue of scaleVenues">
+    <div class="scale-building" *ngFor="let building of venue.buildings">
+      <table class="scale-table">
+        <thead>
+          <tr class="scale-group-row">
+            <th colspan="3">Unidade: <span class="hierarchy-name">{{ venue.name }}</span></th>
+          </tr>
+          <tr class="scale-group-row">
+            <th colspan="3">Prédio: <span class="hierarchy-name">{{ building.name }}</span></th>
+          </tr>
+          <tr class="scale-column-row">
+            <th scope="col">Andar</th>
+            <th scope="col">Ambiente</th>
+            <th scope="col">Membro da equipe</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let floor of building.floors">
+            <tr *ngFor="let space of floor.spaces">
+              <td class="hierarchy-name">{{ floor.name }}</td>
+              <td class="hierarchy-name">{{ scaleSpaceLabel(space) }}</td>
+              <td>{{ space.participants.length ? space.participants.join(" | ") : "Sem membro da equipe alocado" }}</td>
+            </tr>
+            <tr *ngIf="!floor.spaces.length" class="scale-empty-row">
+              <td>{{ floor.name }}</td>
+              <td colspan="2">Nenhum ambiente cadastrado neste andar.</td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!building.floors.length" class="scale-empty-row">
+            <td colspan="3">Nenhum andar cadastrado neste prédio.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>

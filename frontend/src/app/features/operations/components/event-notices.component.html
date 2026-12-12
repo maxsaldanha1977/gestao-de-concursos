@@ -1,0 +1,111 @@
+<section class="notice-settings" aria-label="Lembrete automático de presença">
+  <h3>Lembrete de Confirmação de Presença</h3>
+  <p>O sistema solicita a confirmação pelo WhatsApp antes da primeira data de prova.</p>
+  <form class="notice-settings-form" (ngSubmit)="saveSettings()">
+    <label>
+      Antecedência (dias corridos)
+      <input name="leadDays" type="number" min="1" max="2147483647" step="1"
+        [(ngModel)]="leadDays" placeholder="2" />
+    </label>
+    <button mat-button type="submit" class="secondary-action" [disabled]="saving">Salvar antecedência</button>
+  </form>
+  <p *ngIf="settingsMessage" role="status">{{ settingsMessage }}</p>
+  <p *ngIf="settingsError" class="error" role="alert">{{ settingsError }}</p>
+</section>
+
+<section class="notice-composer" aria-label="Mensagens dos avisos">
+  <h3>Mensagens dos avisos</h3>
+  <p *ngIf="loadingMessages" role="status">Carregando mensagens…</p>
+  <p *ngIf="messagesError" class="error" role="alert">{{ messagesError }}</p>
+  @if (messages; as drafts) {
+    <form (ngSubmit)="saveMessages()">
+      <label>
+        Tipo de aviso
+        <select name="noticeType" [(ngModel)]="type" (ngModelChange)="clearFeedback()">
+          <option value="payment">Pagamento efetuado</option>
+          <option value="training">Treinamento online</option>
+          <option value="rsvp">Confirmar presença</option>
+        </select>
+      </label>
+      <label>
+        Mensagem
+        <textarea name="noticeMessage" rows="4" maxlength="2000" required
+          [(ngModel)]="drafts[type]" (ngModelChange)="messagesStatus = ''"></textarea>
+      </label>
+      <p class="muted">{{ messagePlaceholders }}</p>
+      <div class="notice-preview">
+        <strong>Prévia</strong>
+        <p>{{ messagePreview }}</p>
+      </div>
+      <div class="notice-actions">
+        <button type="submit" class="secondary-action" [disabled]="savingMessages || !messagesDirty">Salvar mensagens</button>
+      </div>
+    </form>
+  }
+  <p *ngIf="messagesStatus" role="status">{{ messagesStatus }}</p>
+</section>
+
+@if (type === "payment") {
+  <p class="muted">O aviso de pagamento é enviado automaticamente pelo WhatsApp quando o pagamento é confirmado.</p>
+} @else if (messages) {
+  <section class="notice-composer" aria-label="Envio de avisos">
+    <h3>Enviar aviso por WhatsApp</h3>
+    <form (ngSubmit)="sendNotice()">
+      <label>
+        Destinatários
+        <select name="audience" [(ngModel)]="audience" (ngModelChange)="clearFeedback()">
+          <option value="one">Individual</option>
+          <option value="selected">Selecionados</option>
+          <option value="all">Toda a equipe</option>
+        </select>
+      </label>
+      @if (type === "training" && (!onlineTraining || !trainingLink)) {
+        <p class="muted">Ative o treinamento online e salve o link na edição do evento.</p>
+      }
+      <p class="muted" *ngIf="messages[type] !== savedMessages?.[type]">Salve a mensagem antes de enviar.</p>
+      @if (audience === "one") {
+        <label>
+          Membro da equipe
+          <select name="recipient" [(ngModel)]="recipient">
+            <option value="">Selecione</option>
+            @for (member of sortedMembers; track member.userId) {
+              <option [value]="member.userId">{{ member.user?.name || "Membro da equipe" }}</option>
+            }
+          </select>
+        </label>
+      } @else if (audience === "selected") {
+        <fieldset>
+          <legend>Membros da equipe</legend>
+          <mat-list>
+            @for (member of sortedMembers; track member.userId) {
+              <mat-list-item>
+                <label class="notice-recipient">
+                  <input type="checkbox" [checked]="selectedIds.has(member.userId)"
+                    (change)="toggleRecipient(member.userId, $any($event.target).checked)" />
+                  {{ member.user?.name || "Membro da equipe" }}
+                </label>
+              </mat-list-item>
+            }
+          </mat-list>
+        </fieldset>
+      } @else {
+        <p class="muted">{{ members.length }} {{ members.length === 1 ? "membro da equipe" : "membros da equipe" }}</p>
+      }
+
+      <div class="notice-actions">
+        <button type="submit" class="primary" [disabled]="!canSend"> {{ sending ? "Enviando…" : "Enviar aviso" }}</button>
+      </div>
+    </form>
+
+    <p *ngIf="!members.length" class="muted">Este evento ainda não tem equipe.</p>
+    <p *ngIf="error" class="error" role="alert">{{ error }}</p>
+    @if (results.length) {
+      <p role="status">{{ sentCount }} de {{ results.length }} avisos enviados.</p>
+      <ul *ngIf="sentCount < results.length">
+        @for (result of results; track result.userId) {
+          <li *ngIf="!result.sent">{{ result.name }} · {{ result.reason }}</li>
+        }
+      </ul>
+    }
+  </section>
+}

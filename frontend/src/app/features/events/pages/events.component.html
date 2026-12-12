@@ -1,0 +1,354 @@
+<mat-expansion-panel
+  *ngIf="app.showCreate"
+  class="event-panel event-editor"
+  [expanded]="true"
+>
+  <mat-expansion-panel-header>
+    <mat-panel-title class="event-panel-title">
+      {{ app.editingEventId ? "Editar evento" : "Novo evento" }}
+    </mat-panel-title>
+  </mat-expansion-panel-header>
+  <form
+    class="event-form"
+    #eventForm="ngForm"
+    (ngSubmit)="eventForm.valid && saveEvent()"
+  >
+    <section class="event-form-section">
+      <h4>Identificação do concurso</h4>
+      <div class="form-grid">
+        <label for="event-name">
+          Nome do concurso
+          <input id="event-name" name="eventName" [(ngModel)]="app.eventName" #eventNameInput="ngModel"
+            [attr.aria-describedby]="eventNameInput.invalid && (eventNameInput.touched || eventForm.submitted) ? 'event-name-error' : null"
+            required />
+          <span id="event-name-error" class="error" *ngIf="eventNameInput.invalid && (eventNameInput.touched || eventForm.submitted)">
+            Informe o nome do concurso.
+          </span>
+        </label>
+      </div>
+      <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="app.scheduleDetails.description"></textarea></label>
+      <div class="event-form-subarea">
+        <h5>Data e banca organizadora</h5>
+        <div class="form-grid event-form-fields">
+          <div class="event-form-field">
+            <label for="event-organizer">Órgão / banca organizadora</label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input matInput id="event-organizer" name="organizer" [(ngModel)]="app.organizer"
+                [matAutocomplete]="boardOptions" (focus)="loadOrganizers()"
+                placeholder="Busque ou digite um novo nome" />
+              <mat-autocomplete #boardOptions="matAutocomplete">
+                <mat-option *ngFor="let name of matchingOrganizers" [value]="name">{{ name }}</mat-option>
+              </mat-autocomplete>
+              <mat-hint>{{ app.organizerLoadFailed
+                ? "Sugestões indisponíveis. Digite o nome para salvar com o evento."
+                : "Se faltar uma banca, digite o nome e salve o evento para reutilizá-lo." }}</mat-hint>
+            </mat-form-field>
+          </div>
+          <div class="event-form-field">
+            <label for="event-exam-date">Primeira data de prova</label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input matInput id="event-exam-date" name="date" [matDatepicker]="datePicker" [(ngModel)]="app.date" placeholder="dd/mm/aaaa" />
+              <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
+              <mat-datepicker #datePicker></mat-datepicker>
+              <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+            </mat-form-field>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="event-form-section">
+      <div class="event-exam-day-header">
+        <h4>Quadro de horários</h4>
+        <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+          aria-label="Adicionar dia de prova" matTooltip="Adicionar dia de prova" (click)="addExamDay()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+        </button>
+      </div>
+      @for (day of examScheduleDrafts; track day.schedule; let index = $index) {
+        <section class="event-exam-day">
+          <div class="event-exam-day-header">
+            <h5>Dia {{ index + 1 }}</h5>
+            <button *ngIf="app.additionalExamDays.length" mat-icon-button type="button" class="action-icon-button danger-icon"
+              [attr.aria-label]="'Remover o dia de prova ' + (index + 1)" matTooltip="Remover dia de prova" (click)="removeExamDay(index)">
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
+          @if (index === 0) {
+            <p class="muted">{{ app.date ? (app.date | date:"dd/MM/yyyy") : "Data a definir" }}</p>
+          } @else {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="event-date-field">
+              <mat-label>Data da prova</mat-label>
+              <input matInput [name]="'exam-day-date-' + index" [matDatepicker]="additionalDatePicker"
+                [(ngModel)]="day.date" placeholder="dd/mm/aaaa" required />
+              <mat-datepicker-toggle matIconSuffix [for]="additionalDatePicker"></mat-datepicker-toggle>
+              <mat-datepicker #additionalDatePicker></mat-datepicker>
+              <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+            </mat-form-field>
+          }
+          <div class="event-shift-grid">
+            <fieldset class="event-shift-card">
+              <legend>Manhã</legend>
+              <label>Prova
+                <select [name]="'morningExamType-' + index" [(ngModel)]="day.schedule.morning.examType">
+                  <option value="">Selecione</option>
+                  <option value="Prova Objetiva">Objetiva</option>
+                  <option value="Prova Discursiva">Discursiva</option>
+                  <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                </select>
+              </label>
+              <div class="event-shift-fields">
+                <label>Chegada dos Coordenadores<input [name]="'morningCoordinatorArrival-' + index" type="time" [(ngModel)]="day.schedule.morning.coordinatorArrival" /></label>
+                <label>Chegada da Equipe<input [name]="'morningTeamArrival-' + index" type="time" [(ngModel)]="day.schedule.morning.teamArrival" /></label>
+                <label>Conferência e Organização Final do Local<input [name]="'morningVenueCheck-' + index" type="time" [(ngModel)]="day.schedule.morning.venueCheck" /></label>
+                <label>Abertura dos Portões<input [name]="'morningGatesOpen-' + index" type="time" [(ngModel)]="day.schedule.morning.gatesOpen" /></label>
+                <label>Fechamento dos Portões<input [name]="'morningGatesClose-' + index" type="time" [(ngModel)]="day.schedule.morning.gatesClose" /></label>
+                <label>Início da Prova<input [name]="'morningExamStart-' + index" type="time" [(ngModel)]="day.schedule.morning.examStart" /></label>
+                <label>Saída sem o Caderno de Questões<input [name]="'morningExitWithoutBooklet-' + index" type="time" [(ngModel)]="day.schedule.morning.exitWithoutQuestionBooklet" /></label>
+                <label>Saída com o Caderno de Questões<input [name]="'morningExitWithBooklet-' + index" type="time" [(ngModel)]="day.schedule.morning.exitWithQuestionBooklet" /></label>
+                <label>Término sem Tempo Adicional<input [name]="'morningEndWithoutExtra-' + index" type="time" [(ngModel)]="day.schedule.morning.examEndWithoutExtraTime" /></label>
+                <label>Término com Tempo Adicional<input [name]="'morningEndWithExtra-' + index" type="time" [(ngModel)]="day.schedule.morning.examEndWithExtraTime" /></label>
+              </div>
+            </fieldset>
+            <fieldset class="event-shift-card">
+              <legend>Tarde</legend>
+              <label>Prova
+                <select [name]="'afternoonExamType-' + index" [(ngModel)]="day.schedule.afternoon.examType">
+                  <option value="">Selecione</option>
+                  <option value="Prova Objetiva">Objetiva</option>
+                  <option value="Prova Discursiva">Discursiva</option>
+                  <option value="Prova Objetiva e Discursiva">Objetiva/Discursiva</option>
+                </select>
+              </label>
+              <div class="event-shift-fields">
+                <label>Chegada dos Coordenadores<input [name]="'afternoonCoordinatorArrival-' + index" type="time" [(ngModel)]="day.schedule.afternoon.coordinatorArrival" /></label>
+                <label>Chegada da Equipe<input [name]="'afternoonTeamArrival-' + index" type="time" [(ngModel)]="day.schedule.afternoon.teamArrival" /></label>
+                <label>Conferência e Organização Final do Local<input [name]="'afternoonVenueCheck-' + index" type="time" [(ngModel)]="day.schedule.afternoon.venueCheck" /></label>
+                <label>Abertura dos Portões<input [name]="'afternoonGatesOpen-' + index" type="time" [(ngModel)]="day.schedule.afternoon.gatesOpen" /></label>
+                <label>Fechamento dos Portões<input [name]="'afternoonGatesClose-' + index" type="time" [(ngModel)]="day.schedule.afternoon.gatesClose" /></label>
+                <label>Início da Prova<input [name]="'afternoonExamStart-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examStart" /></label>
+                <label>Saída sem o Caderno de Questões<input [name]="'afternoonExitWithoutBooklet-' + index" type="time" [(ngModel)]="day.schedule.afternoon.exitWithoutQuestionBooklet" /></label>
+                <label>Saída com o Caderno de Questões<input [name]="'afternoonExitWithBooklet-' + index" type="time" [(ngModel)]="day.schedule.afternoon.exitWithQuestionBooklet" /></label>
+                <label>Término sem Tempo Adicional<input [name]="'afternoonEndWithoutExtra-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examEndWithoutExtraTime" /></label>
+                <label>Término com Tempo Adicional<input [name]="'afternoonEndWithExtra-' + index" type="time" [(ngModel)]="day.schedule.afternoon.examEndWithExtraTime" /></label>
+              </div>
+            </fieldset>
+          </div>
+        </section>
+      }
+    </section>
+    <section class="event-form-section">
+      <h4>Logística e contato</h4>
+      <div class="form-grid event-form-fields">
+        <div class="event-form-field">
+          <label for="event-venue-contact">Contato do local</label>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput id="event-venue-contact" name="venueContact" [(ngModel)]="app.venueContact" />
+          </mat-form-field>
+        </div>
+        <div class="event-form-field">
+          <label for="event-venue-whatsapp">WhatsApp do local</label>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" [(ngModel)]="app.venueWhatsapp" />
+          </mat-form-field>
+        </div>
+        <div class="event-form-field">
+          <label for="event-payment-date">Data prevista de pagamento</label>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput id="event-payment-date" name="paymentDate" [matDatepicker]="paymentDatePicker" [(ngModel)]="app.paymentDate" placeholder="dd/mm/aaaa" />
+            <mat-datepicker-toggle matIconSuffix [for]="paymentDatePicker"></mat-datepicker-toggle>
+            <mat-datepicker #paymentDatePicker></mat-datepicker>
+            <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
+          </mat-form-field>
+        </div>
+      </div>
+      <div class="event-training-options">
+        <mat-slide-toggle name="onlineTraining" [(ngModel)]="app.onlineTraining">Treinamento online</mat-slide-toggle>
+        <div *ngIf="app.onlineTraining" class="event-training-link">
+          <label for="event-training-link">Link do treinamento</label>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput id="event-training-link" name="trainingLink" type="url" [(ngModel)]="app.trainingLink" />
+          </mat-form-field>
+        </div>
+      </div>
+    </section>
+    <div class="event-form-actions">
+      <button class="primary save-action" type="submit" [disabled]="app.savingEvent">
+        {{ app.savingEvent ? "Salvando…" : "Salvar" }}
+      </button>
+      <button type="button" class="quiet cancel-action" [disabled]="app.savingEvent" (click)="app.cancelEventEdit()">Cancelar</button>
+    </div>
+  </form>
+</mat-expansion-panel>
+<div class="section-title">
+  <div>
+    <p class="eyebrow">AGENDA</p>
+    <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Todos os eventos</h2>
+  </div>
+  <span>{{ app.events.length }} eventos</span>
+</div>
+<div class="event-list">
+  <mat-expansion-panel class="event-panel event-list-panel" *ngFor="let e of app.events">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-list-title">
+        <mat-icon aria-hidden="true">event</mat-icon>
+        <span>{{ e.name }}</span>
+      </mat-panel-title>
+      <mat-panel-description>
+        <div class="event-list-header-meta">
+          <span class="event-list-participant-count" *ngIf="app.user?.role !== 'PARTICIPANTE'">
+            <mat-icon aria-hidden="true">groups</mat-icon>
+            {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
+          </span>
+
+        </div>
+      </mat-panel-description>
+    </mat-expansion-panel-header>
+    <div *ngIf="app.user?.role !== 'PARTICIPANTE'" class="event-list-actions panel-content-actions">
+            <button class="secondary-action" type="button" *ngIf="app.user?.role !== 'PARTICIPANTE'" (click)="app.openEvent(e)">Gerenciar</button>
+            <button mat-icon-button class="action-icon-button edit-icon-action" type="button" *ngIf="app.user?.role === 'COORDENADOR'" aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above" (click)="editEvent(e)">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+            <button mat-icon-button class="action-icon-button danger-icon" type="button" *ngIf="app.user?.role === 'COORDENADOR'" aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above" (click)="deleteEvent(e)">
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
+    <div class="event-details">
+      <div class="event-details-description-card" *ngIf="e.scheduleDetails?.description">
+        <span>Descrição dos cargos</span>
+        <p class="event-description">{{ e.scheduleDetails.description }}</p>
+      </div>
+      <div class="event-details-summary">
+        <div>
+          <span>Órgão / banca organizadora</span>
+          <strong>{{ e.organizer || "Não informado" }}</strong>
+        </div>
+        <div>
+          <span>{{ e.scheduleDetails?.additionalDays?.length ? "Primeira data de prova" : "Data da prova" }}</span>
+          <strong>{{ e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "A definir" }}</strong>
+        </div>
+      </div>
+      <section *ngIf="app.user?.role === 'COORDENADOR' && e.coordinatorId === app.user?.id" aria-label="Responsáveis">
+        <div class="board-members-heading">
+          <h4>Responsáveis</h4>
+          <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+            aria-label="Vincular responsável da banca" matTooltip="Vincular responsável da banca"
+            (click)="addBoardMember(e)">
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+          </button>
+        </div>
+        <p *ngIf="!e.boardMembers?.length" class="muted">Nenhum responsável vinculado.</p>
+        <ul *ngIf="e.boardMembers?.length" class="assistant-list event-team-list">
+          @for (member of e.boardMembers; track member.user.id) {
+            <li>
+              <div class="assistant-card-header">
+                <strong class="assistant-card-name">
+                  <mat-icon aria-hidden="true">account_circle</mat-icon>
+                  {{ member.user.name }}
+                </strong>
+                <button mat-icon-button type="button" class="action-icon-button danger-icon"
+                  [attr.aria-label]="'Remover vínculo de ' + member.user.name" matTooltip="Remover vínculo"
+                  (click)="removeBoardMember(e, member.user)">
+                  <mat-icon aria-hidden="true">link_off</mat-icon>
+                </button>
+              </div>
+              <div class="assistant-card-allocation">
+                <mat-icon aria-hidden="true">badge</mat-icon>
+                <span>Responsável da banca</span>
+              </div>
+              <div class="assistant-card-allocation">
+                <app-whatsapp-icon />
+                <span class="cdk-visually-hidden">WhatsApp</span>
+                <span>{{ app.formatBrazilianPhone(member.user.phone) || "Não informado" }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+      <ul
+        class="assistant-list event-team-list"
+        *ngIf="e.coordinator?.name || e.assistants?.length"
+        aria-label="Equipe de coordenação"
+      >
+        <li *ngIf="e.coordinator?.name">
+          <div class="assistant-card-header">
+            <strong class="assistant-card-name">
+              <mat-icon aria-hidden="true">account_circle</mat-icon>
+              {{ e.coordinator.name }}
+            </strong>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">badge</mat-icon>
+            <span>Coordenador responsável</span>
+          </div>
+        </li>
+        <li *ngFor="let assistant of e.assistants">
+          <div class="assistant-card-header">
+            <strong class="assistant-card-name">
+              <mat-icon aria-hidden="true">account_circle</mat-icon>
+              {{ assistant.user?.name || "Assistente" }}
+            </strong>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">badge</mat-icon>
+            <span>Assistente da coordenação</span>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">location_on</mat-icon>
+            <span>Alocação: {{ app.assistantFloorLabel(assistant) }}</span>
+          </div>
+        </li>
+      </ul>
+      <h4>Programação</h4>
+      @for (schedule of eventExamDays(e); track schedule.date) {
+        <section class="event-exam-day">
+          <h4>
+            {{ schedule.date ? (schedule.date | date:"dd/MM/yyyy":"+0000") : "Data a definir" }}
+          </h4>
+          @let morningTimes = eventShiftTimes(schedule, 'morning');
+          @let afternoonTimes = eventShiftTimes(schedule, 'afternoon');
+          @let morningType = schedule.morning?.examType?.trim();
+          @let afternoonType = schedule.afternoon?.examType?.trim();
+          @if (morningType || morningTimes.length || afternoonType || afternoonTimes.length) {
+            <div class="event-shift-details">
+              @if (morningType || morningTimes.length) {
+                <article>
+                  <h4>Manhã</h4>
+                  <p *ngIf="morningType">{{ morningType }}</p>
+                  <dl *ngIf="morningTimes.length">
+                    <div *ngFor="let row of morningTimes">
+                      <dt>{{ row.label }}</dt>
+                      <dd>{{ app.formatBrazilianTime(row.time) }}</dd>
+                    </div>
+                  </dl>
+                </article>
+              }
+              @if (afternoonType || afternoonTimes.length) {
+                <article>
+                  <h4>Tarde</h4>
+                  <p *ngIf="afternoonType">{{ afternoonType }}</p>
+                  <dl *ngIf="afternoonTimes.length">
+                    <div *ngFor="let row of afternoonTimes">
+                      <dt>{{ row.label }}</dt>
+                      <dd>{{ app.formatBrazilianTime(row.time) }}</dd>
+                    </div>
+                  </dl>
+                </article>
+              }
+            </div>
+          }
+        </section>
+      }
+      <p class="muted" *ngIf="!e.scheduleDetails">
+        A programação detalhada ainda não foi cadastrada.
+      </p>
+      <div class="event-list-footer" *ngIf="app.user?.role === 'PARTICIPANTE'">
+        <span *ngIf="app.user?.role === 'PARTICIPANTE'">
+          {{ e.participations?.[0]?.assignments?.[0]?.function?.name || "Participação registrada" }}
+        </span>
+      </div>
+    </div>
+  </mat-expansion-panel>
+  <div *ngIf="!app.events.length && !app.loadingEvents && !app.eventLoadError" class="empty">
+    Nenhum evento encontrado.
+  </div>
+</div>

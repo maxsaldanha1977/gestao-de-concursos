@@ -1,0 +1,515 @@
+  <mat-expansion-panel
+    class="event-panel"
+    id="crud-structure"
+    [expanded]="app.expandedPanels.structure"
+    (expandedChange)="app.expandedPanels.structure = $event"
+    ><mat-expansion-panel-header
+      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">account_tree</mat-icon>Mapa do local</mat-panel-title
+      ><mat-panel-description
+        >{{ app.selected.venues?.length || 0 }} unidades /
+        prédios</mat-panel-description
+      ></mat-expansion-panel-header
+    >
+     <div class="panel-content-actions" *ngIf="app.user?.role === 'COORDENADOR'">
+       <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Cadastrar unidade" matTooltip="Cadastrar unidade" matTooltipPosition="above" (click)="addVenue()"><mat-icon>domain_add</mat-icon></button>
+     </div>
+    <section class="location-panel" *ngIf="app.canManageSelectedEvent">
+      <div class="location-report-actions">
+        <button
+          mat-button
+          type="button"
+          class="secondary-action"
+          (click)="printRoomStudentReport()"
+        >
+          <mat-icon aria-hidden="true">print</mat-icon>
+          Imprimir relatório de alunos por sala
+        </button>
+      </div>
+      <div class="venue-entry-wrap" *ngFor="let venue of app.selected.venues">
+        <mat-expansion-panel #venueExpansionPanel class="venue-entry">
+        <mat-expansion-panel-header class="venue-header">
+          <!-- Informações da unidade -->
+          <mat-panel-title class="venue-info">
+            <mat-icon>domain_add</mat-icon>
+            <span class="hierarchy-name">{{ venue.name }}</span>
+          </mat-panel-title>
+          <mat-panel-description class="venue-description">
+              <mat-icon>edit_location_alt</mat-icon> {{ venue.address || "Endereço não informado" }}
+          </mat-panel-description>
+        </mat-expansion-panel-header>
+        <mat-card-content>
+          <form
+            class="structure-edit-form"
+            *ngIf="app.editingVenueId === venue.id"
+            (ngSubmit)="saveVenue(venue)"
+          >
+            <label
+              >Nome da unidade<input
+                class="hierarchy-name"
+                name="edit-unit-name-{{ venue.id }}"
+                [(ngModel)]="app.editingVenueName"
+                required /></label
+            ><label
+              >Endereço<input
+                name="edit-venue-address-{{ venue.id }}"
+                [(ngModel)]="app.editingVenueAddress" /></label
+            ><label
+              >Observações<input
+                name="edit-venue-notes-{{ venue.id }}"
+                [(ngModel)]="app.editingVenueNotes" /></label
+            ><mat-card-actions
+              align="end"
+              class="location-form-actions"
+            >
+              <button mat-button class="save-action" type="submit">Salvar</button>
+              <button
+                mat-button
+                class="cancel-action"
+                type="button"
+                (click)="cancelEditVenue()"
+              >
+                Cancelar
+              </button>
+            </mat-card-actions>
+          </form>
+
+          <div class="building-entry-wrap" *ngFor="let building of app.sortedBuildings(venue)">
+            <mat-expansion-panel #buildingExpansionPanel class="building-entry">
+            <mat-expansion-panel-header class="structure-header">
+                <mat-panel-title class="structure-info">
+                  <mat-icon aria-hidden="true">add_business</mat-icon>
+                  <div class="structure-info-copy">
+                    <span class="hierarchy-name">{{ building.name }}</span>
+                    <small class="structure-allocation-summary">{{ buildingAllocationSummary(building) }}</small>
+                  </div>
+                </mat-panel-title>
+                <mat-panel-description class="structure-description">
+                  Prédio
+                </mat-panel-description>
+            </mat-expansion-panel-header>
+            <mat-card-content>
+              <form
+                class="structure-edit-form"
+                *ngIf="app.editingBuildingId === building.id"
+                (ngSubmit)="saveBuilding(venue, building)"
+              >
+                <label
+                  >Nome do prédio<input
+                    class="hierarchy-name"
+                    name="edit-building-name-{{ building.id }}"
+                    [(ngModel)]="app.editingBuildingName"
+                    required /></label
+                ><mat-card-actions
+                  align="end"
+                  class="location-form-actions"
+                >
+                  <button mat-button class="save-action" type="submit">Salvar</button>
+                  <button
+                    mat-button
+                    class="cancel-action"
+                    type="button"
+                    (click)="cancelEditBuilding()"
+                  >
+                    Cancelar
+                  </button>
+                </mat-card-actions>
+              </form>
+
+              <div class="floor-entry-wrap" *ngFor="let floor of app.sortedFloors(building)">
+                <mat-expansion-panel #floorExpansionPanel class="floor-entry">
+                <mat-expansion-panel-header class="structure-header">
+                    <mat-panel-title class="structure-info">
+                      <mat-icon aria-hidden="true">layers</mat-icon>
+                      <div class="structure-info-copy">
+                        <span class="hierarchy-name">{{ floor.name }}</span>
+                        <small *ngIf="floor.code">Código · {{ floor.code }}</small>
+                        <small class="structure-allocation-summary">{{ floorAllocationSummary(floor) }}</small>
+                      </div>
+                    </mat-panel-title>
+                    <mat-panel-description class="structure-description">Andar / pavimento</mat-panel-description>
+                </mat-expansion-panel-header>
+                <mat-card-content>
+                  <form
+                    class="structure-edit-form"
+                    *ngIf="app.editingFloorId === floor.id"
+                    (ngSubmit)="saveFloor(building, floor)"
+                  >
+                    <label
+                      >Nome do andar / pavimento<input
+                        class="hierarchy-name"
+                        name="edit-floor-name-{{ floor.id }}"
+                        [(ngModel)]="app.editingFloorName"
+                        required /></label
+                    ><label
+                      >Código<input
+                        name="edit-floor-code-{{ floor.id }}"
+                        [(ngModel)]="app.editingFloorCode"
+                        placeholder="Ex.: A01" /></label
+                    ><mat-card-actions
+                      align="end"
+                      class="location-form-actions"
+                    >
+                      <button mat-button class="save-action" type="submit">Salvar</button>
+                      <button
+                        mat-button
+                        class="cancel-action"
+                        type="button"
+                        (click)="cancelEditFloor()"
+                      >
+                        Cancelar
+                      </button>
+                    </mat-card-actions>
+                  </form>
+
+                  <mat-card
+                    class="space-card"
+                    appearance="outlined"
+                    *ngFor="let space of mapFloorSpaces(floor)"
+                    ><mat-card-content>
+                      <form
+                        class="space-edit-form"
+                        *ngIf="app.editingSpaceId === space.id"
+                        (ngSubmit)="saveSpace(floor, space)"
+                      >
+                        <label
+                          >Nome do ambiente<input
+                            class="hierarchy-name"
+                            name="edit-space-{{ space.id }}"
+                            [(ngModel)]="app.editingSpaceName"
+                            required /></label
+                        ><label
+                          >Tipo de ambiente<select
+                            name="edit-type-{{ space.id }}"
+                            [(ngModel)]="app.editingSpaceType"
+                          >
+                            <option value="SALA">Sala</option>
+                            <option value="CORREDOR">Corredor</option>
+                            <option value="BANHEIRO">Banheiro</option>
+                            <option value="SALA_COORDENACAO">
+                              Sala de coordenação
+                            </option>
+                          </select></label
+                        ><label
+                          *ngIf="app.editingSpaceType !== 'SALA_COORDENACAO'"
+                          >Equipe necessária<input
+                            name="edit-staff-{{ space.id }}"
+                            type="number"
+                            min="0"
+                            [(ngModel)]="app.editingSpaceStaff" /></label
+                        ><label *ngIf="app.editingSpaceType === 'SALA'"
+                          >Capacidade de alunos<input
+                            name="edit-student-capacity-{{ space.id }}"
+                            type="number"
+                            min="0"
+                            step="1"
+                            [(ngModel)]="app.editingSpaceCapacity" /></label
+                        ><div
+                          *ngIf="app.editingSpaceType === 'SALA'"
+                          class="space-time-setting"
+                        >
+                          <span>Tempo adicional</span>
+                          <div
+                            class="space-time-toggle"
+                            role="group"
+                            aria-label="Tempo adicional na sala"
+                          >
+                            <button
+                              mat-button
+                              type="button"
+                              [class.selected]="!app.editingSpaceHasAdditionalTime"
+                              [attr.aria-pressed]="!app.editingSpaceHasAdditionalTime"
+                              (click)="app.editingSpaceHasAdditionalTime = false"
+                            >Não</button>
+                            <button
+                              mat-button
+                              type="button"
+                              [class.selected]="app.editingSpaceHasAdditionalTime"
+                              [attr.aria-pressed]="app.editingSpaceHasAdditionalTime"
+                              (click)="app.editingSpaceHasAdditionalTime = true"
+                            >Sim</button>
+                          </div>
+                        </div
+                        ><label
+                          *ngIf="app.editingSpaceType !== 'SALA_COORDENACAO'"
+                          >Adicionar membro à equipe (opcional)<select
+                            name="edit-space-participant-{{ space.id }}"
+                            [(ngModel)]="app.editingSpaceParticipantId"
+                          >
+                            <option value="">Não adicionar agora</option>
+                            <option
+                              *ngIf="!unassignedParticipants().length"
+                              disabled
+                              value=""
+                            >
+                              Nenhum membro da equipe sem alocação
+                            </option>
+                            <option
+                              *ngFor="let p of unassignedParticipants()"
+                              [value]="p.id"
+                            >
+                              {{ p.user?.name || "Membro da equipe" }}
+                            </option>
+                          </select></label
+                        ><mat-card-actions
+                          align="end"
+                          class="location-form-actions"
+                        >
+                          <button mat-button class="save-action" type="submit">Salvar</button>
+                          <button
+                            mat-button
+                            class="cancel-action"
+                            type="button"
+                            (click)="cancelEditSpace()"
+                          >
+                            Cancelar
+                          </button>
+                        </mat-card-actions>
+                      </form>
+                      <div *ngIf="app.editingSpaceId !== space.id">
+                        <div class="space-summary-row">
+                          <span class="space-summary-name">
+                            <mat-icon aria-hidden="true">meeting_room</mat-icon>
+                            {{ app.spaceTypeLabel(space.type) }}:
+                            <strong class="hierarchy-name">{{ space.name }}</strong>
+                          </span>
+                          <span class="space-summary-meta">
+                            <span>
+                              <mat-icon aria-hidden="true">groups</mat-icon>
+                              {{ spaceAssignedCount(space) }}/{{ space.requiredStaff }}
+                              alocados
+                            </span>
+                          </span>
+                        </div>
+                        <div
+                          class="room-student-summary"
+                          *ngIf="space.type === 'SALA'"
+                        >
+                          <span>
+                            Tempo adicional: {{ space.hasAdditionalTime ? "Sim" : "Não" }}
+                          </span>
+                          <span>
+                            Capacidade:
+                            {{ space.studentCapacity || "Não informada" }}
+                          </span>
+                          <span>Presentes: {{ space.studentsPresent || 0 }}</span>
+                          <span>Ausentes: {{ space.studentsAbsent || 0 }}</span>
+                          <span>Incluídos: {{ space.studentsIncluded || 0 }}</span>
+                          <span>
+                            Transferidos: {{ space.studentsTransferred || 0 }}
+                          </span>
+                          <span
+                            class="room-student-total"
+                            [class.over-capacity]="spaceCapacityExceeded(space)"
+                          >
+                            Total na sala: {{ spaceStudentOccupancy(space) }}
+                            <ng-container *ngIf="space.studentCapacity">
+                              / {{ space.studentCapacity }}
+                            </ng-container>
+                          </span>
+                          <p
+                            *ngIf="spaceCapacityExceeded(space)"
+                            class="room-capacity-warning"
+                          >
+                            O total registrado excede a capacidade da sala.
+                          </p>
+                        </div>
+                        <section
+                          class="space-participants-section"
+                          *ngIf="app.participantsAtSpace(space).length"
+                        >
+                          <h4 class="space-participants-heading">Equipe alocada</h4>
+                          <ul class="space-participants">
+                            <li
+                              class="space-participant-row"
+                              *ngFor="let assigned of app.participantsAtSpace(space)"
+                            >
+                              <span>{{ assigned.name }}</span>
+                              <button
+                                mat-button
+                                type="button"
+                                *ngIf="app.user?.role === 'COORDENADOR'"
+                                class="danger-icon space-unassign-button"
+                                [disabled]="app.unassigningAssignmentId === (assigned.assignmentId || assigned.userId)"
+                                [attr.aria-label]="'Retirar ' + assigned.name + ' deste ambiente'"
+                                (pointerdown)="app.unassignOnPointerDown($event, assigned)"
+                                (click)="app.unassignOnClick($event, assigned)"
+                              >
+                                <mat-icon>person_off</mat-icon>
+                                <span>{{ app.unassigningAssignmentId === (assigned.assignmentId || assigned.userId) ? "Desalocando…" : "Desalocar" }}</span>
+                              </button>
+                            </li>
+                          </ul>
+                        </section>
+                      </div> </mat-card-content
+                    ><mat-card-actions
+                      align="end"
+                      *ngIf="app.editingSpaceId !== space.id"
+                      ><button
+                        mat-icon-button
+                        type="button"
+                        class="action-icon-button edit-icon-action"
+                        aria-label="Editar ambiente"
+                        matTooltip="Editar ambiente"
+                        matTooltipPosition="above"
+                        (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); floorExpansionPanel.open(); editSpace(space)"
+                      >
+                        <mat-icon>edit</mat-icon></button
+                      ><button
+                        mat-icon-button
+                        type="button"
+                        class="action-icon-button danger-icon"
+                        aria-label="Excluir ambiente"
+                        matTooltip="Excluir ambiente"
+                        matTooltipPosition="above"
+                        (click)="deleteSpace(floor, space)"
+                      >
+                        <mat-icon>delete</mat-icon>
+                      </button></mat-card-actions
+                    ></mat-card
+                  >
+                  <p *ngIf="!mapFloorSpaces(floor).length" class="muted">
+                    Nenhum ambiente neste andar.
+                  </p>
+                </mat-card-content>
+                </mat-expansion-panel>
+                <div class="structure-header-actions">
+                  <button
+                    mat-button
+                    type="button"
+                    *ngIf="floorRoomSpaces(floor).length"
+                    class="secondary-action floor-student-count-action header-action"
+                    [attr.aria-label]="'Registrar quantitativos das salas do andar ' + floor.name"
+                    matTooltip="Registrar quantitativos de todas as salas deste andar"
+                    matTooltipPosition="above"
+                    (click)="registerFloorRoomStudentCounts(floor)"
+                  >
+                    <mat-icon>fact_check</mat-icon>
+                    Registrar Quantitativo
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="action-icon-button add-icon-action header-action"
+                    aria-label="Adicionar ambiente"
+                    matTooltip="Adicionar ambiente"
+                    matTooltipPosition="above"
+                    (click)="addSpace(floor)"
+                  >
+                    <mat-icon>meeting_room</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="app.editingFloorId !== floor.id"
+                    class="action-icon-button edit-icon-action"
+                    aria-label="Editar andar"
+                    matTooltip="Editar andar / pavimento"
+                    matTooltipPosition="above"
+                    (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); floorExpansionPanel.open(); editFloor(floor)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    *ngIf="app.editingFloorId !== floor.id"
+                    class="action-icon-button danger-icon"
+                    aria-label="Excluir andar"
+                    matTooltip="Excluir andar / pavimento"
+                    matTooltipPosition="above"
+                    (click)="deleteFloor(building, floor)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+              </div>
+              <p *ngIf="!building.floors?.length" class="muted">
+                Nenhum andar cadastrado neste prédio.
+              </p>
+            </mat-card-content>
+          </mat-expansion-panel>
+          <div class="structure-header-actions">
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button add-icon-action header-action"
+              aria-label="Adicionar andar ou pavimento"
+              matTooltip="Adicionar andar ou pavimento"
+              matTooltipPosition="above"
+              (click)="addFloor(building)"
+            >
+              <mat-icon>layers</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              *ngIf="app.editingBuildingId !== building.id"
+              class="action-icon-button edit-icon-action"
+              aria-label="Editar prédio"
+              matTooltip="Editar prédio"
+              matTooltipPosition="above"
+              (click)="venueExpansionPanel.open(); buildingExpansionPanel.open(); editBuilding(building)"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              *ngIf="app.editingBuildingId !== building.id"
+              class="action-icon-button danger-icon"
+              aria-label="Excluir prédio"
+              matTooltip="Excluir prédio"
+              matTooltipPosition="above"
+              (click)="deleteBuilding(venue, building)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+        </div>
+          <p *ngIf="!venue.buildings?.length" class="muted">
+            Nenhum prédio cadastrado nesta unidade.
+          </p>
+        </mat-card-content>
+        </mat-expansion-panel>
+        <div class="venue-actions" *ngIf="app.editingVenueId !== venue.id">
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button add-icon-action"
+            aria-label="Adicionar prédio"
+            matTooltip="Adicionar prédio"
+            matTooltipPosition="above"
+            (click)="addBuilding(venue)"
+          >
+            <mat-icon>add_business</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button edit-icon-action"
+            aria-label="Editar unidade"
+            matTooltip="Editar unidade"
+            matTooltipPosition="above"
+            (click)="venueExpansionPanel.open(); editVenue(venue)"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button danger-icon"
+            aria-label="Excluir unidade"
+            matTooltip="Excluir unidade"
+            matTooltipPosition="above"
+            (click)="deleteVenue(venue)"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </div>
+      </div>
+      <p *ngIf="!app.selected.venues?.length" class="muted">
+        Adicione uma unidade para cadastrar prédios, andares, setores e
+        ambientes.
+      </p>
+    </section></mat-expansion-panel
+  >

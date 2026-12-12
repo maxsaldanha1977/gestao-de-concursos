@@ -1,0 +1,66 @@
+<section class="whatsapp-settings">
+  @if (loading()) {
+    <p class="loading-status" role="status">
+      <mat-spinner diameter="20" aria-hidden="true" /> Consultando WhatsApp…
+    </p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+  @if (settings(); as config) {
+    <p role="status"><strong>{{ statuses[config.connection] }}</strong></p>
+    @if (!master()) {
+      <p>WhatsApp pessoal: {{ config.personalPhone || "Não informado" }}</p>
+    }
+    @if (master()) {
+      <p>Este número envia senhas provisórias a coordenadores e responsáveis da banca.</p>
+    } @else {
+      <p>Use um número exclusivo para enviar convites. Seu WhatsApp pessoal permanece como contato da conta.</p>
+    }
+    <form [formGroup]="phoneForm" (ngSubmit)="phoneForm.valid && pair()">
+      <label>
+        Número de envio
+        <input name="senderPhone" type="tel" autocomplete="tel" maxlength="30"
+          placeholder="+55 21 99999-9999" formControlName="senderPhone" required />
+      </label>
+      <div class="whatsapp-settings-actions">
+        @if (config.connection !== "connected" && config.connection !== "mismatch") {
+          <button class="primary" type="submit" [disabled]="loading() || phoneForm.invalid">
+            {{ qrCode() ? "Atualizar QR Code" : "Conectar WhatsApp" }}
+          </button>
+        }
+        @if (config.connection !== "disconnected" || pairing()) {
+          <button class="secondary-action" type="button" [disabled]="loading()" (click)="disconnect()">Desconectar</button>
+        }
+        <button class="secondary-action" type="button" [disabled]="loading()" (click)="refresh()">Atualizar status</button>
+      </div>
+    </form>
+    @if (qrCode(); as image) {
+      <div class="whatsapp-pairing">
+        <img [src]="image" alt="QR Code para vincular o número de envio ao WhatsApp" width="220" height="220" />
+        <p>No celular do número de envio, abra <strong>Aparelhos conectados → Conectar um aparelho</strong> e escaneie o QR Code.</p>
+      </div>
+    } @else if (pairing() && config.connection !== "connected") {
+      <p class="muted" role="status">Aguardando QR Code. O sistema tentará atualizar automaticamente.</p>
+    }
+    @if (config.connection === "mismatch") {
+      <p class="error" role="alert">O número conectado não corresponde ao número de envio. Desconecte e pareie o aparelho correto.</p>
+    }
+    @if (master()) {
+      <form [formGroup]="urlForm" (ngSubmit)="urlForm.valid && savePublicUrl()">
+        <label>
+          Endereço HTTPS dos convites
+          <input type="url" name="invitationUrl" formControlName="publicUrl" placeholder="https://concursos.exemplo.com.br" />
+        </label>
+        <div class="whatsapp-settings-actions">
+          <button class="secondary-action" type="submit" [disabled]="loading()">Salvar endereço</button>
+        </div>
+        <p class="muted">O endereço deve abrir a aplicação no celular do participante.</p>
+      </form>
+    } @else if (!config.publicUrlReady) {
+      <p class="muted">O administrador precisa configurar o endereço público antes do envio de convites.</p>
+    }
+  } @else if (!loading()) {
+    <button class="secondary-action" type="button" (click)="refresh()">Tentar novamente</button>
+  }
+</section>

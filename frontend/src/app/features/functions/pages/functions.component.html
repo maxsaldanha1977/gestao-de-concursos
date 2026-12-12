@@ -1,0 +1,84 @@
+<section
+  class="detail"
+  *ngIf="app.user?.role === 'COORDENADOR'"
+>
+  <form
+    class="form-grid compact-form"
+    (ngSubmit)="createCoordinatorFunction()"
+  >
+    <label
+      >Nome da função<input
+        name="newCoordinatorFunctionName"
+        [(ngModel)]="app.newCoordinatorFunctionName"
+        placeholder="Ex.: Fiscal de sala"
+        required
+    /></label>
+    <label
+      >Tipo de ambiente ou escopo<select
+        name="newCoordinatorFunctionSpaceType"
+        [(ngModel)]="app.newCoordinatorFunctionSpaceType"
+        required
+      >
+        <option value="SALA">Sala</option>
+        <option value="BANHEIRO">Banheiro</option>
+        <option value="CORREDOR">Corredor</option>
+        <option value="SALA_COORDENACAO">Sala de coordenação</option>
+        <option value="ANDAR">Andar (escopo de atuação)</option>
+      </select></label
+    >
+    <button class="primary save-action" type="submit">
+      Adicionar função
+    </button>
+  </form>
+  <p *ngIf="app.loadingCoordinatorFunctions" role="status" class="loading-status">
+    <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+    Carregando funções…
+  </p>
+  <p *ngIf="app.functionsLoadError" class="error" role="alert">Não foi possível carregar o catálogo de funções.</p>
+  <mat-list class="function-catalog-list" aria-label="Catálogo de funções">
+    <mat-list-item *ngFor="let fn of sortedCoordinatorFunctions">
+      <div class="function-catalog-item">
+        <div class="function-catalog-info">
+          <strong class="function-catalog-name">
+            <mat-icon aria-hidden="true">badge</mat-icon>
+            {{ fn.name }}
+          </strong>
+          <span>
+            {{ app.spaceTypeLabel(fn.spaceType) }}
+            <ng-container *ngIf="!fn.active"> · Inativa</ng-container>
+          </span>
+        </div>
+        <div class="participant-header-actions">
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button edit-icon-action"
+            [attr.aria-label]="'Editar função ' + fn.name"
+            matTooltip="Editar"
+            (click)="editCoordinatorFunction(fn)"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button"
+            [class.danger-icon]="fn.active"
+            [class.assistant-icon-action]="!fn.active"
+            [attr.aria-label]="(fn.active ? 'Desativar ' : 'Reativar ') + fn.name"
+            [matTooltip]="fn.active ? 'Desativar função' : 'Reativar função'"
+            (click)="toggleCoordinatorFunction(fn)"
+          >
+            <mat-icon>{{ fn.active ? "block" : "check_circle" }}</mat-icon>
+          </button>
+        </div>
+      </div>
+    </mat-list-item>
+  </mat-list>
+  <p
+    *ngIf="!app.loadingCoordinatorFunctions && !app.functionsLoadError && !app.coordinatorFunctions.length"
+    class="empty"
+  >
+    Nenhuma função cadastrada. Adicione nomes para reutilizá-los nos eventos.
+  </p>
+</section>

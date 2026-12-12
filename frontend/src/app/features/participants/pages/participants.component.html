@@ -1,0 +1,300 @@
+<section
+  class="detail"
+  *ngIf="app.user?.role === 'COORDENADOR'"
+>
+  <mat-expansion-panel
+    class="event-panel registration-request-panel"
+    [expanded]="app.registrationRequestsPanelExpanded"
+    (expandedChange)="app.registrationRequestsPanelExpanded = $event"
+  >
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title">
+        <mat-icon aria-hidden="true">how_to_reg</mat-icon>
+        Solicitações de cadastro
+      </mat-panel-title>
+      <mat-panel-description>
+        {{ pendingRegistrationRequestCount }} pendentes
+      </mat-panel-description>
+    </mat-expansion-panel-header>
+    <p *ngIf="app.loadingRegistrationRequests" role="status" class="loading-status">
+    <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+    Carregando solicitações…
+  </p>
+  <p *ngIf="app.registrationLoadError" class="error" role="alert">Não foi possível carregar as solicitações de cadastro.</p>
+    <div class="registration-request-list">
+      <article
+        class="registration-request-card"
+        *ngFor="let request of app.registrationRequests"
+      >
+        <div class="registration-request-copy">
+          <strong>{{ request.name }}</strong>
+          <span>{{ request.email }}</span>
+          <small>
+            CPF {{ app.formatBrazilianCpf(request.cpf) }} · WhatsApp
+            {{ request.phone ? app.formatBrazilianPhone(request.phone) : "não informado" }}
+          </small>
+          <small *ngIf="request.status === 'APPROVED'">
+            Cadastro aprovado; houve falha ao enviar as credenciais.
+          </small>
+          <small
+            class="registration-request-warning"
+            *ngIf="request.coordinatorNotificationError"
+          >
+            O aviso por e-mail falhou; a solicitação continua disponível.
+          </small>
+        </div>
+        <div class="participant-actions">
+          <ng-container *ngIf="request.status === 'PENDING'">
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button add-icon-action"
+              [attr.aria-label]="'Aprovar cadastro de ' + request.name"
+              matTooltip="Aprovar cadastro"
+              (click)="approveParticipantRegistration(request)"
+            >
+              <mat-icon>check_circle</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button danger-icon"
+              [attr.aria-label]="'Rejeitar cadastro de ' + request.name"
+              matTooltip="Rejeitar cadastro"
+              (click)="rejectParticipantRegistration(request)"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button edit-icon-action"
+              *ngIf="request.coordinatorNotificationError"
+              [attr.aria-label]="'Reenviar aviso sobre ' + request.name"
+              matTooltip="Reenviar aviso ao coordenador"
+              (click)="retryRegistrationNotification(request)"
+            >
+              <mat-icon>forward_to_inbox</mat-icon>
+            </button>
+          </ng-container>
+        </div>
+      </article>
+    </div>
+    <p
+      *ngIf="!app.loadingRegistrationRequests && !app.registrationLoadError && !app.registrationRequests.length"
+      class="muted"
+    >
+      Nenhuma solicitação pendente.
+    </p>
+  </mat-expansion-panel>
+  <label class="participant-roster-search">
+    Pesquisar participantes
+    <input
+      name="participantRosterSearch"
+      type="search"
+      [(ngModel)]="app.participantRosterSearch"
+      placeholder="Nome ou dados do seu cadastro"
+    />
+  </label>
+  <p *ngIf="app.loadingParticipantRoster" role="status" class="loading-status">
+    <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+    Carregando participantes…
+  </p>
+  <p *ngIf="app.rosterLoadError" class="error" role="alert">Não foi possível carregar sua lista de participantes.</p>
+  <ng-template #contestHistoryRow let-contest>
+    <strong>{{ contest.name }}</strong>
+    <div class="participant-event-meta">
+      <span><b>Coordenador:</b> {{ contest.coordinator?.name || "Não informado" }}</span>
+      <span class="participant-event-date">
+        <mat-icon aria-hidden="true">calendar_today</mat-icon>
+        <span class="cdk-visually-hidden">Data do concurso</span>
+        <time *ngIf="contest.date; else noContestDate" [attr.datetime]="contest.date.slice(0, 10)">
+          {{ contest.date | date: "dd/MM/yyyy" : "+0000" }}
+        </time>
+        <ng-template #noContestDate>Data a definir</ng-template>
+      </span>
+    </div>
+  </ng-template>
+  <ng-template #rosterParticipantSummary let-count let-worked="worked">
+    <span class="roster-contest-count">{{ count }} {{ count === 1 ? "concurso" : "concursos" }}</span>
+    <span class="roster-worked-label" [class.roster-worked-positive]="worked">
+      {{ worked ? "Já trabalhou com você" : "Ainda não trabalhou com você" }}
+    </span>
+  </ng-template>
+  <h3>Minha lista de participantes</h3>
+  <div class="participant-list participant-expansion-list">
+    <mat-expansion-panel
+      class="participant-entry roster-participant-entry"
+      *ngFor="let participant of filteredParticipantRoster"
+      [expanded]="app.rosterPanelExpanded[participant.id] || app.editingRosterParticipantId === participant.id"
+      (expandedChange)="app.rosterPanelExpanded[participant.id] = $event"
+    >
+      <mat-expansion-panel-header class="participant-panel-header">
+        <mat-panel-title class="participant-panel-title">
+          <mat-icon aria-hidden="true">account_circle</mat-icon>
+          {{ participant.name }}
+        </mat-panel-title>
+        <mat-panel-description class="roster-participant-summary">
+          <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, worked: participant.workedWithCoordinator }" />
+        </mat-panel-description>
+
+      </mat-expansion-panel-header>
+      <div class="participant-header-actions panel-content-actions">
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button edit-icon-action"
+            [attr.aria-label]="'Editar ' + participant.name"
+            matTooltip="Editar cadastro"
+            (click)="editRosterParticipant(participant)"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button
+            mat-icon-button
+            type="button"
+            class="action-icon-button danger-icon"
+            [attr.aria-label]="'Remover ' + participant.name + ' da lista'"
+            matTooltip="Remover da lista"
+            (click)="removeRosterParticipant(participant)"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </div>
+      <form
+        class="participant-edit-form"
+        *ngIf="app.editingRosterParticipantId === participant.id"
+        (ngSubmit)="saveRosterParticipant(participant)"
+      >
+        <label
+          >Nome<input
+            name="edit-roster-participant-name-{{ participant.id }}"
+            [(ngModel)]="app.editingRosterParticipantName"
+            required
+        /></label>
+        <label
+          >CPF<input
+            name="edit-roster-participant-cpf-{{ participant.id }}"
+            type="text"
+            inputmode="numeric"
+            maxlength="14"
+            placeholder="000.000.000-00"
+            [ngModel]="app.formatBrazilianCpf(app.editingRosterParticipantCpf)"
+            (ngModelChange)="app.editingRosterParticipantCpf = app.cpfDigits($event)"
+        /></label>
+        <label
+          >E-mail<input
+            name="edit-roster-participant-email-{{ participant.id }}"
+            type="email"
+            [(ngModel)]="app.editingRosterParticipantEmail"
+            required
+        /></label>
+        <label
+          >WhatsApp<input
+            name="edit-roster-participant-phone-{{ participant.id }}"
+            type="tel"
+            [(ngModel)]="app.editingRosterParticipantPhone"
+        /></label>
+        <label
+          >Tipo de chave Pix<select
+            name="edit-roster-participant-pix-type-{{ participant.id }}"
+            [(ngModel)]="app.editingRosterParticipantPixKeyType"
+          >
+            <option value="">Sem chave Pix</option>
+            <option value="CPF">CPF</option>
+            <option value="CNPJ">CNPJ</option>
+            <option value="EMAIL">E-mail</option>
+            <option value="TELEFONE">Telefone</option>
+            <option value="ALEATORIA">Aleatória</option>
+          </select></label
+        >
+        <label
+          >Chave Pix<input
+            name="edit-roster-participant-pix-key-{{ participant.id }}"
+            [(ngModel)]="app.editingRosterParticipantPixKey"
+        /></label>
+        <mat-card-actions class="participant-edit-actions" align="end">
+          <button
+            class="quiet cancel-action"
+            type="button"
+            (click)="cancelEditRosterParticipant()"
+          >
+            Cancelar
+          </button>
+          <button class="primary save-action" type="submit">Salvar</button>
+        </mat-card-actions>
+      </form>
+      <div class="participant-body" *ngIf="app.editingRosterParticipantId !== participant.id">
+        <h3>Dados de cadastro</h3>
+        <div class="participant-info-grid">
+          <div class="participant-info-item">
+            <span><mat-icon aria-hidden="true">badge</mat-icon>CPF</span>
+            <strong>{{ participant.cpf ? app.formatBrazilianCpf(participant.cpf) : "Não informado" }}</strong>
+          </div>
+          <div class="participant-info-item">
+            <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
+            <strong>{{ participant.email || "Não informado" }}</strong>
+          </div>
+          <div class="participant-info-item">
+            <span><app-whatsapp-icon />WhatsApp</span>
+            <strong>{{ participant.phone ? app.formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
+          </div>
+          <div class="participant-info-item">
+            <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
+            <strong>{{ app.participantPixDisplay(participant) }}</strong>
+          </div>
+        </div>
+        <h3>Concursos</h3>
+        <ul class="participant-list participant-event-list">
+          <li class="participant-event-row" *ngFor="let participation of participant.participations">
+            <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: participation.event }" />
+          </li>
+        </ul>
+        <p
+          *ngIf="!participant.participations?.length"
+          class="muted"
+        >
+          Ainda não participou de concursos vinculados a esta coordenação.
+        </p>
+      </div>
+    </mat-expansion-panel>
+  </div>
+  <p *ngIf="!app.loadingParticipantRoster && !app.rosterLoadError && !app.participantRoster.length" class="empty">
+    Sua lista está vazia. Adicione participantes para poder alocá-los nos eventos.
+  </p>
+  <h3>Participantes de outras coordenações</h3>
+  <p *ngIf="app.loadingParticipantDirectory" role="status" class="loading-status">
+    <mat-spinner diameter="20" aria-hidden="true" />
+    Carregando catálogo…
+  </p>
+  <p *ngIf="app.directoryLoadError" class="error" role="alert">Não foi possível carregar o catálogo de participantes.</p>
+  <div class="participant-list participant-expansion-list">
+    <mat-expansion-panel class="participant-entry roster-participant-entry" *ngFor="let participant of filteredExternalParticipants">
+      <mat-expansion-panel-header class="participant-panel-header">
+        <mat-panel-title class="participant-panel-title">{{ participant.name }}</mat-panel-title>
+        <mat-panel-description class="roster-participant-summary">
+          <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.contests.length, worked: participant.workedWithCoordinator }" />
+        </mat-panel-description>
+      </mat-expansion-panel-header>
+      <h3>Concursos realizados</h3>
+      <ul class="participant-list participant-event-list" *ngIf="participant.contests.length; else noContests">
+        <li class="participant-event-row" *ngFor="let contest of participant.contests">
+          <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: contest }" />
+        </li>
+      </ul>
+      <ng-template #noContests><p class="muted">Nenhum concurso realizado registrado.</p></ng-template>
+    </mat-expansion-panel>
+  </div>
+  <div
+    *ngIf="!app.loadingParticipantRoster && !app.loadingParticipantDirectory && !app.rosterLoadError && !app.directoryLoadError && app.participantRosterSearch.trim() && !filteredParticipantRoster.length && !filteredExternalParticipants.length"
+    class="empty roster-search-empty"
+  >
+    <span role="status">Nenhum participante corresponde à pesquisa.</span>
+    <button type="button" class="secondary-action" (click)="app.participantRosterSearch = ''">
+      Limpar pesquisa
+    </button>
+  </div>
+  <p *ngIf="!app.loadingParticipantDirectory && !app.directoryLoadError && !externalParticipants.length && !app.participantRosterSearch.trim()" class="empty">
+    Nenhum participante de outra coordenação no catálogo.
+  </p>
+</section>

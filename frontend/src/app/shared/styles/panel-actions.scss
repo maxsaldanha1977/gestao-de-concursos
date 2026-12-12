@@ -1,0 +1,17 @@
+.danger-icon {
+  color: var(--color-danger);
+}
+
+
+.space-unassign-button {
+  margin-left: auto;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: var(--color-danger-surface);
+}
+
+@media (max-width: 640px) {
+  .space-unassign-button {
+    padding-inline: 8px;
+  }
+}

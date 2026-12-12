@@ -50,7 +50,7 @@ Os convites de cada evento saem pela instância do coordenador responsável. O e
 
 ## Dependências e validação
 
-Os manifests e arquivos lock ficam em `frontend/` e `backend/`. Docker usa `npm ci` para instalar exatamente as versões registradas.
+Os manifests e arquivos lock ficam em `frontend/` e `backend/`. Docker usa `npm ci` para instalar exatamente as versões registradas. O Docker reutiliza os volumes de dependências nas próximas inicializações e reinstala os pacotes quando os manifests, o lockfile ou o ambiente Node/npm mudam. Para forçar a reinstalação, remova apenas o arquivo `node_modules/.dependencies.sha256` dentro do contêiner correspondente e reinicie o serviço.
 
 Para validar localmente:
 
@@ -67,3 +67,15 @@ O build frontend com otimização padrão tenta incorporar fontes do Google dura
 ## Requisitos ainda pendentes
 
 O login e a verificação de identidade Google ainda não estão integrados; a alteração de e-mail também não exige uma confirmação separada. O cadastro de evento ainda não usa o Stepper Material com formulários reativos. Upload de manuais PDF, campos personalizados do evento, RSVP automático um dia antes, confirmação de presença por link e tarefas específicas de WhatsApp ainda precisam de implementação. O envio de e-mail depende de SMTP configurado no `.env`.
+
+## Organização do frontend
+
+O Angular segue o padrão MVVM da [Minha Fábrica de Software](../Minha-Fabrica-Software/.agents/skills/padroes-frontend-angular.md#mvvm). Os caminhos abaixo partem de `frontend/src/app/`.
+
+- `app.component.ts` monta o layout. `app.config.ts` registra os providers e `app.routes.ts` carrega os grupos de rotas sob demanda.
+- `features/<domínio>/pages/` reúne as telas. A classe TypeScript atua como ViewModel da página. Os templates ficam em HTML e os estilos locais em SCSS. Componentes exclusivos de uma funcionalidade ficam em `components/`.
+- `models/` guarda os tipos do domínio e `services/` encapsula o acesso HTTP. As requisições privadas usam `authenticated()` para ativar o interceptor de sessão.
+- `core/layout/workspace.viewmodel.ts` mantém o estado legado compartilhado entre telas, como o evento selecionado e os formulários acionados pelo menu. Mantenha novas ações exclusivas de uma página no ViewModel dessa página.
+- `shared/` reúne elementos visuais, estilos, diretivas e pipes reutilizáveis.
+
+A navegação interna preserva o endereço atual. Convites e confirmações de presença continuam usando os fragmentos `#convite` e `#presenca`. A configuração de desenvolvimento troca `src/environments/environment.ts` por `environment.development.ts` e usa a porta 3000 no localhost. Em produção, a API fica em `/api/v1` na mesma origem.

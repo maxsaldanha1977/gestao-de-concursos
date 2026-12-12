@@ -1,0 +1,571 @@
+  <mat-expansion-panel
+    class="event-panel"
+    id="crud-participants"
+    [expanded]="app.expandedPanels.participants"
+    (expandedChange)="app.expandedPanels.participants = $event"
+    ><mat-expansion-panel-header
+      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">groups</mat-icon>Equipe</mat-panel-title
+      ><mat-panel-description
+        >{{
+          app.selected.participations?.length || 0
+        }}
+        membros</mat-panel-description
+      ></mat-expansion-panel-header
+    >
+     <div class="panel-content-actions" *ngIf="app.user?.role === 'COORDENADOR'">
+       <button type="button" class="secondary-action" (click)="app.refreshSelectedEvent()"
+         matTooltip="Recarrega a equipe do evento para exibir quem já aceitou o convite." matTooltipPosition="above">
+         Atualizar equipe
+       </button>
+       <button type="button" class="secondary-action" [disabled]="app.sendingParticipantInvitation" (click)="inviteParticipant()"
+         matTooltip="Selecione um participante do catálogo para enviar um link de confirmação pelo WhatsApp." matTooltipPosition="above">
+         <mat-icon aria-hidden="true">mail_outline</mat-icon> Convidar por WhatsApp
+       </button>
+       <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
+     </div>
+    <div class="team-allocation-section">
+      <ul
+        class="assistant-list event-team-list coordinator-team-list"
+        aria-label="Equipe de coordenação"
+      >
+        <li>
+          <div class="assistant-card-header">
+            <strong class="assistant-card-name">
+              <mat-icon aria-hidden="true">account_circle</mat-icon>
+              {{ app.selected.coordinator?.name || app.user?.name || "Não informado" }}
+            </strong>
+            <button
+              mat-button
+              type="button"
+              *ngIf="app.user?.role === 'COORDENADOR'"
+              class="secondary-action"
+              (click)="selectCoordinatorRoom()"
+            >
+              <mat-icon>meeting_room</mat-icon>
+              {{ app.selected.coordinatorSpaceId ? "Alterar sala" : "Definir sala" }}
+            </button>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">badge</mat-icon>
+            <span>Coordenador responsável</span>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">meeting_room</mat-icon>
+            <span>Sala de coordenação: {{ app.coordinatorRoomLabel() }}</span>
+          </div>
+          <small *ngIf="!app.coordinatorRoomSpaces.length">
+            Cadastre uma sala de coordenação para definir o local do coordenador.
+          </small>
+        </li>
+        <li *ngFor="let assistant of app.selected.assistants">
+          <div class="assistant-card-header">
+            <strong class="assistant-card-name">
+              <mat-icon aria-hidden="true">account_circle</mat-icon>
+              {{ assistant.user?.name || "Assistente" }}
+            </strong>
+            <button
+              mat-button
+              type="button"
+              *ngIf="app.user?.role === 'COORDENADOR'"
+              class="secondary-action"
+              (click)="selectAssistantFloor(assistant)"
+            >
+              <mat-icon>edit_location_alt</mat-icon>
+              {{ assistant.floor || assistant.allFloors ? "Alterar alocação" : "Definir alocação" }}
+            </button>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">badge</mat-icon>
+            <span>Assistente da coordenação</span>
+          </div>
+          <div class="assistant-card-allocation">
+            <mat-icon aria-hidden="true">location_on</mat-icon>
+            <span>Alocação: {{ app.assistantFloorLabel(assistant) }}</span>
+          </div>
+        </li>
+      </ul>
+      <mat-expansion-panel class="event-panel"
+        ><mat-expansion-panel-header
+          ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação</mat-panel-title
+          ><mat-panel-description
+            >{{ app.dashboardSpaces.length }} espaços</mat-panel-description
+          ></mat-expansion-panel-header
+        >
+        <div class="space-list">
+          <p *ngIf="app.loadingDashboard" role="status" class="loading-status">
+    <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+    Carregando dimensionamento…
+  </p>
+  <p *ngIf="app.dashboardLoadError" class="error" role="alert">Não foi possível abrir o painel do evento.</p>
+          <div class="material-list-item space-list-item" *ngFor="let s of app.dashboardSpaces">
+            <div class="space-item-copy">
+              <div class="space-title-row">
+                <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ app.spaceTypeLabel(s.type) }})</span></strong>
+                <div class="space-item-summary">
+                  <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
+                  <b [class.good]="s.status === 'COMPLETE'">
+                    {{ spaceAllocationStatusLabel(s.status) }}
+                  </b>
+                </div>
+              </div>
+              <span class="space-assignee-row" *ngFor="let p of app.participantsAtSpace(s)">
+                <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + app.formatBrazilianTime(p.arrivalTime) : "" }}<ng-container *ngIf="p.additionalTime && p.additionalPayAmount > 0"> · Tempo adicional (+{{ p.additionalPayAmount | currency: "BRL" }})</ng-container></small>
+                <button mat-button type="button" *ngIf="app.user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="app.unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="app.unassignOnPointerDown($event, p)" (click)="app.unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ app.unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
+              </span>
+            </div>
+          </div>
+          <p *ngIf="!app.loadingDashboard && !app.dashboardLoadError && !app.dashboardSpaces.length">
+            Cadastre os espaços para visualizar a alocação da equipe.
+          </p>
+        </div></mat-expansion-panel
+      >
+      <mat-expansion-panel
+        class="event-panel"
+        id="crud-functions"
+        [expanded]="app.expandedPanels.functions"
+        (expandedChange)="app.expandedPanels.functions = $event"
+        ><mat-expansion-panel-header
+          ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">badge</mat-icon>Funções</mat-panel-title
+          ><mat-panel-description
+            >{{ app.selected.functions?.length || 0 }} funções</mat-panel-description
+          ></mat-expansion-panel-header
+        >
+         <div class="panel-content-actions" *ngIf="app.canManageSelectedEvent">
+       <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar função da equipe" matTooltip="Adicionar função da equipe" matTooltipPosition="above" (click)="addFunction()"><mat-icon>add</mat-icon></button>
+     </div>
+        <ul class="participant-list function-list">
+          <li class="material-list-item function-list-item" *ngFor="let fn of sortedTeamFunctions">
+            <form
+              class="function-edit-form"
+              *ngIf="app.editingFunctionId === fn.id"
+              (ngSubmit)="saveFunction(fn)"
+            >
+              <label
+                >Valor base no evento (R$)<input
+                  name="edit-function-pay-{{ fn.id }}"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="app.editingFunctionPay"
+                  placeholder="Sem valor definido" /></label
+              ><button mat-button class="save-action" type="submit">Salvar valor</button
+              ><button
+                mat-button
+                class="cancel-action"
+                type="button"
+                (click)="cancelEditFunction()"
+              >Cancelar</button>
+            </form>
+            <ng-container *ngIf="app.editingFunctionId !== fn.id"
+              ><div class="function-item-copy">
+                <strong>{{ fn.name }}</strong>
+                <small>{{ app.spaceTypeLabel(fn.coordinatorFunction?.spaceType) }}</small>
+                <small *ngIf="!fn.active">· Inativa (mantida no histórico)</small>
+                <small *ngIf="fn.payAmount !== null && fn.payAmount !== undefined">
+                  <mat-icon class="function-money-icon" aria-hidden="true">payments</mat-icon>
+                  Base: {{ fn.payAmount | currency: "BRL" }}
+                </small>
+                <small *ngIf="fn.payAmount === null || fn.payAmount === undefined">· Valor base não informado</small>
+              </div>
+              <div
+                class="participant-actions"
+                *ngIf="app.canManageSelectedEvent"
+              >
+                <button
+                  mat-icon-button
+                  type="button"
+                  aria-label="Editar valor do pagamento"
+                  matTooltip="Editar valor do pagamento"
+                  (click)="editFunction(fn)"
+                >
+                  <mat-icon>edit</mat-icon></button
+                ><button
+                  mat-icon-button
+                  type="button"
+                  class="danger-icon"
+                  aria-label="Excluir função deste evento"
+                  matTooltip="Excluir função deste evento"
+                  (click)="deleteEventFunction(fn)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </div></ng-container
+            >
+          </li>
+        </ul>
+      </mat-expansion-panel>
+    <mat-expansion-panel class="event-panel team-participant-list-panel">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title">
+          <mat-icon aria-hidden="true">groups</mat-icon>Listagem
+        </mat-panel-title>
+        <mat-panel-description>
+          {{ app.selected.participations?.length || 0 }} membros
+        </mat-panel-description>
+
+      </mat-expansion-panel-header>
+      <div class="panel-content-actions">
+          <button
+            mat-icon-button
+            type="button"
+            *ngIf="app.user?.role === 'COORDENADOR'"
+            class="action-icon-button edit-icon-action"
+            aria-label="Exportar lista da equipe para assinatura"
+            matTooltip="Exportar lista para assinatura"
+            matTooltipPosition="above"
+            (click)="exportTeamSignatureList()"
+          >
+            <mat-icon>print</mat-icon>
+          </button>
+        </div>
+    <div class="participant-list participant-expansion-list">
+      <mat-expansion-panel
+        class="participant-entry"
+        *ngFor="let p of app.selected.participations"
+        [expanded]="app.participantPanelExpanded[p.userId] || app.editingParticipantId === p.userId"
+        (expandedChange)="app.participantPanelExpanded[p.userId] = $event"
+      >
+        <mat-expansion-panel-header class="participant-panel-header team-participant-header">
+          <mat-panel-title class="participant-panel-title">
+            <mat-icon aria-hidden="true">account_circle</mat-icon>
+            <span>{{ p.user?.name || "Membro da equipe" }}</span>
+            @if (p.rsvpConfirmedFor?.slice(0, 10) === app.selected.date?.slice(0, 10) && p.rsvpConfirmedFor) {
+              <span class="team-rsvp-status confirmed">Confirmado</span>
+            } @else if (p.rsvpSentFor?.slice(0, 10) === app.selected.date?.slice(0, 10) && p.rsvpSentFor) {
+              <span class="team-rsvp-status">Aguardando resposta</span>
+            }
+          </mat-panel-title>
+        </mat-expansion-panel-header>
+        <div
+            class="participant-header-actions panel-content-actions"
+            *ngIf="app.user?.role === 'COORDENADOR'"
+          >
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button assistant-icon-action"
+              [class.assistant-action-active]="app.isAssistant(p)"
+              [attr.aria-label]="app.isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
+              [matTooltip]="app.isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
+              matTooltipPosition="above"
+              (click)="toggleAssistant(p)"
+            >
+              <mat-icon>{{ app.isAssistant(p) ? "person_remove" : "person_add" }}</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button edit-icon-action"
+              aria-label="Editar membro da equipe"
+              matTooltip="Editar membro da equipe"
+              matTooltipPosition="above"
+              (click)="editParticipant(p)"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button danger-icon"
+              aria-label="Remover membro da equipe do evento"
+              matTooltip="Remover membro da equipe do evento"
+              matTooltipPosition="above"
+              (click)="deleteParticipant(p)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+            <button
+              *ngIf="p.user?.deletionRequestedAt"
+              mat-icon-button
+              type="button"
+              class="action-icon-button danger-icon"
+              aria-label="Excluir dados solicitados pelo membro da equipe"
+              matTooltip="Excluir os dados solicitados pelo membro da equipe"
+              matTooltipPosition="above"
+              (click)="deleteParticipantData(p)"
+            >
+              <mat-icon>delete_forever</mat-icon>
+            </button>
+          </div>
+        <form
+          class="participant-edit-form"
+          *ngIf="
+            app.editingParticipantId === p.userId &&
+            app.user?.role === 'COORDENADOR'
+          "
+          (ngSubmit)="saveParticipant(p)"
+        >
+          <label
+            >Nome<input
+              name="edit-participant-name-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantName"
+              required /></label
+          ><label
+            >CPF<input
+              name="edit-participant-cpf-{{ p.userId }}"
+              type="text"
+              inputmode="numeric"
+              maxlength="14"
+              placeholder="000.000.000-00"
+              [ngModel]="app.formatBrazilianCpf(app.editingParticipantCpf)"
+              (ngModelChange)="app.editingParticipantCpf = app.cpfDigits($event)" /></label
+          ><label
+            >E-mail<input
+              name="edit-participant-email-{{ p.userId }}"
+              type="email"
+              [(ngModel)]="app.editingParticipantEmail"
+              required /></label
+          ><label
+            >WhatsApp<input
+              name="edit-participant-phone-{{ p.userId }}"
+              type="tel"
+              [(ngModel)]="app.editingParticipantPhone" /></label
+          ><label
+            >Tipo de chave Pix<select
+              name="edit-participant-pix-type-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantPixKeyType"
+            >
+              <option value="">Sem chave Pix</option>
+              <option value="CPF">CPF</option>
+              <option value="CNPJ">CNPJ</option>
+              <option value="EMAIL">E-mail</option>
+              <option value="TELEFONE">Telefone</option>
+              <option value="ALEATORIA">Aleatória</option>
+            </select></label
+          ><label
+            >Chave Pix<input
+              name="edit-participant-pix-key-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantPixKey" /></label
+          ><fieldset
+            class="assistant-floor-editor"
+            *ngIf="app.isAssistant(p)"
+          >
+            <legend>Andares de atuação</legend>
+            <mat-slide-toggle name="edit-participant-all-floors-{{ p.userId }}"
+                [ngModel]="app.editingParticipantAllFloors"
+                (ngModelChange)="app.editingParticipantAllFloors = $event">Todos os andares</mat-slide-toggle>
+            <label *ngFor="let floor of availableFloors">
+              <input
+                type="checkbox"
+                name="edit-participant-floor-{{ p.userId }}-{{ floor.id }}"
+                [checked]="app.editingParticipantFloorIds.includes(floor.id)"
+                [disabled]="app.editingParticipantAllFloors"
+                (change)="toggleEditingParticipantFloor(floor.id, $event)"
+              />
+              {{ floor.name }}
+            </label>
+          </fieldset
+          ><label *ngIf="!app.isAssistant(p)"
+            >Local, andar e espaço<select
+              class="hierarchy-name"
+              name="edit-participant-space-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantSpaceId"
+              (ngModelChange)="onParticipantSpaceChanged()"
+              required
+            >
+              <option
+                *ngFor="let space of assignableSpaces"
+                [value]="space.id"
+              >
+                {{ space.venue }} · {{ space.building }} ·
+                {{ space.floor }} · {{ space.name }} ({{ app.spaceTypeLabel(space.type) }})
+              </option>
+            </select></label
+          ><label *ngIf="!app.isAssistant(p)"
+            >Função<select
+              name="edit-participant-function-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantFunctionId"
+
+              required
+            >
+              <option value="" disabled>
+                Selecione uma função compatível
+              </option>
+              <option
+                *ngFor="let fn of functionsForSpace(app.editingParticipantSpaceId)"
+                [value]="fn.id"
+              >
+                {{ fn.name }}
+              </option>
+              <option
+                *ngIf="!functionsForSpace(app.editingParticipantSpaceId).length"
+                disabled
+              >
+                Nenhuma função compatível neste evento
+              </option>
+            </select></label
+          ><mat-slide-toggle
+            class="additional-time-field"
+            *ngIf="
+              !app.isAssistant(p) &&
+              spaceHasAdditionalTime(app.editingParticipantSpaceId)
+            "
+
+            name="edit-participant-additional-time-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantAdditionalTime">Receber adicional de tempo</mat-slide-toggle>
+          <label
+            *ngIf="
+              !app.isAssistant(p) &&
+              app.editingParticipantAdditionalTime &&
+              spaceHasAdditionalTime(app.editingParticipantSpaceId)
+            "
+          >
+            Valor adicional para este participante (R$)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              name="edit-participant-additional-pay-{{ p.userId }}"
+              [(ngModel)]="app.editingParticipantAdditionalPayAmount"
+            />
+          </label>
+          <mat-card-actions class="participant-edit-actions" align="end">
+            <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
+              Cancelar
+            </button>
+            <button class="primary save-action" type="submit">Salvar</button>
+          </mat-card-actions>
+        </form>
+        <div
+          class="participant-body"
+          *ngIf="app.editingParticipantId !== p.userId"
+        >
+          <div class="participant-info-grid">
+            <div class="participant-info-item" *ngIf="app.user?.role === 'COORDENADOR'">
+              <span><app-whatsapp-icon />WhatsApp</span>
+              <a
+                *ngIf="whatsappUrl(p.user?.phone) as whatsappLink"
+                class="whatsapp-contact-link"
+                [href]="whatsappLink"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ app.formatBrazilianPhone(p.user?.phone) }}
+              </a>
+              <strong *ngIf="!whatsappUrl(p.user?.phone)">Não informado</strong>
+            </div>
+            <div class="participant-info-item">
+              <span>Assistência</span>
+              <strong>{{ app.isAssistant(p) ? "Assistente da coordenação" : "Fiscal" }}</strong>
+            </div>
+          </div>
+          <section class="participant-allocation">
+            <div class="participant-allocation-copy">
+              <span>Alocação</span>
+              <strong class="hierarchy-name">{{ app.isAssistant(p) ? app.assistantFloorLabel(assistantFor(p)) : participantAssignmentLabel(p) }}</strong>
+              <small *ngIf="!app.isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || "Não definida" }}</small>
+            </div>
+            <div class="participant-allocation-actions" *ngIf="app.canManageSelectedEvent">
+              <button
+                mat-icon-button
+                type="button"
+                *ngIf="app.isAssistant(p)"
+                class="action-icon-button edit-icon-action"
+                aria-label="Alterar unidade e andar do assistente"
+                matTooltip="Alterar unidade e andar"
+                matTooltipPosition="above"
+                (click)="editAssistantFloor(assistantFor(p))"
+              >
+                <mat-icon>edit_location_alt</mat-icon>
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                *ngIf="!app.isAssistant(p)"
+                class="action-icon-button add-icon-action"
+                [attr.aria-label]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                [matTooltip]="p.assignments?.length ? 'Editar alocação' : 'Definir alocação'"
+                matTooltipPosition="above"
+                (click)="addAssignment(p)"
+              >
+                <mat-icon>{{ p.assignments?.length ? "edit" : "person_add" }}</mat-icon>
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                *ngIf="!app.isAssistant(p) && p.assignments?.length"
+                class="action-icon-button danger-icon"
+                aria-label="Desalocar membro da equipe"
+                matTooltip="Desalocar membro da equipe"
+                matTooltipPosition="above"
+                (pointerdown)="unassignParticipantOnPointerDown($event, p)"
+                (click)="unassignParticipantOnClick($event, p)"
+              >
+                <mat-icon>person_off</mat-icon>
+              </button>
+            </div>
+          </section>
+          <div class="participant-operational-fields">
+            <div class="attendance-control" *ngIf="app.canManageSelectedEvent">
+              <span class="attendance-label">Presença</span>
+              <button
+                type="button"
+                class="attendance-toggle-button"
+                [class.is-on]="p.attendance === 'PRESENTE'"
+                [class.is-absent]="p.attendance === 'FALTOU'"
+                role="switch"
+                [attr.aria-checked]="p.attendance === 'PRESENTE'"
+                [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"
+                (click)="toggleAttendance(p)"
+              >
+                <span class="attendance-toggle-track" aria-hidden="true">
+                  <span></span>
+                </span>
+                <span class="attendance-toggle-label">{{
+                  p.attendance === "PRESENTE"
+                    ? "Presente"
+                    : p.attendance === "FALTOU"
+                      ? "Faltou"
+                      : "Não registrada"
+                }}</span>
+              </button>
+              <button
+                class="attendance-reset"
+                type="button"
+                *ngIf="p.attendance && p.attendance !== 'NAO_REGISTRADO'"
+                [attr.aria-label]="'Limpar presença de ' + (p.user?.name || 'membro da equipe')"
+                matTooltip="Limpar registro de presença"
+                (click)="changeAttendance(p, 'NAO_REGISTRADO')"
+              >
+                <mat-icon aria-hidden="true">restart_alt</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+        <mat-card-actions
+          align="end"
+          class="participant-credentials-actions"
+          *ngIf="app.user?.role === 'COORDENADOR'"
+        >
+          <button
+            mat-button
+            type="button"
+            *ngIf="app.isAssistant(p)"
+            (click)="retryCredentials(p)"
+          >
+            <mat-icon aria-hidden="true">lock_reset</mat-icon>
+            Redefinir senha
+          </button>
+        </mat-card-actions>
+      </mat-expansion-panel>
+      <p *ngIf="!app.selected.participations?.length" class="muted">
+        Nenhum membro da equipe neste evento.
+      </p>
+    </div>
+    </mat-expansion-panel>
+    </div>
+    <section class="absent-section">
+      <h4>Ausências</h4>
+      <ul class="absent-list">
+        <li class="material-list-item absent-list-item" *ngFor="let p of app.dashboard?.absent">
+          <div class="absent-item-copy">
+            <strong>{{ p.participant }}</strong>
+            <small>{{ p.event }} · {{ p.date ? (p.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }}</small>
+            <small *ngFor="let a of p.assignments">{{ a.function }} · {{ a.space }}</small>
+          </div>
+        </li>
+      </ul>
+      <p *ngIf="!app.dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
+    </section></mat-expansion-panel
+  >

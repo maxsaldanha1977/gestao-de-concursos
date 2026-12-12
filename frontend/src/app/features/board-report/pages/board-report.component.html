@@ -1,0 +1,24 @@
+<section class="event-list" *ngIf="app.user?.role === 'RESPONSAVEL_BANCA'" aria-label="Relatório por evento">
+  <p *ngIf="app.loadingBoardReports" class="loading-status" role="status">
+    <mat-spinner diameter="20" aria-hidden="true" /> Carregando relatório…
+  </p>
+  <p *ngIf="app.boardReportsLoadError" class="error" role="alert">Não foi possível carregar o relatório de presença.</p>
+  <p *ngIf="!app.loadingBoardReports && !app.boardReportsLoadError && !app.boardReports.length" class="empty">Nenhum evento vinculado à sua conta.</p>
+  @for (report of app.boardReports; track report.id) {
+    <mat-expansion-panel class="event-panel">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title">
+          <mat-icon aria-hidden="true">event</mat-icon>{{ report.name }}
+        </mat-panel-title>
+      </mat-expansion-panel-header>
+      <dl class="event-details-summary">
+        <div><dt>Banca organizadora</dt><dd>{{ report.organizer || "Não informada" }}</dd></div>
+        <div><dt>Data da prova</dt><dd>{{ report.date ? (report.date | date:"dd/MM/yyyy":"+0000") : "A definir" }}</dd></div>
+      </dl>
+      <div class="stats">
+        <article><span class="stats-label">Candidatos presentes</span><b>{{ report.present }}</b></article>
+        <article><span class="stats-label">Candidatos ausentes</span><b>{{ report.absent }}</b></article>
+      </div>
+    </mat-expansion-panel>
+  }
+</section>

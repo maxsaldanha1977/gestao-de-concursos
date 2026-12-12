@@ -1,0 +1,180 @@
+<div
+  *ngIf="app.user?.role === 'COORDENADOR'"
+  class="stats"
+>
+  <article>
+    <span class="stats-label"><mat-icon aria-hidden="true">event</mat-icon>Eventos cadastrados</span><b>{{ app.events.length }}</b>
+  </article>
+  <article>
+    <span class="stats-label"><mat-icon aria-hidden="true">schedule</mat-icon>Próximos eventos</span><b>{{ upcomingEvents.length }}</b>
+  </article>
+  <article>
+    <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos realizados</span><b>{{ completedEvents.length }}</b>
+  </article>
+  <article>
+    <span class="stats-label"><mat-icon aria-hidden="true">event_busy</mat-icon>Data a definir</span><b>{{ eventsWithoutDate.length }}</b>
+  </article>
+</div>
+<div
+  *ngIf="app.user?.role === 'PARTICIPANTE'"
+  class="stats"
+>
+  <article>
+    <span>Concursos realizados</span
+    ><b>{{ app.personal?.realizados || 0 }}</b>
+  </article>
+  <article>
+  <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos futuros</span><b>{{ app.personal?.futuros || 0 }}</b>
+  </article>
+  <article>
+    <span>Faltas</span><b>{{ app.personal?.faltas || 0 }}</b>
+  </article>
+</div>
+<section
+  class="entry-form pix-onboarding"
+  *ngIf="app.showPixOnboarding && app.profile"
+>
+  <h2>Cadastre sua chave Pix (opcional)</h2>
+  <p>
+    Ela poderá ser consultada pelo coordenador para organizar
+    pagamentos. Você pode fazer isso agora ou depois no seu perfil.
+  </p>
+  <div class="form-grid">
+    <label
+      >Tipo de chave<select
+        name="onboardingPixType"
+        [(ngModel)]="app.profileDraft.pixKeyType"
+      >
+        <option value="">Selecione</option>
+        <option value="CPF">CPF</option>
+        <option value="CNPJ">CNPJ</option>
+        <option value="EMAIL">E-mail</option>
+        <option value="TELEFONE">Telefone</option>
+        <option value="ALEATORIA">Aleatória</option>
+      </select></label
+    ><label
+      >Chave Pix<input
+        name="onboardingPixKey"
+        [(ngModel)]="app.profileDraft.pixKey"
+    /></label>
+  </div>
+  <button class="primary save-action" (click)="app.saveProfile(true)">
+    Salvar chave
+  </button>
+  <button class="quiet" (click)="app.showPixOnboarding = false">
+    Agora não
+  </button>
+</section>
+<section
+  *ngIf="
+    app.user?.role === 'COORDENADOR' &&
+    app.coordinatorAbsences.length
+  "
+  class="absence-panel"
+>
+  <div class="section-title"><h2>Faltas registradas</h2></div>
+  <article *ngFor="let a of app.coordinatorAbsences">
+    <b>{{ a.event }}</b> ·
+    {{ a.date ? (a.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }} ·
+    {{ a.participant
+    }}<small *ngFor="let d of a.assignments">
+      — {{ d.function }} · {{ d.space }}</small
+    >
+  </article>
+</section>
+<div
+  *ngIf="
+    !app.loadingEvents && !app.eventLoadError &&
+    app.user?.role === 'COORDENADOR'
+  "
+>
+  <div class="section-title">
+    <div>
+      <p class="eyebrow">AGENDA</p>
+      <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Próximos eventos</h2>
+    </div>
+    <button class="text-button" (click)="app.navigate('events')">
+      Ver todos →
+    </button>
+  </div>
+  <div class="event-grid agenda-event-grid">
+    <article
+      class="event dashboard-event"
+      *ngFor="let e of upcomingEvents.slice(0, 4)"
+    >
+      <div class="event-head">
+        <mat-icon class="event-icon" aria-hidden="true">event</mat-icon
+        ><span class="date">{{
+          e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
+        }}</span>
+      </div>
+      <h3>{{ e.name }}</h3>
+      <p>{{ e.organizer || "Banca organizadora não informada" }}</p>
+      <button class="primary" (click)="app.openEvent(e)">
+        Ver operação
+      </button>
+    </article>
+    <div *ngIf="!app.events.length" class="empty">
+      Nenhum evento cadastrado.
+    </div>
+    <div *ngIf="app.events.length && !upcomingEvents.length" class="empty">
+      Não há eventos futuros. Consulte a agenda completa.
+    </div>
+  </div>
+</div>
+<div
+  *ngIf="
+    !app.loadingEvents && !app.eventLoadError &&
+    app.user?.role === 'PARTICIPANTE'
+  "
+>
+  <div class="section-title">
+    <div>
+      <p class="eyebrow">SEUS EVENTOS</p>
+      <h2>Minhas participações</h2>
+    </div>
+  </div>
+  <div class="participation-list">
+    <article
+      class="participation-card"
+      *ngFor="let e of personalEvents"
+    >
+      <div class="participation-head">
+        <div>
+          <h3>{{ e.name }}</h3>
+          <span>{{
+            e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
+          }}</span>
+        </div>
+        <b
+          class="attendance-status"
+          [class.good]="e.attendance === 'PRESENTE'"
+          >{{
+            e.attendance === "PRESENTE"
+              ? "Presente"
+              : e.attendance === "FALTOU"
+                ? "Faltou"
+                : "Não registrado"
+          }}</b
+        >
+      </div>
+      <div
+        class="participation-assignment"
+        *ngFor="let a of e.assignments"
+      >
+        <span class="hierarchy-name"
+          >{{ a.space.venue }} · {{ a.space.building }} ·
+          {{ a.space.floor }} · {{ a.space.name }}</span
+        ><small
+          >{{ a.function
+          }}<ng-container *ngIf="a.arrivalTime">
+            · Chegada {{ app.formatBrazilianTime(a.arrivalTime) }}</ng-container
+          ></small
+        >
+      </div>
+    </article>
+    <div *ngIf="!app.personal?.events?.length" class="empty">
+      Você ainda não foi escalado em eventos.
+    </div>
+  </div>
+</div>

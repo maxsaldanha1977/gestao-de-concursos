@@ -2793,11 +2793,11 @@ mat-list.function-catalog-list {
   header,
   .side-nav,
   .welcome,
-  .content > .stats,
-  .content > .section-title,
-  .content > .event-grid,
-  .content > .operation-event-list,
-  .content > .create,
+  .content > :is(app-dashboard, app-events, app-operations) > .stats,
+  .content > :is(app-dashboard, app-events, app-operations) > .section-title,
+  .content > :is(app-dashboard, app-events, app-operations) > .event-grid,
+  .content > :is(app-dashboard, app-events, app-operations) > .operation-event-list,
+  .content > :is(app-dashboard, app-events, app-operations) > .create,
   .content > .error,
   .detail > .section-title button,
   .detail button,
@@ -3039,7 +3039,8 @@ mat-list.function-catalog-list {
   gap: 8px;
   min-width: 0;
 }
-.operations-panels > .event-panel {
+.operations-panels > .event-panel,
+.operations-panels > :is(app-team, app-structure) > .event-panel {
   margin: 0;
 }
 .event-panel .mat-expansion-panel-header {

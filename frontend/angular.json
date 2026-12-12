@@ -5,6 +5,13 @@
   "projects": {
     "gestao-concursos": {
       "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss",
+          "type": "component",
+          "standalone": true
+        }
+      },
       "root": "",
       "sourceRoot": "src",
       "architect": {
@@ -28,6 +35,9 @@
           },
           "configurations": {
             "development": {
+              "fileReplacements": [
+                { "replace": "src/environments/environment.ts", "with": "src/environments/environment.development.ts" }
+              ],
               "optimization": {
                 "scripts": false,
                 "styles": false,

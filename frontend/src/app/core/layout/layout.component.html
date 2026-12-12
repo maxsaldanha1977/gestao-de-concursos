@@ -1,0 +1,400 @@
+@if (rsvpCode !== null) {
+  <app-event-invitation [code]="rsvpCode" [rsvp]="true" />
+} @else if (invitationCode !== null) {
+  <app-event-invitation [code]="invitationCode" />
+} @else {
+  <main
+    class="shell"
+    [class.auth-shell]="!token || forcePasswordChange"
+    [class.app-shell]="token && !forcePasswordChange"
+  >
+  <header (keydown.escape)="mobileMenuOpen = false">
+    <button
+      *ngIf="token && !forcePasswordChange"
+      type="button"
+      class="mobile-menu-toggle"
+      (click)="toggleMobileMenu()"
+      [attr.aria-expanded]="mobileMenuOpen"
+      aria-controls="primary-navigation"
+      [attr.aria-label]="mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'"
+    >
+      <span class="hamburger-icon" [class.is-open]="mobileMenuOpen" aria-hidden="true">
+        <i></i><i></i><i></i>
+      </span>
+    </button>
+    <div class="brand">
+      <img
+        class="brand-logo"
+        src="/assets/logo-gestao-concursos.svg"
+        alt=""
+        width="44"
+        height="44"
+      />
+      <div>
+        <span class="h3"><strong>Gestão de Concursos</strong></span> <small>Operação e equipe</small>
+      </div>
+    </div>
+    <div class="header-session-actions">
+      <div class="session-user" *ngIf="user" [title]="user.name">
+        <mat-icon aria-hidden="true">account_circle</mat-icon>
+        <span>{{ user.name }}</span>
+      </div>
+      <button *ngIf="token" class="quiet" type="button" (click)="logout()">Sair</button>
+      <app-theme-preference />
+    </div>
+  </header>
+  <section class="login" *ngIf="!token">
+    <div class="intro">
+      <p class="eyebrow">PLATAFORMA DE OPERAÇÃO</p>
+      <h1>Organize cada etapa do concurso.</h1>
+      <p>
+        Acesse eventos, escala de equipe, materiais e indicadores em um só
+        lugar.
+      </p>
+      <p class="muted">
+        Acesso reservado para coordenadores, assistentes da coordenação e master.
+      </p>
+    </div>
+    <form (ngSubmit)="login()">
+      <h2>Entrar</h2>
+      <label
+        >E-mail<input
+          name="email"
+          autocomplete="username"
+          type="email"
+          [(ngModel)]="email"
+          required /></label
+      ><label
+        >Senha<span class="password-input-wrap"><input
+          name="password"
+          [type]="showLoginPassword ? 'text' : 'password'"
+          [(ngModel)]="password"
+          minlength="8"
+          autocomplete="current-password"
+          required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+      <button class="primary">Acessar painel</button>
+      <button class="text-button recovery-action" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
+      <p class="error" *ngIf="error" role="alert">{{ error }}</p>
+    </form>
+  </section>
+
+  <section class="login" *ngIf="token && forcePasswordChange">
+    <div class="intro">
+      <p class="eyebrow">PRIMEIRO ACESSO</p>
+      <h1>{{ user?.role === 'MASTER' ? 'Proteja o acesso master.' : 'Defina uma senha pessoal.' }}</h1>
+      <p *ngIf="user?.role === 'MASTER'">Troque o e-mail inicial e crie uma senha forte de pelo menos 12 caracteres antes de acessar o sistema.</p>
+      <p *ngIf="user?.role !== 'MASTER'">Defina uma senha pessoal para concluir o acesso.</p>
+    </div>
+    <form (ngSubmit)="user?.role === 'MASTER' ? completeMasterSetup() : changeTemporaryPassword()">
+      <h2>{{ user?.role === 'MASTER' ? 'Novas credenciais' : 'Nova senha' }}</h2>
+      <label *ngIf="user?.role === 'MASTER'">Novo e-mail de acesso<input name="masterLoginEmail" type="email" [(ngModel)]="masterLoginEmail" autocomplete="username" required /></label>
+      <label
+        >Senha (mínimo {{ user?.role === 'MASTER' ? 12 : 8 }} caracteres)<span class="password-input-wrap"><input
+          name="newPassword"
+          [type]="showNewPassword ? 'text' : 'password'"
+          [(ngModel)]="newPassword"
+          [minlength]="user?.role === 'MASTER' ? 12 : 8"
+          autocomplete="new-password"
+          required /><button class="password-visibility-toggle" type="button" (click)="showNewPassword = !showNewPassword" [attr.aria-label]="showNewPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label
+      ><label
+        >Confirme a senha<span class="password-input-wrap"><input
+          name="confirmPassword"
+          [type]="showConfirmPassword ? 'text' : 'password'"
+          [(ngModel)]="confirmPassword"
+          [minlength]="user?.role === 'MASTER' ? 12 : 8"
+          autocomplete="new-password"
+          required /><button class="password-visibility-toggle" type="button" (click)="showConfirmPassword = !showConfirmPassword" [attr.aria-label]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label
+      ><button class="primary save-action">{{ user?.role === 'MASTER' ? 'Salvar novo login e senha' : 'Salvar nova senha' }}</button>
+      <p class="error" *ngIf="error" role="alert">{{ error }}</p>
+    </form>
+  </section>
+  <div *ngIf="token && !forcePasswordChange" class="app-layout">
+    <nav
+      id="primary-navigation"
+      class="side-nav"
+      [class.mobile-open]="mobileMenuOpen"
+      aria-label="Menu principal"
+    >
+      <span class="nav-caption">MENU</span>
+      <ng-container *ngIf="user?.role === 'MASTER'">
+        <button type="button" [class.active]="activeSection === 'admin'" [attr.aria-current]="activeSection === 'admin' ? 'page' : null" (click)="navigate('admin')">
+          <mat-icon aria-hidden="true">admin_panel_settings</mat-icon> Painel master
+        </button>
+        <button type="button" [class.active]="activeSection === 'master-coordinators'" [attr.aria-current]="activeSection === 'master-coordinators' ? 'page' : null" (click)="navigate('master-coordinators')">
+          <mat-icon aria-hidden="true">groups</mat-icon> Coordenadores
+        </button>
+        <button type="button" [class.active]="activeSection === 'master-board-members'" [attr.aria-current]="activeSection === 'master-board-members' ? 'page' : null" (click)="navigate('master-board-members')">
+          <mat-icon aria-hidden="true">badge</mat-icon> Responsáveis da banca
+        </button>
+        <button type="button" [class.active]="activeSection === 'master-logs'" [attr.aria-current]="activeSection === 'master-logs' ? 'page' : null" (click)="navigate('master-logs')">
+          <mat-icon aria-hidden="true">history</mat-icon> Logs do sistema
+        </button>
+      </ng-container>
+      <button *ngIf="user?.role === 'RESPONSAVEL_BANCA'" type="button"
+        class="active" aria-current="page" (click)="navigate('board-report')">
+        <mat-icon aria-hidden="true">assessment</mat-icon> Relatório de presença
+      </button>
+      <button
+        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'dashboard'" [attr.aria-current]="activeSection === 'dashboard' ? 'page' : null"
+        (click)="navigate('dashboard')"
+      >
+        <mat-icon aria-hidden="true">space_dashboard</mat-icon> Visão geral
+      </button>
+      <button
+        *ngIf="user?.role !== 'RESPONSAVEL_BANCA'"
+        [class.active]="activeSection === 'profile'" [attr.aria-current]="activeSection === 'profile' ? 'page' : null"
+        (click)="navigate('profile')"
+      ><mat-icon aria-hidden="true">person</mat-icon> Meu perfil
+      </button>
+      <button
+        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'events'" [attr.aria-current]="activeSection === 'events' ? 'page' : null"
+        (click)="navigate('events')"
+      >
+        <mat-icon aria-hidden="true">event</mat-icon> Eventos
+      </button>
+      <button
+        *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'participants'" [attr.aria-current]="activeSection === 'participants' ? 'page' : null"
+        (click)="navigate('participants')"
+      >
+        <mat-icon aria-hidden="true">groups</mat-icon> Participantes
+      </button>
+      <button
+        *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'functions'" [attr.aria-current]="activeSection === 'functions' ? 'page' : null"
+        (click)="navigate('functions')"
+      >
+        <mat-icon aria-hidden="true">badge</mat-icon> Funções
+      </button>
+      <button
+        *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'payments'" [attr.aria-current]="activeSection === 'payments' ? 'page' : null"
+        (click)="navigate('payments')"
+      >
+        <mat-icon aria-hidden="true">payments</mat-icon> Pagamentos
+      </button>
+      <button
+        *ngIf="canOpenOperations && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'operations'" [attr.aria-current]="activeSection === 'operations' ? 'page' : null"
+        (click)="navigate('operations')"
+      >
+        <mat-icon aria-hidden="true">local_shipping</mat-icon> Operação
+      </button>
+      <ng-container *ngIf="canOpenOperations && !coordinatorAccessRestricted">
+        <span class="nav-caption crud-caption">CADASTROS DO EVENTO</span>
+        <button class="crud-nav" *ngIf="user?.role === 'COORDENADOR'"
+          [class.active]="activeSection === 'operations' && expandedPanels.notices"
+          (click)="navigateToCrud('notices')">
+          <mat-icon aria-hidden="true">campaign</mat-icon> Avisos
+        </button>
+        <button
+          class="crud-nav"
+          [class.active]="
+            activeSection === 'operations' &&
+            pendingCrudSection === 'mailbags'
+          "
+          (click)="navigateToCrud('mailbags')"
+        >
+          <mat-icon aria-hidden="true">markunread_mailbox</mat-icon> Malotes
+        </button>
+        <button
+          class="crud-nav"
+          [class.active]="
+            activeSection === 'operations' &&
+            pendingCrudSection === 'participants'
+          "
+          (click)="navigateToCrud('participants')"
+        >
+          <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+        </button>
+        <button
+          class="crud-nav"
+          [class.active]="
+            activeSection === 'operations' &&
+            pendingCrudSection === 'structure'
+          "
+          (click)="navigateToCrud('structure')"
+        >
+          <mat-icon aria-hidden="true">account_tree</mat-icon> Mapa do local
+        </button>
+        <button
+          class="crud-nav"
+          [class.active]="
+            activeSection === 'operations' &&
+            pendingCrudSection === 'checklist'
+          "
+          (click)="navigateToCrud('checklist')"
+        >
+          <mat-icon aria-hidden="true">checklist</mat-icon> Checklist
+        </button>
+      </ng-container>
+    </nav>
+
+    <section class="content">
+      <div class="welcome">
+        <div>
+          <p class="eyebrow">
+            {{
+              activeSection === "board-report" ? "BANCA ORGANIZADORA"
+                : activeSection === "dashboard"
+                ? "PAINEL DE CONTROLE"
+                : activeSection === "events"
+                  ? "AGENDA"
+                  : activeSection === "participants"
+                    ? "CADASTRO PERMANENTE"
+                    : activeSection === "functions"
+                      ? "CONFIGURAÇÃO GERAL"
+                  : activeSection === "profile"
+                    ? (user?.role === "MASTER" ? "PERFIL MASTER" : "DADOS DA CONTA")
+                : activeSection === "payments"
+                      ? "FINANCEIRO"
+                      : (activeSection === "admin" || activeSection === "master-coordinators" || activeSection === "master-board-members" || activeSection === "master-logs")
+                        ? "ADMINISTRAÇÃO DO SISTEMA"
+                        : "GESTÃO OPERACIONAL"
+            }}
+          </p>
+          <h1>
+            <mat-icon
+              *ngIf="activeSection === 'events'"
+              class="event-heading-icon"
+              aria-hidden="true"
+              >event</mat-icon
+            >
+            <mat-icon
+              *ngIf="activeSection === 'payments'"
+              class="payment-heading-icon"
+              aria-hidden="true"
+              >payments</mat-icon
+            >
+            <mat-icon
+              *ngIf="activeSection === 'functions'"
+              class="operation-heading-icon"
+              aria-hidden="true"
+              >badge</mat-icon
+            >
+            <mat-icon
+              *ngIf="activeSection === 'operations'"
+              class="operation-heading-icon"
+              aria-hidden="true"
+              >local_shipping</mat-icon
+            >
+            <mat-icon
+              *ngIf="activeSection === 'profile'"
+              class="profile-heading-icon"
+              aria-hidden="true"
+              >person</mat-icon
+            >
+            {{
+              activeSection === "board-report" ? "Relatório de presença"
+                : activeSection === "dashboard"
+                ? "Olá, " + user?.name
+                : activeSection === "events"
+                  ? "Eventos"
+                  : activeSection === "participants"
+                    ? "Participantes"
+                  : activeSection === "functions"
+                    ? "Funções"
+                  : activeSection === "profile"
+                    ? "Meu perfil"
+                    : activeSection === "payments"
+                      ? "Pagamentos"
+                      : activeSection === "admin"
+                        ? "Painel master"
+                        : activeSection === "master-coordinators"
+                          ? "Coordenadores"
+                          : activeSection === "master-board-members"
+                            ? "Responsáveis da banca"
+                            : activeSection === "master-logs"
+                              ? "Logs do sistema"
+                            : "Operação"
+            }}
+          </h1>
+          <p>
+            {{
+              activeSection === "board-report" ? "Acompanhe os totais de candidatos presentes e ausentes nos seus eventos."
+                : activeSection === "dashboard"
+                ? "Resumo e próximos eventos."
+                : activeSection === "events"
+                  ? "Consulte e gerencie os concursos cadastrados."
+                  : activeSection === "participants"
+                    ? "Consulte o cadastro geral e gerencie sua lista de participantes."
+                  : activeSection === "functions"
+                    ? "Cadastre funções uma vez e defina o valor de cada uma separadamente em cada evento."
+                  : activeSection === "profile"
+                    ? (user?.role === "MASTER" ? "Atualize seu nome e suas credenciais de acesso." : "Atualize seus dados e sua chave Pix.")
+                    : activeSection === "payments"
+                      ? "Acompanhe valores previstos e pagamentos por evento."
+                      : activeSection === "admin"
+                        ? "Configure o número de envio de senhas provisórias pelo WhatsApp."
+                        : activeSection === "master-coordinators"
+                          ? "Gerencie os cadastros, acessos e cobranças dos coordenadores."
+                          : activeSection === "master-board-members"
+                            ? "Cadastre as contas que os coordenadores poderão vincular aos eventos."
+                            : activeSection === "master-logs"
+                              ? "Consulte os registros de auditoria do sistema."
+                            : "Escolha um evento para acompanhar espaços, equipes, malotes, e checklist."
+            }}
+          </p>
+        </div>
+        <button
+          mat-icon-button
+          class="action-icon-button add-icon-action"
+          *ngIf="user?.role === 'COORDENADOR' && activeSection === 'events'"
+          (click)="beginCreateEvent()"
+          aria-label="Criar novo evento"
+          matTooltip="Criar novo evento"
+          matTooltipPosition="above"
+        >
+          <mat-icon>event</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          class="action-icon-button add-icon-action"
+          *ngIf="user?.role === 'COORDENADOR' && activeSection === 'participants'"
+          (click)="addRosterParticipant()"
+          aria-label="Adicionar participante à lista"
+          matTooltip="Adicionar participante à lista"
+          matTooltipPosition="above"
+        >
+          <mat-icon>person_add</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          class="action-icon-button add-icon-action"
+          type="button"
+          *ngIf="user?.role === 'MASTER' && activeSection === 'master-coordinators'"
+          (click)="createCoordinator()"
+          aria-label="Cadastrar coordenador"
+          matTooltip="Cadastrar coordenador"
+          matTooltipPosition="above"
+        >
+          <mat-icon aria-hidden="true">person_add</mat-icon>
+        </button>
+        <button mat-icon-button type="button" class="action-icon-button add-icon-action"
+          *ngIf="user?.role === 'MASTER' && activeSection === 'master-board-members'"
+          (click)="createMasterBoardMember()" aria-label="Cadastrar responsável da banca"
+          matTooltip="Cadastrar responsável da banca" matTooltipPosition="above">
+          <mat-icon aria-hidden="true">person_add</mat-icon>
+        </button>
+      </div>
+
+      <div *ngIf="loadingEvents" class="empty loading-status" role="status">
+          <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+          Carregando eventos…
+        </div>
+      <div *ngIf="eventLoadError" class="empty roster-search-empty">
+        <span class="error" role="alert">Não foi possível carregar os eventos.</span>
+        <button type="button" class="secondary-action" (click)="load()">Tentar novamente</button>
+      </div>
+
+      @if (openingPage) {
+        <p role="status">Carregando…</p>
+      }
+      <router-outlet />
+      <p class="error" *ngIf="error" role="alert">{{ error }}</p>
+    </section>
+  </div>
+  </main>
+}

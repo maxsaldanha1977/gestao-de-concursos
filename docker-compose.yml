@@ -18,7 +18,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     working_dir: /app
-    command: sh -c "npm ci && npx prisma generate && npx prisma db execute --schema prisma/schema.prisma --file prisma/hierarchy-upgrade.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261211103000_add_whatsapp_settings/migration.sql && npx prisma db push && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-spaces.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-participants.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-functions.sql && node prisma/backfill-sectors.cjs && npm run start:dev"
+    command: sh -c "sh /install-dependencies.sh prisma && npx prisma generate && npx prisma db execute --schema prisma/schema.prisma --file prisma/hierarchy-upgrade.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261211103000_add_whatsapp_settings/migration.sql && npx prisma db push && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-spaces.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-participants.sql && npx prisma db execute --schema prisma/schema.prisma --file prisma/backfill-coordinator-functions.sql && node prisma/backfill-sectors.cjs && npm run start:dev"
     environment:
       DATABASE_URL: postgresql://concursos:concursos@database:5432/concursos?schema=public
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET com uma chave aleatória de pelo menos 32 caracteres no .env}
@@ -50,6 +50,7 @@ services:
       start_period: 20s
     volumes:
       - ./backend:/app
+      - ./install-dependencies.sh:/install-dependencies.sh:ro
       - backend-node-modules:/app/node_modules
     depends_on:
       database:
@@ -130,7 +131,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     working_dir: /app
-    command: sh -c "npm ci && npm start -- --port 4200"
+    command: sh -c "sh /install-dependencies.sh ng && npm start -- --port 4200"
     ports: ["4200:4200"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -140,6 +141,7 @@ services:
       start_period: 90s
     volumes:
       - ./frontend:/app
+      - ./install-dependencies.sh:/install-dependencies.sh:ro
       - frontend-node-modules:/app/node_modules
     depends_on:
       backend:

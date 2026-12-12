@@ -1,0 +1,8 @@
+.whatsapp-settings { display: grid; gap: 12px; max-width: 640px; }
+.whatsapp-settings p { margin: 0; }
+.whatsapp-settings form { display: grid; gap: 10px; }
+.whatsapp-settings label { margin: 0; }
+.whatsapp-settings-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.whatsapp-pairing { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.whatsapp-pairing img { max-width: 100%; height: auto; border-radius: 8px; background: white; }
+.whatsapp-pairing p { flex: 1 1 190px; }

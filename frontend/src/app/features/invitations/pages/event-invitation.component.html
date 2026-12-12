@@ -1,0 +1,46 @@
+<main class="shell">
+  <header>
+    <div class="brand">
+      <img class="brand-logo" src="/assets/logo-gestao-concursos.svg" alt="" />
+      <strong>Gestão de Concursos</strong>
+    </div>
+    <app-theme-preference />
+  </header>
+  <section class="detail invitation-content" aria-labelledby="invitation-title">
+    <h1 id="invitation-title">{{ rsvp() ? "Confirme sua presença" : "Convite para concurso" }}</h1>
+    @if (loading()) {
+      <p class="loading-status" role="status">
+        <mat-spinner diameter="20" aria-hidden="true" />
+        Carregando…
+      </p>
+    } @else if (invitation(); as details) {
+      <h2>{{ details.event.name }}</h2>
+      @if (details.event.date) {
+        <p>{{ details.event.date | date: "dd/MM/yyyy" : "+0000" }}</p>
+      }
+      @if (rsvp()) {
+        @if (declined()) {
+          <p role="status">Você informou que não comparecerá. Seu vínculo com este evento foi removido.</p>
+        } @else if (details.confirmed) {
+          <p role="status">Presença confirmada.</p>
+        } @else {
+          <p>Você comparecerá ao evento? Se optar por não comparecer, seu vínculo com o evento será removido.</p>
+          <div class="response-actions">
+            <button type="button" class="primary" [disabled]="confirming()" (click)="confirm()">Confirmo</button>
+            <button type="button" class="secondary-action" [disabled]="confirming()" (click)="confirm(false)">Não comparecerei</button>
+          </div>
+        }
+      } @else if (details.confirmed) {
+        <p role="status">Convite confirmado. O coordenador deste evento já pode acessar os dados do seu cadastro para organizar a sua participação.</p>
+      } @else {
+        <p>Ao confirmar, você disponibiliza ao coordenador deste evento o nome, CPF, e-mail, telefone e chave Pix que constam no seu cadastro.</p>
+        <button type="button" class="primary" [disabled]="confirming()" (click)="confirm()">
+          {{ confirming() ? "Confirmando…" : "Confirmar participação" }}
+        </button>
+      }
+    }
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  </section>
+</main>

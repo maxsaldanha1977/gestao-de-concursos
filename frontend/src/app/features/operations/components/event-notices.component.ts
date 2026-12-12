@@ -1,5 +1,4 @@
 import { CommonModule } from "@angular/common";
-import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
@@ -7,153 +6,17 @@ import { MatListModule } from "@angular/material/list";
 import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 
-type NoticeType = "payment" | "training" | "rsvp";
-type NoticeMessages = Record<NoticeType, string>;
-type Audience = "one" | "selected" | "all";
-interface TeamMember {
-  userId: string;
-  user?: { name?: string };
-}
-interface NoticeResult {
-  userId: string;
-  name: string;
-  sent: boolean;
-  reason?: string;
-}
+import type { NoticeType, NoticeMessages, Audience, TeamMember, NoticeResult } from "../models/operations.model";
+import { NoticesService } from "../services/notices.service";
 
 @Component({
   selector: "app-event-notices",
   standalone: true,
   imports: [CommonModule, FormsModule, MatButtonModule, MatListModule],
-  template: `
-    <section class="notice-settings" aria-label="Lembrete automático de presença">
-      <h3>Lembrete de Confirmação de Presença</h3>
-      <p>O sistema solicita a confirmação pelo WhatsApp antes da primeira data de prova.</p>
-      <form class="notice-settings-form" (ngSubmit)="saveSettings()">
-        <label>
-          Antecedência (dias corridos)
-          <input name="leadDays" type="number" min="1" max="2147483647" step="1"
-            [(ngModel)]="leadDays" placeholder="2" />
-        </label>
-        <button mat-button type="submit" class="secondary-action" [disabled]="saving">Salvar antecedência</button>
-      </form>
-      <p *ngIf="settingsMessage" role="status">{{ settingsMessage }}</p>
-      <p *ngIf="settingsError" class="error" role="alert">{{ settingsError }}</p>
-    </section>
-
-    <section class="notice-composer" aria-label="Mensagens dos avisos">
-      <h3>Mensagens dos avisos</h3>
-      <p *ngIf="loadingMessages" role="status">Carregando mensagens…</p>
-      <p *ngIf="messagesError" class="error" role="alert">{{ messagesError }}</p>
-      @if (messages; as drafts) {
-        <form (ngSubmit)="saveMessages()">
-          <label>
-            Tipo de aviso
-            <select name="noticeType" [(ngModel)]="type" (ngModelChange)="clearFeedback()">
-              <option value="payment">Pagamento efetuado</option>
-              <option value="training">Treinamento online</option>
-              <option value="rsvp">Confirmar presença</option>
-            </select>
-          </label>
-          <label>
-            Mensagem
-            <textarea name="noticeMessage" rows="4" maxlength="2000" required
-              [(ngModel)]="drafts[type]" (ngModelChange)="messagesStatus = ''"></textarea>
-          </label>
-          <p class="muted">{{ messagePlaceholders }}</p>
-          <div class="notice-preview">
-            <strong>Prévia</strong>
-            <p>{{ messagePreview }}</p>
-          </div>
-          <div class="notice-actions">
-            <button type="submit" class="secondary-action" [disabled]="savingMessages || !messagesDirty">Salvar mensagens</button>
-          </div>
-        </form>
-      }
-      <p *ngIf="messagesStatus" role="status">{{ messagesStatus }}</p>
-    </section>
-
-    @if (type === "payment") {
-      <p class="muted">O aviso de pagamento é enviado automaticamente pelo WhatsApp quando o pagamento é confirmado.</p>
-    } @else if (messages) {
-      <section class="notice-composer" aria-label="Envio de avisos">
-        <h3>Enviar aviso por WhatsApp</h3>
-        <form (ngSubmit)="sendNotice()">
-          <label>
-            Destinatários
-            <select name="audience" [(ngModel)]="audience" (ngModelChange)="clearFeedback()">
-              <option value="one">Individual</option>
-              <option value="selected">Selecionados</option>
-              <option value="all">Toda a equipe</option>
-            </select>
-          </label>
-          @if (type === "training" && (!onlineTraining || !trainingLink)) {
-            <p class="muted">Ative o treinamento online e salve o link na edição do evento.</p>
-          }
-          <p class="muted" *ngIf="messages[type] !== savedMessages?.[type]">Salve a mensagem antes de enviar.</p>
-          @if (audience === "one") {
-            <label>
-              Membro da equipe
-              <select name="recipient" [(ngModel)]="recipient">
-                <option value="">Selecione</option>
-                @for (member of sortedMembers; track member.userId) {
-                  <option [value]="member.userId">{{ member.user?.name || "Membro da equipe" }}</option>
-                }
-              </select>
-            </label>
-          } @else if (audience === "selected") {
-            <fieldset>
-              <legend>Membros da equipe</legend>
-              <mat-list>
-                @for (member of sortedMembers; track member.userId) {
-                  <mat-list-item>
-                    <label class="notice-recipient">
-                      <input type="checkbox" [checked]="selectedIds.has(member.userId)"
-                        (change)="toggleRecipient(member.userId, $any($event.target).checked)" />
-                      {{ member.user?.name || "Membro da equipe" }}
-                    </label>
-                  </mat-list-item>
-                }
-              </mat-list>
-            </fieldset>
-          } @else {
-            <p class="muted">{{ members.length }} {{ members.length === 1 ? "membro da equipe" : "membros da equipe" }}</p>
-          }
-
-          <div class="notice-actions">
-            <button type="submit" class="primary" [disabled]="!canSend"> {{ sending ? "Enviando…" : "Enviar aviso" }}</button>
-          </div>
-        </form>
-
-        <p *ngIf="!members.length" class="muted">Este evento ainda não tem equipe.</p>
-        <p *ngIf="error" class="error" role="alert">{{ error }}</p>
-        @if (results.length) {
-          <p role="status">{{ sentCount }} de {{ results.length }} avisos enviados.</p>
-          <ul *ngIf="sentCount < results.length">
-            @for (result of results; track result.userId) {
-              <li *ngIf="!result.sent">{{ result.name }} · {{ result.reason }}</li>
-            }
-          </ul>
-        }
-      </section>
-    }
-  `,
-  styles: [`
-    :host { display: grid; gap: 18px; }
-    .notice-settings, .notice-composer, .notice-composer form { display: grid; gap: 10px; }
-    h3, p, label { margin: 0; }
-    .notice-settings-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-    fieldset { min-width: 0; border: 1px solid var(--color-divider); border-radius: 8px; }
-    fieldset mat-list { max-height: 280px; overflow: auto; }
-    .notice-recipient { display: flex; align-items: center; gap: 10px; }
-    .notice-actions { display: flex; justify-content: flex-end; }
-    .notice-preview { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--color-surface-subtle); }
-    .notice-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }
-  `],
+  templateUrl: "./event-notices.component.html",
+  styleUrl: "./event-notices.component.scss",
 })
 export class EventNoticesComponent implements OnChanges {
-  @Input({ required: true }) api!: string;
-  @Input({ required: true }) token!: string;
   @Input({ required: true }) eventId!: string;
   @Input() members: TeamMember[] = [];
   @Input() eventName = "";
@@ -164,7 +27,7 @@ export class EventNoticesComponent implements OnChanges {
   @Output() leadDaysSaved = new EventEmitter<number>();
   @Output() rsvpSent = new EventEmitter<void>();
 
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(NoticesService);
   readonly messagePlaceholders = "Use {{nome}}, {{evento}} e {{coordenador}} para inserir o nome da pessoa, do evento e do coordenador responsável.";
   type: NoticeType = "payment";
   audience: Audience = "one";
@@ -203,7 +66,7 @@ export class EventNoticesComponent implements OnChanges {
     this.messagesStatus = "";
     this.messagesError = "";
     this.loadingMessages = true;
-    this.http.get<NoticeMessages>(`${this.endpoint}/messages`, { headers: this.headers }).subscribe({
+    this.api.messages(this.eventId).subscribe({
       next: (messages) => {
         if (this.eventId !== eventId) return;
         this.savedMessages = messages;
@@ -250,7 +113,7 @@ export class EventNoticesComponent implements OnChanges {
     }
     this.savingMessages = true;
     const submitted = { ...draft };
-    this.http.put<NoticeMessages>(`${this.endpoint}/messages`, submitted, { headers: this.headers })
+    this.api.saveMessages(this.eventId, submitted)
       .pipe(finalize(() => (this.savingMessages = false)))
       .subscribe({
         next: (messages) => {
@@ -291,14 +154,6 @@ export class EventNoticesComponent implements OnChanges {
       (this.type !== "training" || !!(this.onlineTraining && this.trainingLink));
   }
 
-  private get endpoint() {
-    return `${this.api}/events/${this.eventId}/notices`;
-  }
-
-  private get headers() {
-    return new HttpHeaders({ Authorization: `Bearer ${this.token}` });
-  }
-
   toggleRecipient(id: string, checked: boolean) {
     if (checked) this.selectedIds.add(id);
     else this.selectedIds.delete(id);
@@ -320,7 +175,7 @@ export class EventNoticesComponent implements OnChanges {
     }
     const eventId = this.eventId;
     this.saving = true;
-    this.http.put<{ rsvpLeadDays: number }>(`${this.endpoint}/reminder`, { rsvpLeadDays: leadDays }, { headers: this.headers })
+    this.api.reminder(this.eventId, leadDays)
       .pipe(finalize(() => (this.saving = false)))
       .subscribe({
         next: (settings) => {
@@ -351,7 +206,7 @@ export class EventNoticesComponent implements OnChanges {
     }
     this.clearFeedback();
     this.sending = true;
-    this.http.post<{ results: NoticeResult[] }>(this.endpoint, { type, all, participantIds }, { headers: this.headers })
+    this.api.send(this.eventId, { type, all, participantIds })
       .pipe(finalize(() => (this.sending = false)))
       .subscribe({
         next: ({ results }) => {
