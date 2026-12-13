@@ -1,3 +1,5 @@
+import { rawValue } from "../../../shared/input-mask";
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ParticipantsService } from "../services/participants.service";
 import { Component, inject } from "@angular/core";
@@ -16,6 +18,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   selector: "app-participants",
   standalone: true,
   imports: [
+    InputMaskDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -161,8 +164,8 @@ export class ParticipantsComponent {
           name: this.app.editingRosterParticipantName.trim(),
           email: this.app.editingRosterParticipantEmail.trim(),
           cpf: this.app.cpfDigits(this.app.editingRosterParticipantCpf),
-          phone: this.app.editingRosterParticipantPhone.trim(),
-          pixKey: this.app.editingRosterParticipantPixKey.trim(),
+          phone: this.app.phoneDigits(this.app.editingRosterParticipantPhone),
+          pixKey: rawValue(this.app.editingRosterParticipantPixKey.trim(), this.app.editingRosterParticipantPixKeyType),
           pixKeyType: this.app.editingRosterParticipantPixKeyType,
         })
       .subscribe({

@@ -1,5 +1,5 @@
 <div
-  *ngIf="app.user?.role === 'COORDENADOR'"
+  *ngIf="app.user?.role === 'COORDENADOR' && !app.loadingEvents && !app.eventLoadError"
   class="stats"
 >
   <article>
@@ -16,7 +16,7 @@
   </article>
 </div>
 <div
-  *ngIf="app.user?.role === 'PARTICIPANTE'"
+  *ngIf="app.user?.role === 'PARTICIPANTE' && app.personal && !app.loadingEvents && !app.eventLoadError"
   class="stats"
 >
   <article>
@@ -55,7 +55,7 @@
     ><label
       >Chave Pix<input
         name="onboardingPixKey"
-        [(ngModel)]="app.profileDraft.pixKey"
+        [appMask]="app.profileDraft.pixKeyType" [(ngModel)]="app.profileDraft.pixKey"
     /></label>
   </div>
   <button class="primary save-action" (click)="app.saveProfile(true)">
@@ -107,12 +107,12 @@
         ><span class="date">{{
           e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
         }}</span>
+        <button class="primary" (click)="app.openEvent(e)">
+          Ver operação
+        </button>
       </div>
       <h3>{{ e.name }}</h3>
       <p>{{ e.organizer || "Banca organizadora não informada" }}</p>
-      <button class="primary" (click)="app.openEvent(e)">
-        Ver operação
-      </button>
     </article>
     <div *ngIf="!app.events.length" class="empty">
       Nenhum evento cadastrado.

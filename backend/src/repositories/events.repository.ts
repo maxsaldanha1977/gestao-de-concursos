@@ -89,6 +89,9 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
         },
       },
       checklist: true,
+      mailbags: { select: { checks: { select: { stage: true } } } },
+      coordinationPhases: { orderBy: [{ position: "asc" }, { id: "asc" }] },
+      coordinationSteps: { orderBy: [{ createdAt: "asc" }, { key: "asc" }] },
       functions: {
         include: { coordinatorFunction: true },
       },

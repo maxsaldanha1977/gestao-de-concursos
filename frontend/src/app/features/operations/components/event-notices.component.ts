@@ -25,7 +25,7 @@ export class EventNoticesComponent implements OnChanges {
   @Input() trainingLink?: string;
   @Input() savedLeadDays?: number;
   @Output() leadDaysSaved = new EventEmitter<number>();
-  @Output() rsvpSent = new EventEmitter<void>();
+  @Output() noticeProcessed = new EventEmitter<void>();
 
   private readonly api = inject(NoticesService);
   readonly messagePlaceholders = "Use {{nome}}, {{evento}} e {{coordenador}} para inserir o nome da pessoa, do evento e do coordenador responsável.";
@@ -76,7 +76,7 @@ export class EventNoticesComponent implements OnChanges {
       error: () => {
         if (this.eventId !== eventId) return;
         this.loadingMessages = false;
-        this.messagesError = "Não foi possível carregar as mensagens.";
+        void Swal.fire({ icon: "error", title: "Não foi possível carregar as mensagens.", confirmButtonText: "Entendi" });
       },
     });
   }
@@ -212,7 +212,7 @@ export class EventNoticesComponent implements OnChanges {
         next: ({ results }) => {
           if (this.eventId !== eventId) return;
           this.results = results;
-          if (type === "rsvp" && this.sentCount) this.rsvpSent.emit();
+          this.noticeProcessed.emit();
         },
         error: (error) => {
           if (this.eventId === eventId) this.error = error.error?.message || "Não foi possível enviar os avisos.";

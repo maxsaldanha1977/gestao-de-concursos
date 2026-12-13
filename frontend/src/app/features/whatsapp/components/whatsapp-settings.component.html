@@ -10,7 +10,7 @@
   @if (settings(); as config) {
     <p role="status"><strong>{{ statuses[config.connection] }}</strong></p>
     @if (!master()) {
-      <p>WhatsApp pessoal: {{ config.personalPhone || "Não informado" }}</p>
+      <p>WhatsApp pessoal: {{ formatValue(config.personalPhone || "", 'PHONE') || "Não informado" }}</p>
     }
     @if (master()) {
       <p>Este número envia senhas provisórias a coordenadores e responsáveis da banca.</p>
@@ -20,7 +20,7 @@
     <form [formGroup]="phoneForm" (ngSubmit)="phoneForm.valid && pair()">
       <label>
         Número de envio
-        <input name="senderPhone" type="tel" autocomplete="tel" maxlength="30"
+        <input name="senderPhone" type="tel" appMask="PHONE" autocomplete="tel" maxlength="30"
           placeholder="+55 21 99999-9999" formControlName="senderPhone" required />
       </label>
       <div class="whatsapp-settings-actions">
@@ -60,7 +60,5 @@
     } @else if (!config.publicUrlReady) {
       <p class="muted">O administrador precisa configurar o endereço público antes do envio de convites.</p>
     }
-  } @else if (!loading()) {
-    <button class="secondary-action" type="button" (click)="refresh()">Tentar novamente</button>
   }
 </section>

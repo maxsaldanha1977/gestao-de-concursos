@@ -82,3 +82,11 @@ export function updateManyParticipationForSend(
     data: { rsvpSentFor: new Date(day!) },
   });
 }
+
+export function recordNoticeResult(db: Prisma.TransactionClient, eventId: string, type: string, sent: number, total: number) {
+  return db.event.update({
+    where: { id: eventId },
+    data: { lastNoticeResult: { type, sent, total } },
+    select: { id: true },
+  });
+}

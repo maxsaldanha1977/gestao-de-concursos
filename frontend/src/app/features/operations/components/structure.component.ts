@@ -1,3 +1,5 @@
+import { countReportAlert } from "../models/room-counts";
+import { roomCountError, roomOccupancy } from "../models/room-counts";
 import { firstValueFrom, type Observable } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
@@ -292,21 +294,7 @@ export class StructureComponent {
     ).size;
   }
 
-  spaceStudentOccupancy(space: any) {
-    return (
-      Number(space.studentsPresent || 0) +
-      Number(space.studentsAbsent || 0) +
-      Number(space.studentsIncluded || 0) -
-      Number(space.studentsTransferred || 0)
-    );
-  }
-
-  spaceCapacityExceeded(space: any) {
-    return (
-      Number(space.studentCapacity || 0) > 0 &&
-      this.spaceStudentOccupancy(space) > Number(space.studentCapacity)
-    );
-  }
+  readonly spaceStudentOccupancy = roomOccupancy;
 
   buildingAllocationSummary(building: any) {
     const spaces = (building.floors || []).flatMap((floor: any) =>
@@ -637,7 +625,7 @@ export class StructureComponent {
       },
       {
         name: "studentCapacity",
-        label: "Capacidade de alunos",
+        label: "Total inicial de candidatos",
         type: "number",
         min: 0,
         step: 1,
@@ -743,7 +731,7 @@ export class StructureComponent {
       .map(
         (space: any) => `<tr>
           <th scope="row">${this.app.escapePopupHtml(space.name)}</th>
-          <td class="number">${Number(space.studentCapacity || 0) || "—"}</td>
+          <td class="number">${Number(space.studentCapacity || 0)}</td>
           ${countFields
             .map(
               ({ key }) => `<td>
@@ -759,22 +747,25 @@ export class StructureComponent {
               </td>`,
             )
             .join("")}
+          <td class="number"><output aria-live="polite">${roomOccupancy(space)}</output></td>
         </tr>`,
       )
       .join("");
     const result = await Swal.fire<any>({
       title: `Registrar Quantitativo - ${this.app.escapePopupHtml(floor.name)}`,
-      html: `<p class="room-count-hint">Informe os quantitativos de cada sala. Total considerado: presentes + ausentes + incluídos − transferidos.</p>
+      html: `<p class="room-count-hint">Presentes + ausentes devem somar o total inicial da sala. Total final = total inicial + inclusões − transferências.</p>
+        <p class="room-count-hint">Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais.</p>
         <div class="room-count-table-wrap">
           <table class="room-count-table">
             <thead>
               <tr>
                 <th scope="col">Sala</th>
-                <th scope="col">Capacidade</th>
+                <th scope="col">Total inicial</th>
                 <th scope="col">Presentes</th>
                 <th scope="col">Ausentes</th>
                 <th scope="col">Incluídos</th>
                 <th scope="col">Transferidos</th>
+                <th scope="col">Total final</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -789,12 +780,17 @@ export class StructureComponent {
       confirmButtonText: "Salvar quantitativos",
       cancelButtonText: "Cancelar",
       focusConfirm: false,
-      didOpen: () =>
-        document
-          .querySelector<HTMLInputElement>(
-            ".floor-room-count-popup .room-count-input",
-          )
-          ?.focus(),
+      didOpen: (popup) => {
+        popup.querySelectorAll("tbody tr").forEach((row) => {
+          const inputs = row.querySelectorAll<HTMLInputElement>(".room-count-input");
+          const output = row.querySelector("output");
+          row.addEventListener("input", () => {
+            const counts = Object.fromEntries(countFields.map(({ key }, i) => [key, Number(inputs[i].value)]));
+            if (output) output.value = String(roomOccupancy(counts));
+          });
+        });
+        popup.querySelector<HTMLInputElement>(".room-count-input")?.focus();
+      },
       preConfirm: () => {
         const entries: any[] = [];
         for (const space of rooms) {
@@ -805,6 +801,7 @@ export class StructureComponent {
             ) as HTMLInputElement | null;
             const value = Number(input?.value.trim() || 0);
             if (
+              input?.validity.badInput ||
               !Number.isSafeInteger(value) ||
               value < 0 ||
               value > 2147483647
@@ -816,16 +813,9 @@ export class StructureComponent {
             }
             counts[field.key] = value;
           }
-          if (
-            counts["studentsPresent"] +
-              counts["studentsAbsent"] +
-              counts["studentsIncluded"] -
-              counts["studentsTransferred"] <
-            0
-          ) {
-            Swal.showValidationMessage(
-              `Em ${this.app.escapePopupHtml(space.name)}, transferidos não pode superar o total de alunos.`,
-            );
+          const error = roomCountError(Number(space.studentCapacity ?? 0), counts);
+          if (error) {
+            Swal.showValidationMessage(`Em ${this.app.escapePopupHtml(space.name)}, ${error}`);
             return false;
           }
           entries.push({ spaceId: space.id, ...counts });
@@ -836,7 +826,7 @@ export class StructureComponent {
     if (!result.isConfirmed || !Array.isArray(result.value)) return;
     this.operationsApi.registerFloorRoomStudentCounts(this.app.selected.id, floor.id, { rooms: result.value })
       .subscribe({
-        next: (updatedRooms) => {
+        next: ({ rooms: updatedRooms, report }) => {
           const roomById = new Map(
             updatedRooms.map((space) => [space.id, space]),
           );
@@ -844,11 +834,27 @@ export class StructureComponent {
             const updated = roomById.get(space.id);
             if (updated) Object.assign(space, updated);
           }
+          this.app.selected.venues = [...this.app.selected.venues];
           this.app.refreshSelectedEvent();
-          this.app.successAlert(
-            "Quantitativos registrados",
-            `Os dados das ${rooms.length} salas do andar ${floor.name} foram atualizados.`,
-          );
+          const alert = countReportAlert(report);
+          const pdf = report.pdf;
+          if (!pdf) {
+            const text = pdf === null ? alert.text + " Não foi possível gerar o PDF." : alert.text;
+            void Swal.fire({ ...alert, text, confirmButtonText: "OK" });
+            return;
+          }
+          const link = document.createElement("a");
+          link.href = `data:application/pdf;base64,${pdf}`;
+          link.download = `relatorio-presenca-${Date.now()}.pdf`;
+          link.click();
+          void Swal.fire({
+            ...alert,
+            confirmButtonText: "OK",
+            showDenyButton: true,
+            denyButtonText: "Baixar PDF",
+            denyButtonColor: "#006e69",
+            preDeny: () => { link.click(); return false; },
+          });
         },
         error: (error) =>
           this.app.showError(
@@ -998,7 +1004,7 @@ export class StructureComponent {
       .map(
         (room: any) => `<tr>
           <td>${this.app.escapePopupHtml(room.location)}</td>
-          <td class="number">${Number(room.studentCapacity || 0) || "—"}</td>
+          <td class="number">${Number(room.studentCapacity || 0)}</td>
           <td class="number">${Number(room.studentsPresent || 0)}</td>
           <td class="number">${Number(room.studentsAbsent || 0)}</td>
           <td class="number">${Number(room.studentsIncluded || 0)}</td>
@@ -1039,7 +1045,7 @@ export class StructureComponent {
           <h1>Relatório de alunos por sala</h1>
           <p class="subtitle">${eventName} · Data: ${this.app.escapePopupHtml(eventDate)}</p>
           <section class="totals">
-            <div class="total">Capacidade total<strong>${totals.studentCapacity}</strong></div>
+            <div class="total">Total inicial<strong>${totals.studentCapacity}</strong></div>
             <div class="total">Presentes<strong>${totals.studentsPresent}</strong></div>
             <div class="total">Ausentes<strong>${totals.studentsAbsent}</strong></div>
             <div class="total">Incluídos<strong>${totals.studentsIncluded}</strong></div>
@@ -1049,7 +1055,7 @@ export class StructureComponent {
             <thead>
               <tr>
                 <th>Sala / localização</th>
-                <th>Capacidade</th>
+                <th>Total inicial</th>
                 <th>Presentes</th>
                 <th>Ausentes</th>
                 <th>Incluídos</th>

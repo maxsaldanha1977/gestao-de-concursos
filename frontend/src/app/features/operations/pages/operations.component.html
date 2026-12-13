@@ -75,14 +75,89 @@
     </article>
     <article>
       <span class="stats-label"
-        ><mat-icon aria-hidden="true">checklist</mat-icon>Checklist concluído</span
+        ><mat-icon aria-hidden="true">checklist</mat-icon>Materiais conferidos</span
       ><b
         >{{ app.dashboard?.checklist?.checked || 0 }} /
         {{ app.dashboard?.checklist?.total || 0 }}</b
       >
     </article>
   </div>
+  <ng-template #checkItem let-i>
+    <form
+      class="checklist-edit"
+      *ngIf="app.editingChecklistId === i.id"
+      (ngSubmit)="saveChecklistItem(i)"
+    >
+      <label
+        >Descrição<input
+          name="edit-check-desc-{{ i.id }}"
+          [(ngModel)]="app.editingChecklistDescription"
+          required /></label
+      ><label
+        >Quantidade<input
+          name="edit-check-qty-{{ i.id }}"
+          type="number"
+          min="1"
+          [(ngModel)]="app.editingChecklistQuantity"
+          required /></label
+      ><button mat-button class="save-action" type="submit">Salvar</button
+      ><button
+        mat-button
+        class="cancel-action"
+        type="button"
+        (click)="cancelChecklistEdit()"
+      >
+        Cancelar
+      </button>
+    </form>
+    <ng-container *ngIf="app.editingChecklistId !== i.id"
+      >
+      <mat-slide-toggle
+        [checked]="i.checked"
+        [disabled]="app.checklistSaving.has(i.id)"
+        (change)="$event.source.checked = i.checked; toggleItem(i)"
+      >
+        {{ i.description }} <small>× {{ i.quantity }}</small>
+      </mat-slide-toggle>
+      <div
+        class="participant-actions"
+        *ngIf="app.canManageSelectedEvent"
+      >
+        <button
+          mat-icon-button
+          type="button"
+          aria-label="Editar material"
+          matTooltip="Editar item"
+          matTooltipPosition="above"
+          (click)="editChecklistItem(i)"
+        >
+          <mat-icon>edit</mat-icon></button
+        ><button
+          mat-icon-button
+          type="button"
+          class="danger-icon"
+          aria-label="Excluir material"
+          matTooltip="Excluir item"
+          matTooltipPosition="above"
+          (click)="deleteChecklistItem(i)"
+        >
+          <mat-icon>delete</mat-icon>
+        </button>
+      </div></ng-container
+    >
+  </ng-template>
   <div class="operations-panels">
+  <mat-expansion-panel *ngIf="app.canManageSelectedEvent" class="event-panel" id="crud-coordination"
+    [expanded]="app.expandedPanels.coordination" (expandedChange)="app.expandedPanels.coordination = $event">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
+    </mat-expansion-panel-header>
+    <ng-template matExpansionPanelContent>
+      <app-coordination (runAction)="runStepAction($event)" [eventId]="app.selected.id"
+        [phases]="app.selected.coordinationPhases || []"
+        [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
+    </ng-template>
+  </mat-expansion-panel>
   <mat-expansion-panel *ngIf="app.user?.role === 'COORDENADOR' && app.selected.coordinatorId === app.user?.id"
     class="event-panel" id="crud-notices" [expanded]="app.expandedPanels.notices"
     (expandedChange)="app.expandedPanels.notices = $event">
@@ -94,7 +169,7 @@
         [members]="app.selected.participations || []" [eventName]="app.selected.name"
         [coordinatorName]="app.selected.coordinator?.name || app.user?.name || ''" [onlineTraining]="app.selected.onlineTraining"
         [trainingLink]="app.selected.trainingLink" [savedLeadDays]="app.selected.rsvpLeadDays"
-        (leadDaysSaved)="app.selected.rsvpLeadDays = $event" (rsvpSent)="app.refreshSelectedEvent()" />
+        (leadDaysSaved)="app.selected.rsvpLeadDays = $event" (noticeProcessed)="app.refreshSelectedEvent()" />
     </ng-template>
   </mat-expansion-panel>
 
@@ -104,46 +179,48 @@
     [expanded]="app.expandedPanels.mailbags"
     (expandedChange)="app.expandedPanels.mailbags = $event"
     *ngIf="app.canManageSelectedEvent"
-    ><mat-expansion-panel-header
-      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title
-      ><mat-panel-description>{{
-        app.selected.operationStatus === "EM_ANDAMENTO"
-          ? "Em andamento"
-          : app.selected.operationStatus === "ENCERRADO"
-            ? "Encerrado"
-            : "Não iniciado"
-      }}</mat-panel-description
-      ></mat-expansion-panel-header
-    >
-     <div class="panel-content-actions" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'">
-      <button
-        mat-icon-button
-        class="action-icon-button add-icon-action"
-        type="button"
-        aria-label="Registrar recebimento de malote"
-        matTooltip="Registrar recebimento de malote"
-        matTooltipPosition="above"
-        (click)="openMailbagReceiptPopup()"
-      >
-        <mat-icon>move_to_inbox</mat-icon>
-      </button>
+    ><div ngProjectAs="mat-expansion-panel-header" class="record-header">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title>
+        <mat-panel-description>{{
+              app.selected.operationStatus === "EM_ANDAMENTO"
+                ? "Em andamento"
+                : app.selected.operationStatus === "ENCERRADO"
+                  ? "Encerrado"
+                  : "Não iniciado"
+            }}</mat-panel-description>
+      </mat-expansion-panel-header>
+      <div class="record-actions" role="group" aria-label="Ações dos malotes">
+        <button
+          mat-icon-button
+          class="action-icon-button add-icon-action"
+          type="button"
+          *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'"
+          aria-label="Registrar recebimento de malote"
+          matTooltip="Registrar recebimento de malote"
+          matTooltipPosition="above"
+          (click)="openMailbagReceiptPopup()"
+        >
+          <mat-icon>move_to_inbox</mat-icon>
+        </button>
+        <button
+          class="primary"
+          type="button"
+          *ngIf="app.selected.operationStatus === 'NAO_INICIADO'"
+          (click)="startEventOperation()"
+        >
+          Iniciar evento
+        </button>
+        <button
+          class="secondary-action"
+          type="button"
+          *ngIf="app.selected.operationStatus === 'ENCERRADO'"
+          (click)="reopenEventOperation()"
+        >
+          Reabrir operação (voltar ao status inicial)
+        </button>
+      </div>
     </div>
-    <button
-      class="primary"
-      type="button"
-      *ngIf="app.selected.operationStatus === 'NAO_INICIADO'"
-      (click)="startEventOperation()"
-    >
-      Iniciar evento
-    </button>
-    <button
-      class="secondary-action"
-      type="button"
-      *ngIf="app.selected.operationStatus === 'ENCERRADO'"
-      (click)="reopenEventOperation()"
-    >
-      Reabrir operação (voltar ao status inicial)
-    </button>
     <article class="mailbag-card" *ngFor="let bag of app.selected.mailbags">
       <header class="mailbag-card-header">
         <div>
@@ -161,6 +238,12 @@
               <p>Chegada do malote ao local da operação</p>
             </div>
             <span class="mailbag-process-status done" *ngIf="getMailbagCheck(bag, 'ABERTURA')">Recebido</span>
+            <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
+              <div class="mailbag-process-actions" *ngIf="app.editingMailbagCheckId !== c.id">
+                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar recebimento</button>
+                <button class="secondary-action" type="button" *ngIf="app.selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)" (click)="editMailbagCheck(c)">Editar conferência</button>
+              </div>
+            </ng-container>
           </header>
           <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
             <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
@@ -168,10 +251,6 @@
               <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
               <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
               <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do recebimento das provas" />
-              <div class="mailbag-process-actions">
-                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar recebimento</button>
-                <button class="secondary-action" type="button" *ngIf="app.selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)" (click)="editMailbagCheck(c)">Editar conferência</button>
-              </div>
             </div>
             <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
               <h5>Editar recebimento</h5>
@@ -194,6 +273,12 @@
             </div>
             <span class="mailbag-process-status done" *ngIf="hasClosingCheck(bag)">Enviado</span>
             <span class="mailbag-process-status pending" *ngIf="!hasClosingCheck(bag)">Pendente</span>
+            <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
+              <div class="mailbag-process-actions" *ngIf="app.editingMailbagCheckId !== c.id">
+                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar envio</button>
+                <button class="secondary-action" type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
+              </div>
+            </ng-container>
           </header>
           <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
             <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
@@ -202,10 +287,6 @@
               <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
               <p *ngIf="c.occurrence"><strong>Ocorrência:</strong> {{ c.occurrence }}</p>
               <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" alt="Foto do envio do malote ao correio" />
-              <div class="mailbag-process-actions">
-                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar envio</button>
-                <button class="secondary-action" type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
-              </div>
             </div>
             <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
               <h5>Editar envio ao correio</h5>
@@ -247,83 +328,28 @@
     id="crud-checklist"
     [expanded]="app.expandedPanels.checklist"
     (expandedChange)="app.expandedPanels.checklist = $event"
-    ><mat-expansion-panel-header
-      ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist</mat-panel-title
-      ><mat-panel-description
-        >{{ app.dashboard?.checklist?.checked || 0 }} de
-        {{ app.dashboard?.checklist?.total || 0 }}
-        conferidos</mat-panel-description
-      ></mat-expansion-panel-header
-    >
-     <div class="panel-content-actions" *ngIf="app.canManageSelectedEvent">
-       <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar item ao checklist" matTooltip="Adicionar item ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
-     </div>
-    <ul class="checklist checklist-list">
-      <li class="material-list-item checklist-list-item" *ngFor="let i of app.selected.checklist">
-        <form
-          class="checklist-edit"
-          *ngIf="app.editingChecklistId === i.id"
-          (ngSubmit)="saveChecklistItem(i)"
-        >
-          <label
-            >Descrição<input
-              name="edit-check-desc-{{ i.id }}"
-              [(ngModel)]="app.editingChecklistDescription"
-              required /></label
-          ><label
-            >Quantidade<input
-              name="edit-check-qty-{{ i.id }}"
-              type="number"
-              min="1"
-              [(ngModel)]="app.editingChecklistQuantity"
-              required /></label
-          ><button mat-button class="save-action" type="submit">Salvar</button
-          ><button
-            mat-button
-            class="cancel-action"
-            type="button"
-            (click)="cancelChecklistEdit()"
-          >
-            Cancelar
-          </button>
-        </form>
-        <ng-container *ngIf="app.editingChecklistId !== i.id"
-          >
-          <mat-slide-toggle
-            [checked]="i.checked"
-            [disabled]="app.checklistSaving.has(i.id)"
-            (change)="$event.source.checked = i.checked; toggleItem(i)"
-          >
-            {{ i.description }} <small>× {{ i.quantity }}</small>
-          </mat-slide-toggle>
-          <div
-            class="participant-actions"
-            *ngIf="app.canManageSelectedEvent"
-          >
-            <button
-              mat-icon-button
-              type="button"
-              aria-label="Editar item"
-              matTooltip="Editar item"
-              matTooltipPosition="above"
-              (click)="editChecklistItem(i)"
-            >
-              <mat-icon>edit</mat-icon></button
-            ><button
-              mat-icon-button
-              type="button"
-              class="danger-icon"
-              aria-label="Excluir item"
-              matTooltip="Excluir item"
-              matTooltipPosition="above"
-              (click)="deleteChecklistItem(i)"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
-          </div></ng-container
-        >
-      </li>
-    </ul>
+    ><div ngProjectAs="mat-expansion-panel-header" class="record-header">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist de materiais</mat-panel-title>
+        <mat-panel-description>{{ app.dashboard?.checklist?.checked || 0 }} de
+              {{ app.dashboard?.checklist?.total || 0 }}
+              conferidos</mat-panel-description>
+      </mat-expansion-panel-header>
+      <div class="record-actions" role="group" aria-label="Ações do checklist" *ngIf="app.canManageSelectedEvent">
+        <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar material ao checklist" matTooltip="Adicionar material ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
+      </div>
+    </div>
+    <ng-template matExpansionPanelContent>
+      <ul class="checklist checklist-list">
+        @for (item of app.selected.checklist; track item.id) {
+          <li class="material-list-item checklist-list-item">
+            <ng-container *ngTemplateOutlet="checkItem; context: { $implicit: item }" />
+          </li>
+        } @empty {
+          <li class="empty">Nenhum material cadastrado.</li>
+        }
+      </ul>
+    </ng-template>
     </mat-expansion-panel
   >
   </div>

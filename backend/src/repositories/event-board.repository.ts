@@ -62,3 +62,49 @@ export function deleteManyEventBoardMemberForRemove(
 ) {
   return db.eventBoardMember.deleteMany({ where: { eventId, userId } });
 }
+
+export function findCountReportData(db: Prisma.TransactionClient, eventId: string) {
+  return db.event.findUniqueOrThrow({
+    where: { id: eventId },
+    select: {
+      countReportState: { select: { delivered: true } },
+      name: true,
+      date: true,
+      coordinatorId: true,
+      coordinator: { select: { name: true, whatsappSenderPhone: true } },
+      boardMembers: {
+        where: { user: { active: true, role: "RESPONSAVEL_BANCA" } },
+        select: { user: { select: { phone: true } } },
+      },
+      venues: { select: { floors: { select: { spaces: {
+        where: { type: "SALA" },
+        select: {
+          countsRegisteredAt: true, studentCapacity: true, studentsPresent: true, studentsAbsent: true,
+          studentsIncluded: true, studentsTransferred: true,
+        },
+      } } } } },
+    },
+  });
+}
+
+// Serializa envios do mesmo evento sem manter transação aberta durante o WhatsApp.
+export async function claimReport(db: Prisma.TransactionClient, eventId: string) {
+  await db.countReportState.createMany({ data: [{ eventId }], skipDuplicates: true });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const lockedAt = new Date();
+    const lock = await db.countReportState.updateMany({
+      where: { eventId, OR: [{ lockedAt: null }, { lockedAt: { lt: new Date(Date.now() - 60000) } }] },
+      data: { lockedAt },
+    });
+    if (lock.count) return lockedAt;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error("Envio de quantitativos em andamento.");
+}
+
+export function releaseReport(db: Prisma.TransactionClient, eventId: string, lockedAt: Date, delivered?: Record<string, string>) {
+  return db.countReportState.updateMany({
+    where: { eventId, lockedAt },
+    data: { lockedAt: null, delivered },
+  });
+}

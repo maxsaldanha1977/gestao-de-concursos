@@ -1,3 +1,4 @@
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ProfileService } from "../services/profile.service";
 import { AdministrationService } from "../../administration/services/administration.service";
@@ -17,6 +18,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   selector: "app-profile",
   standalone: true,
   imports: [
+    InputMaskDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,

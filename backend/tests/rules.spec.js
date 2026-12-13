@@ -37,3 +37,73 @@ test("confirma o convite e cria a participação na mesma transação", async ()
     }),
   );
 });
+
+test.each([
+  ["CPF", "012.345.678-90", "01234567890"],
+  ["CNPJ", "01.234.567/0001-89", "01234567000189"],
+  ["TELEFONE", "+55 (21) 99999-1234", "5521999991234"],
+  ["EMAIL", "nome.sobrenome+pix@example.com", "nome.sobrenome+pix@example.com"],
+  ["ALEATORIA", "12345678-1234-1234-abcd-123456789abc", "12345678-1234-1234-abcd-123456789abc"],
+])("normaliza chave Pix %s antes da gravação", (type, input, expected) => {
+  const { participantPixDetails } = require("../dist/utils/participant");
+  expect(participantPixDetails(input, type)).toEqual({ pixKey: expected, pixKeyType: type });
+});
+
+test("roteiro de coordenação respeita o acesso ao evento e preserva itens existentes", async () => {
+  const { EventsService } = require("../dist/services/events.service");
+  const createMany = jest.fn().mockResolvedValue({ count: 1 });
+  const scoped = jest.fn().mockRejectedValueOnce(new Error("Sem acesso")).mockResolvedValue({});
+  const service = new EventsService({ coordinationStep: { createMany } }, { scoped });
+  const body = { steps: [{ key: "manha-portao-1", description: "Conferir assinaturas" }] };
+  await expect(service.addSteps({}, "A", body)).rejects.toThrow("Sem acesso");
+  expect(createMany).not.toHaveBeenCalled();
+  await service.addSteps({}, "B", body);
+  expect(createMany).toHaveBeenCalledWith({
+    data: [{ eventId: "B", key: "manha-portao-1", description: "Conferir assinaturas" }],
+    skipDuplicates: true,
+  });
+});
+
+test("ações do roteiro usam registros do evento, inclusive salas com zero confirmado", () => {
+  const { actionResults, presentStep } = require("../dist/utils/coordination-actions");
+  const room = { id: "1", type: "SALA", requiredStaff: 1, studentCapacity: 0, studentsPresent: 0, studentsAbsent: 0, studentsIncluded: 0, studentsTransferred: 0 };
+  const event = {
+    venues: [{ floors: [{ spaces: [room] }] }], participations: [], checklist: [], mailbags: [],
+  };
+  let results = actionResults(event);
+  expect(results.structure.done).toBe(true);
+  for (const action of ["counts", "participants", "checklist", "mailbags", "receipt", "dispatch", "notices"])
+    expect(results[action].done).toBe(false);
+  const step = { key: "d2026-11-29-am-start-1", action: null, checked: false };
+  expect(presentStep(step, results)).toMatchObject({ action: "counts", showResult: true, checked: false });
+  room.countsRegisteredAt = new Date();
+  event.participations.push({ assignments: [{ spaceId: "1" }] });
+  event.checklist.push({ checked: true });
+  event.mailbags.push({ checks: [{ stage: "ABERTURA" }] });
+  event.lastNoticeResult = { sent: 1, total: 2 };
+  results = actionResults(event);
+  for (const action of ["counts", "participants", "checklist", "receipt"]) expect(results[action].done).toBe(true);
+  expect(results.dispatch.done).toBe(false);
+  expect(results.notices.done).toBe(false);
+  expect(presentStep(step, results).checked).toBe(false);
+  expect(presentStep({ ...step, action: "counts", automatic: true, showResult: false }, results)).toMatchObject({ checked: true, result: null });
+  expect(presentStep({ ...step, action: "none", showResult: false }, results).action).toBe("none");
+  event.mailbags[0].checks.push({ stage: "FECHAMENTO" });
+  event.lastNoticeResult.sent = 2;
+  event.checklist.push({ checked: false });
+  results = actionResults(event);
+  expect(results.dispatch.done).toBe(true);
+  expect(results.notices.done).toBe(true);
+  expect(results.checklist.done).toBe(false);
+});
+
+test("confere a lista inicial antes de aplicar inclusões e transferências", () => {
+  const { roomCountError, roomStudentOccupancy } = require("../dist/utils/structure");
+  const room = { studentCapacity: 30, studentsPresent: 26, studentsAbsent: 4, studentsIncluded: 3, studentsTransferred: 1 };
+  expect(roomCountError(room)).toBeNull();
+  expect(roomStudentOccupancy(room)).toBe(32);
+  expect(roomCountError({ ...room, studentsAbsent: 5, studentsTransferred: 4 })).toMatch(/somam 31/);
+  expect(roomCountError({ ...room, studentsAbsent: 3 })).toMatch(/somam 29/);
+  expect(roomCountError({ ...room, studentsTransferred: 33 })).toBeNull();
+  expect(roomCountError({ ...room, studentsTransferred: 34 })).toMatch(/transferências/);
+});

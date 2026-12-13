@@ -92,3 +92,99 @@ test("SO-ORG-03: restringe as sugestões ao coordenador autenticado", async () =
     }),
   );
 });
+
+test("valida as etapas e adiciona o roteiro ao evento autorizado", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  const scoped = jest.spyOn(db.event, "findFirst").mockResolvedValue({ id: "evt" });
+  const create = jest.spyOn(db.coordinationStep, "createMany").mockResolvedValue({ count: 1 });
+  const send = steps => fetch(origin + "/api/v1/events/evt/coordination-steps", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ steps }),
+  });
+  expect((await send([])).status).toBe(400);
+  expect((await send([{ key: "x:y", description: " " }])).status).toBe(400);
+  expect(create).not.toHaveBeenCalled();
+  const response = await send([{ key: "d2026-11-29-am-open-0", description: "Conferir ata" }]);
+  expect(response.status).toBe(201);
+  expect(await response.json()).toEqual({ count: 1 });
+  expect(scoped).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "evt" }) }));
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+test("edição e exclusão de passos ficam no evento autorizado e não alteram materiais", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  jest.spyOn(db.event, "findFirst").mockResolvedValue({ id: "evt" });
+  const edit = jest.spyOn(db.coordinationStep, "updateMany").mockResolvedValue({ count: 1 });
+  const remove = jest.spyOn(db.coordinationStep, "deleteMany").mockResolvedValue({ count: 0 });
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const url = origin + "/api/v1/events/evt/coordination-steps/step";
+  const response = await fetch(url, {
+    method: "PUT", headers, body: JSON.stringify({ description: "Abrir salas", quantity: 12 }),
+  });
+  expect(response.status).toBe(200);
+  expect(edit).toHaveBeenCalledWith({ where: { eventId: "evt", id: "step" }, data: { description: "Abrir salas" } });
+  expect((await fetch(url, { method: "DELETE", headers })).status).toBe(404);
+  expect(remove).toHaveBeenCalledWith({ where: { eventId: "evt", id: "step" } });
+  const material = await fetch(origin + "/api/v1/events/evt/checklist", {
+    method: "POST", headers, body: JSON.stringify({ description: "Canetas" }),
+  });
+  expect(material.status).toBe(400);
+});
+
+test("etapas aceitam edição e exclusão somente no evento e prefixo confirmados", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  jest.spyOn(db.event, "findFirst").mockResolvedValue({ id: "evt" });
+  const save = jest.spyOn(db.coordinationPhase, "upsert").mockResolvedValue({ id: "phase" });
+  const tx = {
+    coordinationStep: { deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
+    coordinationPhase: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+  };
+  jest.spyOn(db, "$transaction").mockImplementation(async fn => fn(tx));
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const base = origin + "/api/v1/events/evt/coordination-phases/";
+  const prefix = "d2026-11-29-am-entry-";
+  const body = JSON.stringify({ title: "Recepção", time: "06:00", group: "Manhã", position: 10 });
+  expect((await fetch(base + "d0-am-", { method: "PUT", headers, body })).status).toBe(400);
+  expect((await fetch(base + prefix, { method: "PUT", headers, body })).status).toBe(200);
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ where: { eventId_prefix: { eventId: "evt", prefix } } }));
+  const remove = count => fetch(base + prefix + "?steps=" + count, { method: "DELETE", headers });
+  expect((await remove(1)).status).toBe(409);
+  expect((await remove(2)).status).toBe(200);
+  expect(tx.coordinationStep.deleteMany).toHaveBeenCalledWith({ where: { eventId: "evt", key: { startsWith: prefix } } });
+});
+
+test("ações precisam de vínculo válido e não aceitam destinos arbitrários", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  jest.spyOn(db.event, "findFirst").mockResolvedValue({ id: "evt" });
+  const edit = jest.spyOn(db.coordinationStep, "updateMany").mockResolvedValue({ count: 1 });
+  const send = action => fetch(origin + "/api/v1/events/evt/coordination-steps/step", {
+    method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ description: "Contagem", action, automatic: true, showResult: true }),
+  });
+  expect((await send("none")).status).toBe(400);
+  expect((await send("inexistente")).status).toBe(400);
+  expect((await send("counts")).status).toBe(200);
+  expect(edit).toHaveBeenCalledWith({ where: { eventId: "evt", id: "step" },
+    data: { description: "Contagem", action: "counts", automatic: true, showResult: true } });
+});
+
+test("a leitura dos eventos mantém atalhos antigos e recalcula os passos automáticos", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  db.event.findMany.mockResolvedValueOnce([{
+    id: "evt", coordinatorId: "coord-1", assistants: [], participations: [], venues: [],
+    mailbags: [{ checks: [{ stage: "ABERTURA" }] }], checklist: [{ checked: true }],
+    coordinationSteps: [
+      { key: "d2026-11-29-am-start-1", action: null, automatic: false, checked: false },
+      { key: "d2026-11-29-am-open-0", action: null, automatic: false, checked: false },
+      { key: "d2026-11-29-am-start-0", action: "checklist", automatic: true, showResult: true, checked: false },
+    ],
+  }]);
+  const response = await fetch(origin + "/api/v1/events", { headers: { Authorization: "Bearer " + token } });
+  expect(response.status).toBe(200);
+  const [event] = await response.json();
+  expect(event.coordinationSteps[0]).toMatchObject({ action: "counts", checked: false, showResult: true });
+  expect(event.coordinationSteps[1]).toMatchObject({ action: "mailbags", checked: false });
+  expect(event.coordinationSteps[2]).toMatchObject({ action: "checklist", checked: true, result: "1 de 1 materiais conferidos." });
+  expect(event.mailbags).toBeUndefined();
+});

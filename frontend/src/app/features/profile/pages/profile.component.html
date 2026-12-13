@@ -8,7 +8,7 @@
       <div class="form-grid">
         <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="app.profileDraft.name" required /></label>
         <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="app.profile.email" disabled /></label>
-        <label><span class="profile-field-label"><app-whatsapp-icon />WhatsApp</span><input name="profilePhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="(21)980776365" [ngModel]="app.formatBrazilianPhone(app.profileDraft.phone)" (ngModelChange)="app.profileDraft.phone = app.phoneDigits($event)" /></label>
+        <label><span class="profile-field-label"><app-whatsapp-icon />WhatsApp</span><input name="profilePhone" type="tel" appMask="PHONE" autocomplete="tel" placeholder="(21) 99999-9999" [(ngModel)]="app.profileDraft.phone" /></label>
       </div>
       <p class="muted profile-role">Perfil: {{ app.profile.role }}</p>
     </section>
@@ -24,7 +24,7 @@
           <option value="ALEATORIA">Aleatória</option>
         </select></label>
         <div class="profile-pix-key-field">
-          <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span><input name="profilePixKey" [(ngModel)]="app.profileDraft.pixKey" /></label>
+          <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span><input name="profilePixKey" [appMask]="app.profileDraft.pixKeyType" [(ngModel)]="app.profileDraft.pixKey" /></label>
           <button
             mat-icon-button
             class="action-icon-button copy-icon-action"
@@ -44,32 +44,78 @@
       <button mat-button class="primary save-action" type="submit">Salvar</button>
     </mat-card-actions>
   </form>
-  <mat-expansion-panel *ngIf="app.user?.role === 'COORDENADOR'" class="event-panel">
+  <section *ngIf="app.user?.role === 'MASTER'" class="master-credentials-panel">
+    <h2>Credenciais de acesso</h2>
+    <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>
+    <form (ngSubmit)="updateMasterCredentials()">
+      <label>Nome do usuário<input name="masterCredentialName" [(ngModel)]="app.masterCredentialName" autocomplete="name" required minlength="2" /></label>
+      <label>Senha atual<span class="password-input-wrap"><input name="masterCurrentPassword" [type]="app.showLoginPassword ? 'text' : 'password'" [(ngModel)]="app.masterCurrentPassword" autocomplete="current-password" required /><button class="password-visibility-toggle" type="button" (click)="app.showLoginPassword = !app.showLoginPassword" [attr.aria-label]="app.showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+      <label>Novo e-mail de acesso<input name="masterCredentialEmail" type="email" [(ngModel)]="app.masterCredentialEmail" autocomplete="username" required /></label>
+      <label>Nova senha (opcional, mínimo 12 caracteres)<span class="password-input-wrap"><input name="masterCredentialPassword" [type]="app.showNewPassword ? 'text' : 'password'" [(ngModel)]="app.newPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showNewPassword = !app.showNewPassword" [attr.aria-label]="app.showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+      <label>Confirme a nova senha<span class="password-input-wrap"><input name="masterCredentialPasswordConfirm" [type]="app.showConfirmPassword ? 'text' : 'password'" [(ngModel)]="app.confirmPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showConfirmPassword = !app.showConfirmPassword" [attr.aria-label]="app.showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
+      <div class="profile-actions"><button class="primary save-action" type="submit">Atualizar perfil e credenciais</button></div>
+    </form>
+  </section>
+  <p *ngIf="app.profile.deletionRequestedAt" class="muted">Solicitação de exclusão enviada em {{ app.profile.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
+  <button *ngIf="app.user?.role === 'PARTICIPANTE'" class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos meus dados</button>
+  <section *ngIf="app.user?.role === 'COORDENADOR'" class="detail subscription-card">
+    <ng-container *ngIf="app.coordinatorSubscription?.vipAccess; else monthlySubscriptionDetails">
+      <h2>Plano VIP gratuito</h2><p>Seu acesso é gratuito enquanto o master mantiver o plano VIP ativo.</p>
+    </ng-container>
+    <ng-template #monthlySubscriptionDetails>
+      <h2>Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
+      <p>Valor mensal: <strong *ngIf="app.coordinatorSubscription?.monthlyFee; else noMonthlyFee">{{ app.coordinatorSubscription.monthlyFee | currency:'BRL' }}</strong><ng-template #noMonthlyFee>A definir pelo master</ng-template></p>
+      <p>Pago até: <strong>{{ app.coordinatorSubscription?.paidUntil ? (app.coordinatorSubscription.paidUntil | date:'dd/MM/yyyy') : 'Sem pagamento registrado' }}</strong></p>
+      <p *ngIf="app.coordinatorAccessRestricted" class="error">Pagamento pendente. Até a confirmação pelo master, somente este perfil ficará disponível.</p>
+    </ng-template>
+    <div *ngFor="let invoice of app.coordinatorSubscription?.invoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? 'Pago' : 'Pendente' }}</span></div>
+    <button class="secondary-action" type="button" (click)="app.loadCoordinatorSubscription()">Atualizar status do pagamento</button>
+    <button class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos dados da conta</button>
+  </section>
+</section>
+
+<section
+  *ngIf="app.profile && app.user?.role === 'COORDENADOR'"
+  class="profile-settings"
+  aria-labelledby="profile-settings-title"
+>
+  <div class="section-title">
+    <h2 id="profile-settings-title">Configurações</h2>
+  </div>
+  <mat-expansion-panel class="event-panel">
     <mat-expansion-panel-header>
       <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">chat</mat-icon>WhatsApp</mat-panel-title>
     </mat-expansion-panel-header>
     <ng-template matExpansionPanelContent>
       <app-whatsapp-settings />
+      <section *ngIf="app.profile?.participantRegistrationFormUrl" class="registration-invite">
+        <div class="record-heading">
+          <h4><mat-icon aria-hidden="true">chat</mat-icon>Convite para enviar pelo WhatsApp</h4>
+          <div class="record-actions">
+            <button mat-button class="primary save-action" type="button" (click)="shareParticipantRegistrationInvite()">
+              <mat-icon aria-hidden="true">send</mat-icon>
+              Abrir WhatsApp
+            </button>
+            <button mat-button class="secondary-action" type="button" (click)="copyParticipantRegistrationInvite()">
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+              Copiar mensagem
+            </button>
+          </div>
+        </div>
+        <p class="muted">A mensagem inclui seu nome e o link público do formulário. O WhatsApp abrirá para você escolher a pessoa e confirmar o envio.</p>
+        <textarea aria-label="Mensagem de convite para o pré-cadastro" [value]="participantRegistrationInviteMessage()" readonly rows="5"></textarea>
+      </section>
     </ng-template>
   </mat-expansion-panel>
-  <form
-    class="profile-form"
-    *ngIf="app.user?.role === 'COORDENADOR'"
-    (ngSubmit)="saveParticipantRegistrationLinks()"
-  >
-    <section class="profile-form-section">
-      <h3><mat-icon aria-hidden="true">link</mat-icon>Solicitações de cadastro pelo Google Forms</h3>
-      <p class="muted">Conecte sua conta Google uma vez para importar automaticamente as respostas e receber solicitações de cadastro para aprovação.</p>
-      <p *ngIf="!app.profile?.googleFormsOAuthAvailable" class="registration-setup-warning">
-        A conexão Google ainda não está configurada pelo administrador. É necessário publicar a API em HTTPS e configurar as credenciais OAuth e o endereço público.
-      </p>
-      <p *ngIf="app.profile?.googleFormsSyncError" class="error" role="alert">
-        Falha na sincronização do Google Forms: {{ app.profile.googleFormsSyncError }}
-      </p>
-      <p *ngIf="app.profile?.googleFormsConnected && !app.profile?.googleFormsSyncError" class="muted" role="status">
-        Conta Google conectada. Última sincronização: {{ app.profile.participantGoogleLastSyncAt ? (app.profile.participantGoogleLastSyncAt | date:"dd/MM/yyyy 'às' HH'h'mm") : 'aguardando' }}.
-      </p>
-      <div class="registration-setup-actions">
+  <mat-expansion-panel class="event-panel">
+    <div ngProjectAs="mat-expansion-panel-header" class="record-header">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title">
+          <mat-icon aria-hidden="true">link</mat-icon>
+          Google Forms
+        </mat-panel-title>
+      </mat-expansion-panel-header>
+      <div class="record-actions">
         <button
           mat-button
           class="primary save-action"
@@ -81,6 +127,18 @@
           {{ app.googleFormsConnecting ? 'Conectando...' : (app.profile?.googleFormsConnected ? 'Reconectar conta Google' : 'Conectar conta Google') }}
         </button>
       </div>
+    </div>
+    <form class="profile-form" (ngSubmit)="saveParticipantRegistrationLinks()">
+      <p class="muted">Conecte sua conta Google uma vez para importar automaticamente as respostas e receber solicitações de cadastro para aprovação.</p>
+      <p *ngIf="!app.profile?.googleFormsOAuthAvailable" class="registration-setup-warning">
+        A conexão Google ainda não está configurada pelo administrador. É necessário publicar a API em HTTPS e configurar as credenciais OAuth e o endereço público.
+      </p>
+      <p *ngIf="app.profile?.googleFormsSyncError" class="error" role="alert">
+        Falha na sincronização do Google Forms: {{ app.profile.googleFormsSyncError }}
+      </p>
+      <p *ngIf="app.profile?.googleFormsConnected && !app.profile?.googleFormsSyncError" class="muted" role="status">
+        Conta Google conectada. Última sincronização: {{ app.profile.participantGoogleLastSyncAt ? (app.profile.participantGoogleLastSyncAt | date:"dd/MM/yyyy 'às' HH'h'mm") : 'aguardando' }}.
+      </p>
       <mat-expansion-panel class="registration-setup-guide">
         <mat-expansion-panel-header>
           <mat-panel-title>
@@ -124,52 +182,9 @@
           <a *ngIf="app.profileDraft.participantRegistrationFormEditUrl" [href]="app.profileDraft.participantRegistrationFormEditUrl" target="_blank" rel="noopener noreferrer">Abrir edição do formulário</a>
         </label>
       </div>
-      <section *ngIf="app.profile?.participantRegistrationFormUrl" class="registration-invite">
-        <h4><mat-icon aria-hidden="true">chat</mat-icon>Convite para enviar pelo WhatsApp</h4>
-        <p class="muted">A mensagem inclui seu nome e o link público do formulário. O WhatsApp abrirá para você escolher a pessoa e confirmar o envio.</p>
-        <textarea aria-label="Mensagem de convite para o pré-cadastro" [value]="participantRegistrationInviteMessage()" readonly rows="5"></textarea>
-        <div class="registration-invite-actions">
-          <button mat-button class="primary save-action" type="button" (click)="shareParticipantRegistrationInvite()">
-            <mat-icon aria-hidden="true">send</mat-icon>
-            Abrir WhatsApp
-          </button>
-          <button mat-button class="secondary-action" type="button" (click)="copyParticipantRegistrationInvite()">
-            <mat-icon aria-hidden="true">content_copy</mat-icon>
-            Copiar mensagem
-          </button>
-        </div>
-      </section>
       <mat-card-actions align="end" class="profile-actions">
         <button mat-button class="primary save-action" type="submit">Salvar links</button>
       </mat-card-actions>
-    </section>
-  </form>
-  <section *ngIf="app.user?.role === 'MASTER'" class="master-credentials-panel">
-    <h2>Credenciais de acesso</h2>
-    <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>
-    <form (ngSubmit)="updateMasterCredentials()">
-      <label>Nome do usuário<input name="masterCredentialName" [(ngModel)]="app.masterCredentialName" autocomplete="name" required minlength="2" /></label>
-      <label>Senha atual<span class="password-input-wrap"><input name="masterCurrentPassword" [type]="app.showLoginPassword ? 'text' : 'password'" [(ngModel)]="app.masterCurrentPassword" autocomplete="current-password" required /><button class="password-visibility-toggle" type="button" (click)="app.showLoginPassword = !app.showLoginPassword" [attr.aria-label]="app.showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <label>Novo e-mail de acesso<input name="masterCredentialEmail" type="email" [(ngModel)]="app.masterCredentialEmail" autocomplete="username" required /></label>
-      <label>Nova senha (opcional, mínimo 12 caracteres)<span class="password-input-wrap"><input name="masterCredentialPassword" [type]="app.showNewPassword ? 'text' : 'password'" [(ngModel)]="app.newPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showNewPassword = !app.showNewPassword" [attr.aria-label]="app.showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <label>Confirme a nova senha<span class="password-input-wrap"><input name="masterCredentialPasswordConfirm" [type]="app.showConfirmPassword ? 'text' : 'password'" [(ngModel)]="app.confirmPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showConfirmPassword = !app.showConfirmPassword" [attr.aria-label]="app.showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <div class="profile-actions"><button class="primary save-action" type="submit">Atualizar perfil e credenciais</button></div>
     </form>
-  </section>
-  <p *ngIf="app.profile.deletionRequestedAt" class="muted">Solicitação de exclusão enviada em {{ app.profile.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
-  <button *ngIf="app.user?.role === 'PARTICIPANTE'" class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos meus dados</button>
-  <section *ngIf="app.user?.role === 'COORDENADOR'" class="detail subscription-card">
-    <ng-container *ngIf="app.coordinatorSubscription?.vipAccess; else monthlySubscriptionDetails">
-      <h2>Plano VIP gratuito</h2><p>Seu acesso é gratuito enquanto o master mantiver o plano VIP ativo.</p>
-    </ng-container>
-    <ng-template #monthlySubscriptionDetails>
-      <h2>Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
-      <p>Valor mensal: <strong *ngIf="app.coordinatorSubscription?.monthlyFee; else noMonthlyFee">{{ app.coordinatorSubscription.monthlyFee | currency:'BRL' }}</strong><ng-template #noMonthlyFee>A definir pelo master</ng-template></p>
-      <p>Pago até: <strong>{{ app.coordinatorSubscription?.paidUntil ? (app.coordinatorSubscription.paidUntil | date:'dd/MM/yyyy') : 'Sem pagamento registrado' }}</strong></p>
-      <p *ngIf="app.coordinatorAccessRestricted" class="error">Pagamento pendente. Até a confirmação pelo master, somente este perfil ficará disponível.</p>
-    </ng-template>
-    <div *ngFor="let invoice of app.coordinatorSubscription?.invoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? 'Pago' : 'Pendente' }}</span></div>
-    <button class="secondary-action" type="button" (click)="app.loadCoordinatorSubscription()">Atualizar status do pagamento</button>
-    <button class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos dados da conta</button>
-  </section>
+  </mat-expansion-panel>
 </section>

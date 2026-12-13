@@ -128,6 +128,9 @@ export class EventNoticesService {
         )),
       );
     }
+    await eventNoticesRepository.recordNoticeResult(
+      this.db, eventId, dto.type, results.filter(result => result.sent).length, results.length,
+    );
     return { results };
   }
 }

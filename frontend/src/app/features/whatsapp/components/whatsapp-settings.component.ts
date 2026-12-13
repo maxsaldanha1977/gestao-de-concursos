@@ -1,3 +1,5 @@
+import { formatValue, rawValue } from "../../../shared/input-mask";
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, DestroyRef, inject, input, OnInit, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
@@ -11,12 +13,13 @@ import { WhatsappService } from "../services/whatsapp.service";
 @Component({
   selector: "app-whatsapp-settings",
   standalone: true,
-  imports: [ReactiveFormsModule, MatProgressSpinnerModule],
+  imports: [InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
   templateUrl: "./whatsapp-settings.component.html",
   styleUrl: "./whatsapp-settings.component.scss",
 })
 export class WhatsAppSettingsComponent implements OnInit {
   readonly master = input(false);
+  readonly formatValue = formatValue;
 
   private readonly api = inject(WhatsappService);
   private readonly destroyRef = inject(DestroyRef);
@@ -47,15 +50,15 @@ export class WhatsAppSettingsComponent implements OnInit {
     });
   }
 
-  private async status() {
-    return firstValueFrom(this.api.status());
+  private async status(background = false) {
+    return firstValueFrom(this.api.status(background));
   }
 
   async refresh(): Promise<void> {
     await this.request(async () => {
       const config = await this.status();
       if (!this.settings()) {
-        this.phoneForm.controls.senderPhone.setValue(config.senderPhone ?? "");
+        this.phoneForm.controls.senderPhone.setValue(rawValue(config.senderPhone ?? "", "PHONE"));
         this.urlForm.controls.publicUrl.setValue(config.publicUrl ?? "");
       }
       if (config.connection === "pairing" && config.senderPhone && !this.pairing()) {
@@ -120,7 +123,7 @@ export class WhatsAppSettingsComponent implements OnInit {
 
   private async refreshPairing(): Promise<void> {
     await this.request(async () => {
-      this.applyStatus(await this.status());
+      this.applyStatus(await this.status(true));
       if (this.pairing() && Date.now() >= this.nextQrAt) await this.loadQrCode();
     }, true);
   }
@@ -134,7 +137,9 @@ export class WhatsAppSettingsComponent implements OnInit {
       this.error.set("");
     } catch (error: unknown) {
       const detail = (error as { error?: { message?: unknown } })?.error?.message;
-      this.error.set(typeof detail === "string" ? detail : "Não foi possível acessar a configuração do WhatsApp.");
+      const message = typeof detail === "string" ? detail : "Não foi possível acessar a configuração do WhatsApp.";
+      if (this.settings()) this.error.set(message);
+      else void Swal.fire({ icon: "error", title: "WhatsApp", text: message, confirmButtonText: "Entendi" });
       if (background) {
         this.pairing.set(false);
         this.qrCode.set(null);

@@ -1,3 +1,4 @@
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
@@ -8,6 +9,7 @@ import { MatIconModule } from "@angular/material/icon";
   selector: "app-dashboard",
   standalone: true,
   imports: [
+    InputMaskDirective,
     CommonModule,
     FormsModule,
     MatIconModule,

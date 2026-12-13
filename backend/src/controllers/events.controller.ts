@@ -3,9 +3,13 @@ import {
   AssignEventParticipantDto,
   UpdateEventParticipantDto,
   ChecklistItemDto,
+  CoordinationStepsDto,
+  CoordinationPhaseDto,
+  CoordinationPhaseParams,
+  UpdateCoordinationStepDto,
 } from "../models/team.dto";
 import { AuthGuard } from "../middlewares/auth.guard";
-import { Controller, UseGuards, Req, Body, Param } from "@nestjs/common";
+import { Controller, UseGuards, Req, Body, Param, Query, ParseIntPipe } from "@nestjs/common";
 import { EventDto } from "../models/events.dto";
 import { EventsService } from "../services/events.service";
 import { InviteEventParticipantDto } from "../models/invitation.dto";
@@ -333,9 +337,65 @@ export class EventsController {
   @eventsRoutes.addItem async addItem(
     @Req() r: AuthenticatedRequest,
     @Param("id") id: string,
-    @Body() b: any,
+    @Body() b: ChecklistItemDto,
   ) {
     return this.service.addItem(r.user, id, b);
+  }
+
+  @eventsRoutes.addCoordinationChecklist
+  async addCoordinationChecklist(
+    @Req() r: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Body() body: CoordinationStepsDto,
+  ) {
+    return this.service.addSteps(r.user, id, body);
+  }
+
+  @eventsRoutes.savePhase
+  async savePhase(
+    @Req() r: AuthenticatedRequest,
+    @Param() params: CoordinationPhaseParams,
+    @Body() data: CoordinationPhaseDto,
+  ) {
+    return this.service.savePhase(r.user, params.id, params.prefix, data);
+  }
+
+  @eventsRoutes.deletePhase
+  async deletePhase(
+    @Req() r: AuthenticatedRequest,
+    @Param() params: CoordinationPhaseParams,
+    @Query("steps", ParseIntPipe) steps: number,
+  ) {
+    return this.service.deletePhase(r.user, params.id, params.prefix, steps);
+  }
+
+  @eventsRoutes.addSteps
+  async addSteps(
+    @Req() r: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Body() body: CoordinationStepsDto,
+  ) {
+    return this.service.addSteps(r.user, id, body);
+  }
+
+  @eventsRoutes.editStep
+  async editStep(
+    @Req() r: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Param("stepId") stepId: string,
+    @Body() body: UpdateCoordinationStepDto,
+  ) {
+    return this.service.editStep(r.user, id, stepId, body);
+  }
+
+  @eventsRoutes.deleteStep
+  async deleteStep(@Req() r: AuthenticatedRequest, @Param("id") id: string, @Param("stepId") stepId: string) {
+    return this.service.deleteStep(r.user, id, stepId);
+  }
+
+  @eventsRoutes.toggleStep
+  async toggleStep(@Req() r: AuthenticatedRequest, @Param("id") id: string, @Param("stepId") stepId: string) {
+    return this.service.toggleStep(r.user, id, stepId);
   }
 
   @eventsRoutes.updateItem async updateItem(

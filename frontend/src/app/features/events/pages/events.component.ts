@@ -1,3 +1,4 @@
+import { InputMaskDirective, DateMaskDirective } from "../../../shared/input-mask.directive";
 import { BrazilianDateAdapter } from "../../../core/services/brazilian-date-adapter";
 import { finalize, firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
@@ -23,6 +24,8 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   selector: "app-events",
   standalone: true,
   imports: [
+    InputMaskDirective,
+    DateMaskDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -182,7 +185,7 @@ export class EventsComponent {
       teamArrival: this.app.teamArrival || undefined,
       teamDeparture: this.app.teamDeparture || undefined,
       venueContact: this.app.venueContact || undefined,
-      venueWhatsapp: this.app.venueWhatsapp || undefined,
+      venueWhatsapp: this.app.phoneDigits(this.app.venueWhatsapp) || undefined,
       paymentDate: BrazilianDateAdapter.toApi(this.app.paymentDate),
       onlineTraining: this.app.onlineTraining,
       trainingLink: this.app.trainingLink || undefined,

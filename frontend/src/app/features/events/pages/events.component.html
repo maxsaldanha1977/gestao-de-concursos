@@ -47,7 +47,7 @@
           <div class="event-form-field">
             <label for="event-exam-date">Primeira data de prova</label>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <input matInput id="event-exam-date" name="date" [matDatepicker]="datePicker" [(ngModel)]="app.date" placeholder="dd/mm/aaaa" />
+              <input matInput id="event-exam-date" name="date" appDateMask [matDatepicker]="datePicker" [(ngModel)]="app.date" placeholder="dd/mm/aaaa" />
               <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
               <mat-datepicker #datePicker></mat-datepicker>
               <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
@@ -78,7 +78,7 @@
           } @else {
             <mat-form-field appearance="outline" subscriptSizing="dynamic" class="event-date-field">
               <mat-label>Data da prova</mat-label>
-              <input matInput [name]="'exam-day-date-' + index" [matDatepicker]="additionalDatePicker"
+              <input matInput [name]="'exam-day-date-' + index" appDateMask [matDatepicker]="additionalDatePicker"
                 [(ngModel)]="day.date" placeholder="dd/mm/aaaa" required />
               <mat-datepicker-toggle matIconSuffix [for]="additionalDatePicker"></mat-datepicker-toggle>
               <mat-datepicker #additionalDatePicker></mat-datepicker>
@@ -148,13 +148,13 @@
         <div class="event-form-field">
           <label for="event-venue-whatsapp">WhatsApp do local</label>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <input matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" [(ngModel)]="app.venueWhatsapp" />
+            <input matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" appMask="PHONE" [(ngModel)]="app.venueWhatsapp" />
           </mat-form-field>
         </div>
         <div class="event-form-field">
           <label for="event-payment-date">Data prevista de pagamento</label>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <input matInput id="event-payment-date" name="paymentDate" [matDatepicker]="paymentDatePicker" [(ngModel)]="app.paymentDate" placeholder="dd/mm/aaaa" />
+            <input matInput id="event-payment-date" name="paymentDate" appDateMask [matDatepicker]="paymentDatePicker" [(ngModel)]="app.paymentDate" placeholder="dd/mm/aaaa" />
             <mat-datepicker-toggle matIconSuffix [for]="paymentDatePicker"></mat-datepicker-toggle>
             <mat-datepicker #paymentDatePicker></mat-datepicker>
             <mat-error>Informe uma data válida no formato dd/mm/aaaa.</mat-error>
@@ -188,30 +188,37 @@
 </div>
 <div class="event-list">
   <mat-expansion-panel class="event-panel event-list-panel" *ngFor="let e of app.events">
-    <mat-expansion-panel-header>
-      <mat-panel-title class="event-list-title">
-        <mat-icon aria-hidden="true">event</mat-icon>
-        <span>{{ e.name }}</span>
-      </mat-panel-title>
-      <mat-panel-description>
-        <div class="event-list-header-meta">
-          <span class="event-list-participant-count" *ngIf="app.user?.role !== 'PARTICIPANTE'">
+    <div ngProjectAs="mat-expansion-panel-header" class="event-header-row">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-list-title">
+          <mat-icon aria-hidden="true">event</mat-icon>
+          <span>{{ e.name }}</span>
+        </mat-panel-title>
+      </mat-expansion-panel-header>
+      @if (app.user?.role !== 'PARTICIPANTE') {
+        <div class="event-header-tools">
+          <span class="event-list-participant-count">
             <mat-icon aria-hidden="true">groups</mat-icon>
             {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
           </span>
-
-        </div>
-      </mat-panel-description>
-    </mat-expansion-panel-header>
-    <div *ngIf="app.user?.role !== 'PARTICIPANTE'" class="event-list-actions panel-content-actions">
-            <button class="secondary-action" type="button" *ngIf="app.user?.role !== 'PARTICIPANTE'" (click)="app.openEvent(e)">Gerenciar</button>
-            <button mat-icon-button class="action-icon-button edit-icon-action" type="button" *ngIf="app.user?.role === 'COORDENADOR'" aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above" (click)="editEvent(e)">
-              <mat-icon aria-hidden="true">edit</mat-icon>
-            </button>
-            <button mat-icon-button class="action-icon-button danger-icon" type="button" *ngIf="app.user?.role === 'COORDENADOR'" aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above" (click)="deleteEvent(e)">
-              <mat-icon aria-hidden="true">delete</mat-icon>
-            </button>
+          <div class="event-list-actions" role="group" [attr.aria-label]="'Ações de ' + e.name">
+            <button class="secondary-action" type="button" (click)="app.openEvent(e)">Gerenciar</button>
+            @if (app.user?.role === 'COORDENADOR') {
+              <button mat-icon-button class="action-icon-button edit-icon-action" type="button"
+                aria-label="Editar evento" matTooltip="Editar evento" matTooltipPosition="above"
+                (click)="editEvent(e)">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+              </button>
+              <button mat-icon-button class="action-icon-button danger-icon" type="button"
+                aria-label="Excluir evento" matTooltip="Excluir evento" matTooltipPosition="above"
+                (click)="deleteEvent(e)">
+                <mat-icon aria-hidden="true">delete</mat-icon>
+              </button>
+            }
           </div>
+        </div>
+      }
+    </div>
     <div class="event-details">
       <div class="event-details-description-card" *ngIf="e.scheduleDetails?.description">
         <span>Descrição dos cargos</span>

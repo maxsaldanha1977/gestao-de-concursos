@@ -1,3 +1,4 @@
+import { FeedbackService } from "../../../core/services/feedback.service";
 import { CommonModule } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { Component, inject, input, OnInit, signal } from "@angular/core";
@@ -18,6 +19,7 @@ export class EventInvitationComponent implements OnInit {
   readonly code = input.required<string>();
   readonly rsvp = input(false);
   readonly declined = signal(false);
+  private readonly feedback = inject(FeedbackService);
   private readonly api = inject(InvitationsService);
   readonly invitation = signal<EventInvitation | null>(null);
   readonly loading = signal(true);
@@ -25,7 +27,7 @@ export class EventInvitationComponent implements OnInit {
   readonly error = signal("");
 
   ngOnInit(): void {
-    this.api.preview(this.code(), this.rsvp()).subscribe({
+    this.feedback.loads.track(() => this.api.preview(this.code(), this.rsvp())).subscribe({
       next: (invitation) => {
         this.invitation.set(invitation);
         this.loading.set(false);

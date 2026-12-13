@@ -1,3 +1,6 @@
+import { sendCountReport } from "./count-report.service";
+import { actionResults, presentStep } from "../utils/coordination-actions";
+import * as coordination from "../repositories/coordination.repository";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
 import * as checklistRepository from "../repositories/checklist.repository";
@@ -11,6 +14,9 @@ import {
   AssignEventParticipantDto,
   UpdateEventParticipantDto,
   ChecklistItemDto,
+  CoordinationStepsDto,
+  UpdateCoordinationStepDto,
+  CoordinationPhaseDto,
 } from "../models/team.dto";
 import { Db } from "../repositories/database.repository";
 import { EventDto, EventScheduleDetailsDto } from "../models/events.dto";
@@ -35,6 +41,7 @@ import { organizerCatalog } from "../utils/organizers";
 import {
   parseRoomStudentCounts,
   roomStudentOccupancy,
+  roomCountError,
   parseSpaceHasAdditionalTime,
   isSpaceType,
   defaultFunctionNameForSpace,
@@ -104,6 +111,8 @@ export class EventsService {
           venues: [],
           functions: [],
           checklist: [],
+          coordinationSteps: [],
+          coordinationPhases: [],
           participations: mine.map((p) => ({
             id: p.id,
             eventId: p.eventId,
@@ -127,8 +136,11 @@ export class EventsService {
             })),
           })),
         };
+      const results = actionResults(e);
+      const { mailbags, lastNoticeResult, ...event } = e;
       return {
-        ...e,
+        ...event,
+        coordinationSteps: e.coordinationSteps.map(step => presentStep(step, results)),
         assistants: e.assistants.map((a) => {
           const firstFloor = a.floorAssignments[0]?.floor || a.floor;
           return {
@@ -168,6 +180,7 @@ export class EventsService {
   async create(actor: SessionUser, d: EventDto) {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
     const { date, paymentDate, scheduleDetails, rsvpLeadDays, ...rest } = d;
+    if (rest.venueWhatsapp) rest.venueWhatsapp = rest.venueWhatsapp.replace(/\D/g, "");
     const exam = normalizeExamSchedule(date, scheduleDetails);
     const coordinatorFunctions = await getCoordinatorFunctions(this.db, actor.sub);
     return eventsRepository.createEvent(
@@ -186,6 +199,7 @@ export class EventsService {
     const event = await eventsRepository.findFirstEventForUpdate(this.db, id, actor.sub);
     if (!event) throw new ForbiddenException("Acesso negado ao evento");
     const { date, paymentDate, scheduleDetails, rsvpLeadDays, ...rest } = d;
+    if (rest.venueWhatsapp) rest.venueWhatsapp = rest.venueWhatsapp.replace(/\D/g, "");
     const previousSchedule = event.scheduleDetails as EventScheduleDetailsDto | null;
     const exam = normalizeExamSchedule(
       date,
@@ -506,6 +520,9 @@ export class EventsService {
         requiredStaff,
         hasAdditionalTime,
         studentCounts,
+        space.type !== b.type || space.studentCapacity !== studentCounts.studentCapacity ||
+          space.studentsPresent !== studentCounts.studentsPresent || space.studentsAbsent !== studentCounts.studentsAbsent ||
+          space.studentsIncluded !== studentCounts.studentsIncluded || space.studentsTransferred !== studentCounts.studentsTransferred,
       );
       if (!hasAdditionalTime) await teamRepository.updateManyAssignmentForUpdateSpace(tx, spaceId);
       if (b.participationId) {
@@ -584,18 +601,20 @@ export class EventsService {
         { ...entry, studentCapacity: space.studentCapacity },
         space,
       );
-      if (roomStudentOccupancy(counts) < 0)
-        throw new BadRequestException(
-          `Em ${space.name}, transferidos não pode superar o total de alunos.`,
-        );
+      const error = roomCountError(counts);
+      if (error) throw new BadRequestException(`Em ${space.name}, ${error}`);
       return { spaceId: space.id, counts };
     });
-    if (!updates.length) return [];
-    return this.db.$transaction(
+    if (!updates.length) return b.includeReport === true
+      ? { rooms: [], report: { status: "pending", registered: 0, rooms: 0 } } : [];
+    const saved = await this.db.$transaction(
       updates.map(({ spaceId, counts }) =>
         venuesRepository.updateSpaceForUpdateFloorRoomStudentCounts(this.db, spaceId, counts),
       ),
     );
+    // O registro já foi confirmado no banco, mesmo se o WhatsApp falhar.
+    const report = await sendCountReport(this.db, id).catch(() => ({ status: "failed" }));
+    return b.includeReport === true ? { rooms: saved, report } : saved;
   }
 
   async deleteSpace(actor: SessionUser, id: string, floorId: string, spaceId: string) {
@@ -1220,6 +1239,57 @@ export class EventsService {
   async addItem(actor: SessionUser, id: string, b: any) {
     await this.api.scoped(actor, id);
     return checklistRepository.createChecklistItemForAddItem(this.db, id, b);
+  }
+
+  async savePhase(actor: SessionUser, id: string, prefix: string, data: CoordinationPhaseDto) {
+    await this.api.scoped(actor, id);
+    return coordination.savePhase(this.db, id, prefix, {
+      title: data.title.trim(), time: data.time.trim(), group: data.group, position: data.position,
+    });
+  }
+
+  async deletePhase(actor: SessionUser, id: string, prefix: string, expectedSteps: number) {
+    await this.api.scoped(actor, id);
+    return this.db.$transaction(async tx => {
+      const removed = await coordination.removePhase(tx, id, prefix);
+      if (removed.steps !== expectedSteps)
+        throw new ConflictException("Os passos da etapa mudaram. Atualize o roteiro antes de excluir.");
+      if (!removed.steps && !removed.phases) throw new NotFoundException("Etapa não encontrada neste evento.");
+      return { prefix, steps: removed.steps };
+    });
+  }
+
+  private validateStep(input: UpdateCoordinationStepDto) {
+    if ((!input.action || input.action === "none") && (input.automatic || input.showResult))
+      throw new BadRequestException("Selecione uma ação para exibir o resultado ou concluir automaticamente.");
+  }
+
+  async addSteps(actor: SessionUser, id: string, body: CoordinationStepsDto) {
+    await this.api.scoped(actor, id);
+    body.steps.forEach(step => this.validateStep(step));
+    return coordination.insert(this.db, id, body.steps);
+  }
+
+  async editStep(actor: SessionUser, id: string, stepId: string, input: UpdateCoordinationStepDto) {
+    await this.api.scoped(actor, id);
+    this.validateStep(input);
+    const result = await coordination.edit(this.db, id, stepId, input);
+    if (!result.count) throw new NotFoundException("Passo não encontrado neste evento.");
+    return { id: stepId, description: input.description.trim() };
+  }
+
+  async deleteStep(actor: SessionUser, id: string, stepId: string) {
+    await this.api.scoped(actor, id);
+    const result = await coordination.remove(this.db, id, stepId);
+    if (!result.count) throw new NotFoundException("Passo não encontrado neste evento.");
+    return { id: stepId };
+  }
+
+  async toggleStep(actor: SessionUser, id: string, stepId: string) {
+    await this.api.scoped(actor, id);
+    const [step] = await coordination.toggle(this.db, id, stepId);
+    if (!step) throw new NotFoundException("Passo manual não encontrado neste evento.");
+    return step;
   }
 
   async updateItem(actor: SessionUser, id: string, itemId: string, d: ChecklistItemDto) {

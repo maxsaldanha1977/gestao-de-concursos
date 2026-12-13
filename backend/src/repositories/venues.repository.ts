@@ -309,6 +309,7 @@ export function updateSpaceForUpdateSpace(
   requiredStaff: number,
   hasAdditionalTime: boolean,
   studentCounts: RoomStudentCounts,
+  resetRegistration: boolean,
 ) {
   return db.space.update({
     where: { id: spaceId },
@@ -319,6 +320,7 @@ export function updateSpaceForUpdateSpace(
       requiredStaff,
       hasAdditionalTime,
       ...studentCounts,
+      countsRegisteredAt: resetRegistration ? null : undefined,
     },
   });
 }
@@ -350,6 +352,7 @@ export function updateSpaceForUpdateFloorRoomStudentCounts(
   return db.space.update({
     where: { id: spaceId },
     data: {
+      countsRegisteredAt: new Date(),
       studentsPresent: counts.studentsPresent,
       studentsAbsent: counts.studentsAbsent,
       studentsIncluded: counts.studentsIncluded,

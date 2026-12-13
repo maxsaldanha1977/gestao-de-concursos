@@ -34,7 +34,6 @@
     <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
     Carregando funções…
   </p>
-  <p *ngIf="app.functionsLoadError" class="error" role="alert">Não foi possível carregar o catálogo de funções.</p>
   <mat-list class="function-catalog-list" aria-label="Catálogo de funções">
     <mat-list-item *ngFor="let fn of sortedCoordinatorFunctions">
       <div class="function-catalog-item">

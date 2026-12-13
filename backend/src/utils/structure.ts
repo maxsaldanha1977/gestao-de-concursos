@@ -23,13 +23,22 @@ export function parseRoomStudentCounts(body: any, current?: RoomStudentCounts): 
   };
 }
 
-export function roomStudentOccupancy(counts: RoomStudentCounts) {
+export function roomStudentOccupancy(counts: Omit<RoomStudentCounts, "studentCapacity">) {
   return (
     counts.studentsPresent +
     counts.studentsAbsent +
     counts.studentsIncluded -
     counts.studentsTransferred
   );
+}
+
+export function roomCountError(counts: RoomStudentCounts): string | null {
+  const classified = counts.studentsPresent + counts.studentsAbsent;
+  if (classified !== counts.studentCapacity)
+    return `presentes e ausentes somam ${classified}, mas devem somar ${counts.studentCapacity} (total inicial de candidatos).`;
+  if (roomStudentOccupancy(counts) < 0)
+    return `as transferências não podem superar ${classified + counts.studentsIncluded} candidatos (total inicial mais inclusões).`;
+  return null;
 }
 
 export function isSpaceType(value: unknown): value is SpaceTypeValue {

@@ -20,7 +20,6 @@
     <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
     Carregando solicitações…
   </p>
-  <p *ngIf="app.registrationLoadError" class="error" role="alert">Não foi possível carregar as solicitações de cadastro.</p>
     <div class="registration-request-list">
       <article
         class="registration-request-card"
@@ -100,7 +99,6 @@
     <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
     Carregando participantes…
   </p>
-  <p *ngIf="app.rosterLoadError" class="error" role="alert">Não foi possível carregar sua lista de participantes.</p>
   <ng-template #contestHistoryRow let-contest>
     <strong>{{ contest.name }}</strong>
     <div class="participant-event-meta">
@@ -129,38 +127,39 @@
       [expanded]="app.rosterPanelExpanded[participant.id] || app.editingRosterParticipantId === participant.id"
       (expandedChange)="app.rosterPanelExpanded[participant.id] = $event"
     >
-      <mat-expansion-panel-header class="participant-panel-header">
-        <mat-panel-title class="participant-panel-title">
-          <mat-icon aria-hidden="true">account_circle</mat-icon>
-          {{ participant.name }}
-        </mat-panel-title>
-        <mat-panel-description class="roster-participant-summary">
-          <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, worked: participant.workedWithCoordinator }" />
-        </mat-panel-description>
-
-      </mat-expansion-panel-header>
-      <div class="participant-header-actions panel-content-actions">
-          <button
-            mat-icon-button
-            type="button"
-            class="action-icon-button edit-icon-action"
-            [attr.aria-label]="'Editar ' + participant.name"
-            matTooltip="Editar cadastro"
-            (click)="editRosterParticipant(participant)"
-          >
-            <mat-icon>edit</mat-icon>
-          </button>
-          <button
-            mat-icon-button
-            type="button"
-            class="action-icon-button danger-icon"
-            [attr.aria-label]="'Remover ' + participant.name + ' da lista'"
-            matTooltip="Remover da lista"
-            (click)="removeRosterParticipant(participant)"
-          >
-            <mat-icon>delete</mat-icon>
-          </button>
-        </div>
+      <div ngProjectAs="mat-expansion-panel-header" class="record-header">
+        <mat-expansion-panel-header class="participant-panel-header">
+          <mat-panel-title class="participant-panel-title">
+            <mat-icon aria-hidden="true">account_circle</mat-icon>
+            {{ participant.name }}
+          </mat-panel-title>
+          <mat-panel-description class="roster-participant-summary">
+            <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, worked: participant.workedWithCoordinator }" />
+          </mat-panel-description>
+        </mat-expansion-panel-header>
+        <div class="record-actions" role="group" aria-label="Ações do participante">
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button edit-icon-action"
+              [attr.aria-label]="'Editar ' + participant.name"
+              matTooltip="Editar cadastro"
+              (click)="editRosterParticipant(participant)"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="action-icon-button danger-icon"
+              [attr.aria-label]="'Remover ' + participant.name + ' da lista'"
+              matTooltip="Remover da lista"
+              (click)="removeRosterParticipant(participant)"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+      </div>
       <form
         class="participant-edit-form"
         *ngIf="app.editingRosterParticipantId === participant.id"
@@ -179,8 +178,7 @@
             inputmode="numeric"
             maxlength="14"
             placeholder="000.000.000-00"
-            [ngModel]="app.formatBrazilianCpf(app.editingRosterParticipantCpf)"
-            (ngModelChange)="app.editingRosterParticipantCpf = app.cpfDigits($event)"
+            appMask="CPF" [(ngModel)]="app.editingRosterParticipantCpf"
         /></label>
         <label
           >E-mail<input
@@ -192,7 +190,7 @@
         <label
           >WhatsApp<input
             name="edit-roster-participant-phone-{{ participant.id }}"
-            type="tel"
+            type="tel" appMask="PHONE"
             [(ngModel)]="app.editingRosterParticipantPhone"
         /></label>
         <label
@@ -211,7 +209,7 @@
         <label
           >Chave Pix<input
             name="edit-roster-participant-pix-key-{{ participant.id }}"
-            [(ngModel)]="app.editingRosterParticipantPixKey"
+            [appMask]="app.editingRosterParticipantPixKeyType" [(ngModel)]="app.editingRosterParticipantPixKey"
         /></label>
         <mat-card-actions class="participant-edit-actions" align="end">
           <button
@@ -267,7 +265,6 @@
     <mat-spinner diameter="20" aria-hidden="true" />
     Carregando catálogo…
   </p>
-  <p *ngIf="app.directoryLoadError" class="error" role="alert">Não foi possível carregar o catálogo de participantes.</p>
   <div class="participant-list participant-expansion-list">
     <mat-expansion-panel class="participant-entry roster-participant-entry" *ngFor="let participant of filteredExternalParticipants">
       <mat-expansion-panel-header class="participant-panel-header">

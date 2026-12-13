@@ -1,0 +1,143 @@
+openapi: 3.0.3
+info:
+  title: Roteiro de coordenação
+  version: 2.0.0
+servers:
+  - url: /api/v1
+security: [{ bearerAuth: [] }]
+paths:
+  /events/{id}/coordination-phases/{prefix}:
+    parameters:
+      - $ref: '#/components/parameters/event'
+      - name: prefix
+        in: path
+        required: true
+        description: Identificador estável da etapa no dia de aplicação
+        schema: { type: string, example: d2026-11-29-am-entry- }
+    put:
+      summary: Cadastrar ou editar uma etapa preservando seus passos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, time, group, position]
+              properties:
+                title: { type: string, maxLength: 150 }
+                time: { type: string, maxLength: 80 }
+                group: { type: string, enum: [Preparação, Manhã, Tarde, Devolução] }
+                position: { type: integer, minimum: 1, maximum: 9999 }
+      responses:
+        '200': { description: Etapa salva }
+        '400': { description: Dados inválidos }
+        '403': { description: Sem acesso ao evento }
+    delete:
+      summary: Excluir a etapa e os passos vinculados em uma transação
+      parameters:
+        - name: steps
+          in: query
+          required: true
+          description: Número de passos confirmado pelo usuário
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: Identificador da etapa e quantidade de passos removidos }
+        '400': { description: Prefixo ou quantidade inválida }
+        '403': { description: Sem acesso ao evento }
+        '404': { description: Etapa ausente no evento }
+        '409': { description: A quantidade de passos mudou e a exclusão foi cancelada }
+  /events/{id}/coordination-steps:
+    post:
+      summary: Adicionar passos ao roteiro sem substituir os existentes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps]
+              properties:
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [key, description]
+                    properties:
+                      key: { type: string, pattern: '^[a-z0-9-]{1,80}$', description: Identificador estável por evento e etapa }
+                      description: { type: string, maxLength: 500 }
+                      action: { $ref: '#/components/schemas/StepAction' }
+                      showResult: { type: boolean, default: false }
+                      automatic: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Quantidade de novos itens. Repetições são ignoradas.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer, minimum: 0 }
+        '400': { description: Etapas inválidas }
+        '401': { description: Sessão inválida }
+        '403': { description: Sem acesso ao evento }
+  /events/{id}/checklist/coordination:
+    $ref: '#/paths/~1events~1{id}~1coordination-steps'
+  /events/{id}/coordination-steps/{stepId}:
+    parameters:
+      - $ref: '#/components/parameters/event'
+      - $ref: '#/components/parameters/step'
+    put:
+      summary: Editar a descrição e o vínculo de um passo do roteiro
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: { type: string, maxLength: 500 }
+                action: { $ref: '#/components/schemas/StepAction' }
+                showResult: { type: boolean, default: false }
+                automatic: { type: boolean, default: false }
+      responses:
+        '200': { description: Identificador e descrição atualizada }
+        '400': { description: Descrição inválida }
+        '403': { description: Sem acesso ao evento }
+        '404': { description: Passo ausente no evento }
+    delete:
+      summary: Excluir um passo do roteiro
+      responses:
+        '200': { description: Identificador do passo excluído }
+        '403': { description: Sem acesso ao evento }
+        '404': { description: Passo ausente no evento }
+  /events/{id}/coordination-steps/{stepId}/toggle:
+    parameters:
+      - $ref: '#/components/parameters/event'
+      - $ref: '#/components/parameters/step'
+    post:
+      summary: Alternar a conclusão do passo
+      responses:
+        '201': { description: Identificador e novo estado de conclusão }
+        '403': { description: Sem acesso ao evento }
+        '404': { description: Passo ausente no evento }
+components:
+  schemas:
+    StepAction:
+      type: string
+      enum: [none, participants, structure, counts, mailbags, receipt, dispatch, checklist, notices]
+      description: >-
+        Envie none para remover o vínculo. showResult e automatic só podem ser verdadeiros
+        com ação vinculada. Na edição, omitir a ação mantém o vínculo anterior.
+        GET /events retorna a situação atual em coordinationSteps[].checked e o resumo
+        em result quando solicitado. Passos automáticos não aceitam marcação manual.
+  parameters:
+    event: { name: id, in: path, required: true, schema: { type: string } }
+    step: { name: stepId, in: path, required: true, schema: { type: string } }
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

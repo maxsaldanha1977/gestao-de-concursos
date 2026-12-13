@@ -1,3 +1,4 @@
+import { participantPixDetails } from "../utils/participant";
 import type { SessionUser } from "../models/session.model";
 import { environment } from "../config/environment";
 import * as profileRepository from "../repositories/profile.repository";
@@ -95,25 +96,7 @@ export class ProfileService {
   async update(actor: SessionUser, d: ProfileDto) {
     if (actor.role === "MASTER" && (d.pixKey !== undefined || d.pixKeyType !== undefined))
       throw new ForbiddenException("O perfil master não utiliza chave Pix");
-    const pixKey = String(d.pixKey || "").trim();
-    const type = String(d.pixKeyType || "").toUpperCase();
-    if (pixKey) {
-      const digits = pixKey.replace(/\D/g, "");
-      const valid =
-        type === "EMAIL"
-          ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pixKey)
-          : type === "CPF"
-            ? digits.length === 11
-            : type === "CNPJ"
-              ? digits.length === 14
-              : type === "TELEFONE"
-                ? digits.length >= 10 && digits.length <= 13
-                : type === "ALEATORIA"
-                  ? /^[a-f0-9-]{32,36}$/i.test(pixKey)
-                  : false;
-      if (!valid) throw new BadRequestException("Chave Pix inválida para o tipo selecionado");
-    } else if (type)
-      throw new BadRequestException("Informe a chave Pix ou remova o tipo selecionado");
+    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     let recoveryDestinationChanged = false;
     if (actor.role === "COORDENADOR") {
       const account = await profileRepository.requireUserForUpdate(this.db, actor.sub);
@@ -129,8 +112,8 @@ export class ProfileService {
       actor.sub,
       actor.role,
       d,
-      pixKey,
-      type,
+      pix.pixKey ?? "",
+      pix.pixKeyType ?? "",
       recoveryDestinationChanged,
     );
   }

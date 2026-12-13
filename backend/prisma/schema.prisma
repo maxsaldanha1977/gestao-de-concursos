@@ -170,6 +170,8 @@ model Event {
   date               DateTime?
   rsvpLeadDays       Int              @default(2)
   noticeMessages     Json?
+  lastNoticeResult   Json?
+  countReportState   CountReportState?
   entryTime          String?
   exitNormal         String?
   exitExtra          String?
@@ -194,6 +196,8 @@ model Event {
   venues             Venue[]
   functions          JobFunction[]
   checklist          ChecklistItem[]
+  coordinationSteps  CoordinationStep[]
+  coordinationPhases CoordinationPhase[]
   participations     Participation[]
   participantInvitations EventParticipantInvitation[]
   mailbags           Mailbag[]
@@ -289,6 +293,7 @@ model Space {
   requiredStaff       Int          @default(0)
   hasAdditionalTime   Boolean      @default(false)
   studentCapacity     Int          @default(0)
+  countsRegisteredAt  DateTime?
   studentsPresent     Int          @default(0)
   studentsAbsent      Int          @default(0)
   studentsIncluded    Int          @default(0)
@@ -372,6 +377,34 @@ model Assignment {
   @@unique([participationId])
 }
 
+model CoordinationPhase {
+  id       String @id @default(uuid())
+  eventId  String
+  prefix   String
+  title    String
+  time     String
+  group    String
+  position Int
+  event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, prefix])
+}
+
+model CoordinationStep {
+  id          String   @id @default(uuid())
+  eventId     String
+  key         String
+  description String
+  action      String?
+  showResult  Boolean  @default(false)
+  automatic   Boolean  @default(false)
+  checked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, key])
+}
+
 model ChecklistItem {
   id          String  @id @default(uuid())
   eventId     String
@@ -444,4 +477,11 @@ model MailbagCheck {
   mailbag         Mailbag           @relation(fields: [mailbagId], references: [id], onDelete: Cascade)
 
   @@index([mailbagId, stage, createdAt])
+}
+
+model CountReportState {
+  eventId   String   @id
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  delivered Json     @default("{}")
+  lockedAt  DateTime?
 }

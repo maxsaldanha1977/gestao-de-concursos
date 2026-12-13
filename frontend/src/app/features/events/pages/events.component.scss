@@ -1,3 +1,74 @@
 :host {
   display: contents;
 }
+
+.event-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.event-list-panel {
+  container-type: inline-size;
+}
+
+.board-members-heading,
+.event-header-row,
+.event-header-tools,
+.event-list-actions {
+  display: flex;
+  align-items: center;
+}
+
+.board-members-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.board-members-heading h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board-members-heading button {
+  flex-shrink: 0;
+}
+
+.event-header-row .mat-expansion-panel-header {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding-block: 10px;
+}
+
+.event-header-tools {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 16px 8px 0;
+}
+
+.event-list-actions {
+  gap: 6px;
+}
+
+@container (max-width: 620px) {
+  .event-header-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .event-header-row .mat-expansion-panel-header {
+    min-height: 48px;
+  }
+
+  .event-header-tools {
+    padding: 0 12px 12px;
+  }
+
+  .event-list-participant-count {
+    margin-right: auto;
+  }
+
+  .event-list-actions {
+    margin-left: auto;
+  }
+}

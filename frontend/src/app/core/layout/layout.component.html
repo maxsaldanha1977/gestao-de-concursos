@@ -184,6 +184,11 @@
       </button>
       <ng-container *ngIf="canOpenOperations && !coordinatorAccessRestricted">
         <span class="nav-caption crud-caption">CADASTROS DO EVENTO</span>
+        <button class="crud-nav"
+          [class.active]="activeSection === 'operations' && expandedPanels.coordination"
+          (click)="navigateToCrud('coordination')">
+          <mat-icon aria-hidden="true">assignment</mat-icon> Roteiro da coordenação
+        </button>
         <button class="crud-nav" *ngIf="user?.role === 'COORDENADOR'"
           [class.active]="activeSection === 'operations' && expandedPanels.notices"
           (click)="navigateToCrud('notices')">
@@ -227,7 +232,7 @@
           "
           (click)="navigateToCrud('checklist')"
         >
-          <mat-icon aria-hidden="true">checklist</mat-icon> Checklist
+          <mat-icon aria-hidden="true">checklist</mat-icon> Checklist de materiais
         </button>
       </ng-container>
     </nav>
@@ -384,11 +389,6 @@
           <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
           Carregando eventos…
         </div>
-      <div *ngIf="eventLoadError" class="empty roster-search-empty">
-        <span class="error" role="alert">Não foi possível carregar os eventos.</span>
-        <button type="button" class="secondary-action" (click)="load()">Tentar novamente</button>
-      </div>
-
       @if (openingPage) {
         <p role="status">Carregando…</p>
       }

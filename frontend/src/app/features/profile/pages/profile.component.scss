@@ -3,3 +3,18 @@
 :host {
   display: contents;
 }
+
+.profile-settings,
+.profile-settings > .event-panel {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-settings > .event-panel {
+  margin: 0;
+}
+
+.profile-settings > .event-panel + .event-panel {
+  margin-top: 8px;
+}

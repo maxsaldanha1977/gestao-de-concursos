@@ -1,3 +1,5 @@
+import type { CountReport } from "../models/room-counts";
+import type { CoordinationPhase, StepSettings } from "../models/coordination";
 import { Injectable, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { environment } from "../../../../environments/environment";
@@ -8,7 +10,7 @@ export class OperationsService {
   private readonly http = inject(HttpClient);
 
   checkTeamRsvp(eventId: string) {
-    return this.http.get<{ id: string; rsvpSentFor: string | null; rsvpConfirmedFor: string | null }[]>(`${environment.apiUrl}/event-rsvps/${eventId}/team`, authenticated());
+    return this.http.get<{ id: string; rsvpSentFor: string | null; rsvpConfirmedFor: string | null }[]>(`${environment.apiUrl}/event-rsvps/${eventId}/team`, authenticated({ background: true }));
   }
 
   openEvent(eventId: string) {
@@ -75,8 +77,11 @@ export class OperationsService {
     return this.http.put<any>(`${environment.apiUrl}/events/${eventId}/coordinator-space`, body, authenticated());
   }
 
-  registerFloorRoomStudentCounts(eventId: string, floorId: string, body: unknown) {
-    return this.http.put<any[]>(`${environment.apiUrl}/events/${eventId}/floors/${floorId}/student-counts`, body, authenticated());
+  registerFloorRoomStudentCounts(eventId: string, floorId: string, body: { rooms: unknown[] }) {
+    return this.http.put<{ rooms: any[]; report: CountReport }>(
+      `${environment.apiUrl}/events/${eventId}/floors/${floorId}/student-counts`,
+      { ...body, includeReport: true }, authenticated(),
+    );
   }
 
   saveSpace(eventId: string, floorId: string, spaceId: string, body: unknown) {
@@ -177,6 +182,44 @@ export class OperationsService {
 
   deleteChecklistItem(eventId: string, itemId: string) {
     return this.http.delete(`${environment.apiUrl}/events/${eventId}/checklist/${itemId}`, authenticated());
+  }
+
+  saveCoordinationPhase(eventId: string, phase: CoordinationPhase) {
+    const { prefix, ...body } = phase;
+    return this.http.put<CoordinationPhase>(
+      `${environment.apiUrl}/events/${eventId}/coordination-phases/${prefix}`, body, authenticated(),
+    );
+  }
+
+  deleteCoordinationPhase(eventId: string, prefix: string, steps: number) {
+    return this.http.delete<{ prefix: string; steps: number }>(
+      `${environment.apiUrl}/events/${eventId}/coordination-phases/${prefix}`,
+      { ...authenticated(), params: { steps } },
+    );
+  }
+
+  addCoordinationSteps(eventId: string, steps: ({ key: string; description: string } & Partial<StepSettings>)[]) {
+    return this.http.post<{ count: number }>(
+      `${environment.apiUrl}/events/${eventId}/coordination-steps`, { steps }, authenticated(),
+    );
+  }
+
+  editCoordinationStep(eventId: string, id: string, settings: StepSettings) {
+    return this.http.put<{ description: string }>(
+      `${environment.apiUrl}/events/${eventId}/coordination-steps/${id}`, settings, authenticated(),
+    );
+  }
+
+  deleteCoordinationStep(eventId: string, id: string) {
+    return this.http.delete<{ id: string }>(
+      `${environment.apiUrl}/events/${eventId}/coordination-steps/${id}`, authenticated(),
+    );
+  }
+
+  toggleCoordinationStep(eventId: string, id: string) {
+    return this.http.post<{ checked: boolean }>(
+      `${environment.apiUrl}/events/${eventId}/coordination-steps/${id}/toggle`, {}, authenticated(),
+    );
   }
 
   addItem(eventId: string, body: unknown) {

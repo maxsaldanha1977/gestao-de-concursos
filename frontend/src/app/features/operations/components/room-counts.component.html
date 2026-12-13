@@ -1,0 +1,38 @@
+@let summary = report();
+<div class="heading">
+  <strong>Quantitativo do evento</strong>
+  <button type="button" class="secondary-action" (click)="app.navigateToCrud('structure')">Abrir Mapa do local</button>
+</div>
+@if (summary.rows.length) {
+  <p class="muted">Valores atuais de Registrar Quantitativo, compartilhados entre os dias e turnos.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Quantitativos por sala">
+    <table aria-label="Consolidação de candidatos por sala">
+      <thead>
+        <tr>
+          <th scope="col">Sala</th><th scope="col">Presentes</th><th scope="col">Ausentes</th>
+          <th scope="col">Incluídos</th><th scope="col">Transferidos</th><th scope="col">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of summary.rows; track row.id) {
+          <tr>
+            <th scope="row">{{ row.name }}<small>{{ row.location }}</small></th>
+            <td>{{ row.present }}</td><td>{{ row.absent }}</td><td>{{ row.included }}</td>
+            <td>{{ row.transferred }}</td><td>{{ row.total }}</td>
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Total do evento</th>
+          <td>{{ summary.totals.present }}</td><td>{{ summary.totals.absent }}</td>
+          <td>{{ summary.totals.included }}</td><td>{{ summary.totals.transferred }}</td>
+          <td>{{ summary.totals.total }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="muted">Total = presentes + ausentes + incluídos − transferidos. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais.</p>
+} @else {
+  <p>Cadastre as salas no Mapa do local e use Registrar Quantitativo em cada andar.</p>
+}

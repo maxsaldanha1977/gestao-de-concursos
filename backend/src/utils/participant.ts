@@ -21,7 +21,9 @@ export function participantPixDetails(keyInput: unknown, typeInput: unknown) {
   } else if (pixKeyType)
     throw new BadRequestException("Informe a chave Pix ou remova o tipo selecionado");
   return {
-    pixKey: pixKey || null,
+    pixKey: pixKey && ["CPF", "CNPJ", "TELEFONE"].includes(pixKeyType)
+      ? pixKey.replace(/\D/g, "")
+      : pixKey || null,
     pixKeyType: pixKey ? pixKeyType : null,
   };
 }

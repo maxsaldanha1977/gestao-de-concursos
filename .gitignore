@@ -1,4 +1,5 @@
 backend/dist/
+backend/dist-dev/
 frontend/dist/
 frontend/.angular/
 backend/node_modules/

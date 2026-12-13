@@ -1,3 +1,4 @@
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
 import { AdministrationService } from "../services/administration.service";
@@ -19,6 +20,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   selector: "app-administration",
   standalone: true,
   imports: [
+    InputMaskDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,

@@ -11,16 +11,31 @@
   <p *ngIf="app.loadingMasterCoordinators" class="loading-status" role="status">
     <mat-spinner diameter="20" aria-hidden="true" /> Carregando coordenadores…
   </p>
-  <p *ngIf="app.masterCoordinatorsLoadError" class="error" role="alert">Não foi possível carregar os coordenadores.</p>
   @for (coordinator of sortedMasterCoordinators; track coordinator.id) {
     <div class="master-coordinator-row">
       <mat-expansion-panel class="event-panel master-coordinator">
-        <mat-expansion-panel-header>
-          <mat-panel-title class="event-panel-title">
-            <mat-icon aria-hidden="true">account_circle</mat-icon>
-            <span class="master-coordinator-name">{{ coordinator.name }}</span>
-          </mat-panel-title>
-        </mat-expansion-panel-header>
+        <div ngProjectAs="mat-expansion-panel-header" class="record-header">
+          <mat-expansion-panel-header>
+            <mat-panel-title class="event-panel-title">
+              <mat-icon aria-hidden="true">account_circle</mat-icon>
+              <span class="master-coordinator-name">{{ coordinator.name }}</span>
+            </mat-panel-title>
+          </mat-expansion-panel-header>
+          <div class="record-actions" role="group" aria-label="Ações do coordenador">
+            <button mat-icon-button class="action-icon-button edit-icon-action" type="button"
+              aria-label="Editar coordenador" matTooltip="Editar coordenador" (click)="editCoordinator(coordinator)">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+            <button mat-icon-button class="action-icon-button danger-icon" type="button"
+              aria-label="Excluir coordenador" matTooltip="Excluir coordenador"
+              [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)">
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+            <span class="master-coordinator-status" [class.is-active]="coordinator.active">
+              {{ coordinator.active ? "Ativo" : "Inativo" }}
+            </span>
+          </div>
+        </div>
         <div class="master-coordinator-details">
           <p class="profile-field-label">
             <mat-icon aria-hidden="true">mail</mat-icon>
@@ -40,7 +55,7 @@
         </div>
         <p *ngIf="!coordinator.deletionRequestedAt" class="muted">A exclusão fica disponível após a solicitação do coordenador.</p>
         <div class="master-coordinator-controls">
-          <label *ngIf="!coordinator.vipAccess">Mensalidade (R$)<input type="number" min="0.01" step="0.01" [(ngModel)]="app.masterFees[coordinator.id]" name="fee-{{ coordinator.id }}"></label>
+          <label *ngIf="!coordinator.vipAccess">Mensalidade (R$)<input type="text" appMask="MONEY" [(ngModel)]="app.masterFees[coordinator.id]" name="fee-{{ coordinator.id }}"></label>
           <button *ngIf="!coordinator.vipAccess" class="secondary-action save-action" type="button" (click)="saveCoordinatorFee(coordinator)"><mat-icon aria-hidden="true">save</mat-icon> Salvar valor</button>
           <button class="secondary-action" type="button" (click)="toggleCoordinatorVip(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.vipAccess ? 'star' : 'star_border' }}</mat-icon> {{ coordinator.vipAccess ? 'Revogar plano VIP' : 'Conceder plano VIP gratuito' }}</button>
           <button class="secondary-action" type="button" (click)="toggleCoordinator(coordinator)"><mat-icon aria-hidden="true">{{ coordinator.active ? 'block' : 'check_circle' }}</mat-icon> {{ coordinator.active ? 'Inativar acesso' : 'Ativar acesso' }}</button>
@@ -52,20 +67,6 @@
         <div *ngFor="let invoice of coordinator.subscriptionInvoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? ('Pago em ' + (invoice.paidAt | date:'dd/MM/yyyy')) : 'Pendente' }}</span><button class="secondary-action" type="button" (click)="setInvoicePaid(coordinator, invoice, !invoice.paidAt)"><mat-icon aria-hidden="true">{{ invoice.paidAt ? 'undo' : 'check_circle' }}</mat-icon> {{ invoice.paidAt ? 'Desfazer confirmação' : 'Confirmar pagamento' }}</button></div>
         <p *ngIf="!coordinator.subscriptionInvoices?.length" class="muted">Nenhuma cobrança mensal gerada.</p>
       </mat-expansion-panel>
-      <div class="master-coordinator-toolbar">
-        <button mat-icon-button class="action-icon-button edit-icon-action" type="button"
-          aria-label="Editar coordenador" matTooltip="Editar coordenador" (click)="editCoordinator(coordinator)">
-          <mat-icon aria-hidden="true">edit</mat-icon>
-        </button>
-        <button mat-icon-button class="action-icon-button danger-icon" type="button"
-          aria-label="Excluir coordenador" matTooltip="Excluir coordenador"
-          [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)">
-          <mat-icon aria-hidden="true">delete</mat-icon>
-        </button>
-        <span class="master-coordinator-status" [class.is-active]="coordinator.active">
-          {{ coordinator.active ? "Ativo" : "Inativo" }}
-        </span>
-      </div>
     </div>
   }
   <p *ngIf="!app.loadingMasterCoordinators && !app.masterCoordinatorsLoadError && !app.masterCoordinators.length" class="empty">Nenhum coordenador cadastrado.</p>
@@ -75,7 +76,6 @@
   <p *ngIf="app.loadingBoardAccounts" class="loading-status" role="status">
     <mat-spinner diameter="20" aria-hidden="true" /> Carregando responsáveis…
   </p>
-  <p *ngIf="app.boardAccountsLoadError" class="error" role="alert">Não foi possível carregar os responsáveis da banca.</p>
   <p *ngIf="!app.loadingBoardAccounts && !app.boardAccountsLoadError && !app.boardAccounts.length" class="empty">Nenhum responsável cadastrado.</p>
   <mat-list *ngIf="!app.loadingBoardAccounts && !app.boardAccountsLoadError && app.boardAccounts.length" class="board-account-list" aria-label="Responsáveis cadastrados">
     @for (account of sortedBoardAccounts; track account.id) {
@@ -102,7 +102,6 @@
   <p *ngIf="app.loadingMasterLogs" class="loading-status" role="status">
     <mat-spinner diameter="20" aria-hidden="true" /> Carregando logs…
   </p>
-  <p *ngIf="app.masterLogsLoadError" class="error" role="alert">Não foi possível carregar os logs do sistema.</p>
   <p *ngIf="!app.loadingMasterLogs && !app.masterLogsLoadError && !app.masterLogs.length" class="empty">Nenhum log registrado.</p>
   <div *ngIf="!app.loadingMasterLogs && !app.masterLogsLoadError && app.masterLogs.length" class="detail master-logs">
     <table aria-label="Logs do sistema">

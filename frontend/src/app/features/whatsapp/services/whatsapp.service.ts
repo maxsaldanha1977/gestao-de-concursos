@@ -10,8 +10,8 @@ export class WhatsappService {
 
   private readonly endpoint = environment.apiUrl + "/whatsapp/settings";
 
-  status() {
-    return this.http.get<WhatsAppSettings>(this.endpoint, authenticated());
+  status(background = false) {
+    return this.http.get<WhatsAppSettings>(this.endpoint, authenticated({ background }));
   }
 
   disconnect() {

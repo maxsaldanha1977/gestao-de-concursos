@@ -1,7 +1,7 @@
+import { bindPopupMask, formatValue, maskInput, rawValue } from "../../shared/input-mask";
 import { Directive, inject } from "@angular/core";
-import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
-import { catchError, EMPTY, exhaustMap, firstValueFrom, interval, tap } from "rxjs";
+import { catchError, EMPTY, firstValueFrom, from, switchMap, tap } from "rxjs";
 import Swal from "sweetalert2";
 import { FeedbackService } from "../services/feedback.service";
 import { SessionService } from "../services/session.service";
@@ -229,13 +229,13 @@ export abstract class WorkspaceViewModel {
     if (!this.token || this.forcePasswordChange || this.invitationCode !== null || this.rsvpCode !== null) return;
     const page = this.section;
     this.openingPage = true;
-    void this.router.navigateByUrl("/" + page, { skipLocationChange: true })
-      .catch(() => {
-        if (this.section === page) this.error = "Não foi possível abrir a seção. Tente novamente.";
-      })
-      .finally(() => {
+    this.feedback.loads.track(() =>
+      from(this.router.navigateByUrl("/" + page, { skipLocationChange: true })),
+    ).subscribe({
+      complete: () => {
         if (this.section === page) this.openingPage = false;
-      });
+      },
+    });
   }
 
   loadingEvents = false;
@@ -245,6 +245,7 @@ export abstract class WorkspaceViewModel {
   pendingCrudSection:
     | "structure"
     | "participants"
+    | "coordination"
     | "mailbags"
     | "checklist"
     | "notices"
@@ -253,6 +254,7 @@ export abstract class WorkspaceViewModel {
     structure: false,
     participants: false,
     functions: false,
+    coordination: false,
     mailbags: false,
     checklist: false,
     notices: false,
@@ -282,10 +284,6 @@ export abstract class WorkspaceViewModel {
   };
   constructor() {
     if (this.invitationCode !== null || this.rsvpCode !== null) return;
-    interval(30_000).pipe(
-      exhaustMap(() => this.checkTeamRsvp()),
-      takeUntilDestroyed(),
-    ).subscribe();
     window.addEventListener("message", this.handleGoogleFormsOAuthMessage);
     const savedUser = localStorage.getItem("user");
     if (this.token && savedUser) {
@@ -302,18 +300,19 @@ export abstract class WorkspaceViewModel {
       this.logout();
     }
   }
-  private checkTeamRsvp() {
+  syncTeam() {
     const event = this.selected;
-    if (!event || this.activeSection !== "operations" || !this.expandedPanels.participants || document.hidden) return EMPTY;
+    if (!event || this.activeSection !== "operations") return EMPTY;
     return this.operationsApi.checkTeamRsvp(event.id).pipe(
-      tap((statuses) => {
-        if (this.selected !== event) return;
-        const members = new Map<string, any>(event.participations.map((member: any) => [member.id, member]));
+      switchMap((statuses) => {
+        if (this.selected !== event) return EMPTY;
+        const members = new Map<string, any>((event.participations ?? []).map((member: any) => [member.id, member]));
         if (statuses.length !== members.size || statuses.some((status) => {
           const member = members.get(status.id);
           return !member || (member.rsvpSentFor ?? null) !== status.rsvpSentFor ||
             (member.rsvpConfirmedFor ?? null) !== status.rsvpConfirmedFor;
-        })) this.refreshSelectedEvent();
+        })) return this.reloadSelectedEvent(event.id);
+        return EMPTY;
       }),
       catchError(() => EMPTY),
     );
@@ -636,6 +635,14 @@ export abstract class WorkspaceViewModel {
     fields: any[],
     save?: (values: Record<string, string>) => Promise<void>,
   ): Promise<Record<string, string> | null> {
+    const popupMask = (name: string) => {
+      if (name === "phone") return "PHONE";
+      if (name === "cpf") return "CPF";
+      if (name === "monthlyFee") return "MONEY";
+      if (name === "pixKey")
+        return document.querySelector<HTMLSelectElement>("#popup-pixKeyType")?.value || "";
+      return "";
+    };
     const html = `<div class="swal-form-fields">${fields
       .map((field) => {
         const label = this.escapePopupHtml(field.label);
@@ -680,6 +687,27 @@ export abstract class WorkspaceViewModel {
           )
           ?.focus();
         for (const field of fields) {
+          const input = document.getElementById(`popup-${field.name}`);
+          if (input instanceof HTMLInputElement && (popupMask(field.name) || field.name === "pixKey")) {
+            bindPopupMask(input, () => popupMask(field.name));
+            if (field.name === "pixKey")
+              document.getElementById("popup-pixKeyType")?.addEventListener("change", () =>
+                maskInput(input, popupMask(field.name)));
+          }
+          if (input instanceof HTMLSelectElement && field.options?.some((option: any) => option.hint)) {
+            const hint = document.createElement("small");
+            hint.id = input.id + "-hint";
+            hint.className = "muted";
+            hint.setAttribute("aria-live", "polite");
+            input.after(hint);
+            input.setAttribute("aria-describedby", hint.id);
+            const updateHint = () => {
+              hint.textContent = field.options.find((option: any) => option.value === input.value)?.hint || "";
+              hint.hidden = !hint.textContent;
+            };
+            input.addEventListener("change", updateHint);
+            updateHint();
+          }
           const rule = field.visibleWhen || field.hiddenWhen;
           if (!rule) continue;
           const source = document.getElementById(
@@ -704,7 +732,7 @@ export abstract class WorkspaceViewModel {
             | HTMLInputElement
             | HTMLSelectElement
             | null;
-          const value = String(element?.value || "").trim();
+          const value = rawValue(String(element?.value || "").trim(), popupMask(field.name));
           const isHidden =
             document.getElementById(`popup-field-${field.name}`)?.hidden ||
             false;
@@ -791,7 +819,7 @@ export abstract class WorkspaceViewModel {
     if (section === "master-board-members") this.loadMasterBoardAccounts();
   }
   navigateToCrud(
-    section: "structure" | "participants" | "mailbags" | "checklist" | "notices",
+    section: "structure" | "participants" | "coordination" | "mailbags" | "checklist" | "notices",
   ) {
     this.mobileMenuOpen = false;
     this.activeSection = "operations";
@@ -984,6 +1012,7 @@ export abstract class WorkspaceViewModel {
     this.mobileMenuOpen = !this.mobileMenuOpen;
   }
   logout() {
+    this.feedback.loads.cancel();
     this.mobileMenuOpen = false;
     this.forcePasswordChange = false;
     localStorage.removeItem("token");
@@ -1062,6 +1091,7 @@ export abstract class WorkspaceViewModel {
             this.error = "A mensalidade está pendente. Consulte o valor e o status em Meu perfil.";
           } else {
             this.eventLoadError = true;
+            this.showError(e, "Não foi possível carregar os eventos.");
           }
         },
       });
@@ -1126,10 +1156,11 @@ export abstract class WorkspaceViewModel {
         this.boardReports = rows;
         this.loadingBoardReports = false;
       },
-      error: () => {
+      error: (e) => {
         if (this.token !== token) return;
         this.loadingBoardReports = false;
         this.boardReportsLoadError = true;
+        this.showError(e, "Não foi possível carregar o relatório de presença.");
       },
     });
   }
@@ -1144,10 +1175,11 @@ export abstract class WorkspaceViewModel {
         this.boardAccounts = rows;
         this.loadingBoardAccounts = false;
       },
-      error: () => {
+      error: (e) => {
         if (this.token !== token) return;
         this.loadingBoardAccounts = false;
         this.boardAccountsLoadError = true;
+        this.showError(e, "Não foi possível carregar os responsáveis da banca.");
       },
     });
   }
@@ -1173,9 +1205,10 @@ export abstract class WorkspaceViewModel {
         this.masterCoordinators = rows || [];
         this.masterFees = Object.fromEntries(this.masterCoordinators.map((row) => [row.id, row.monthlyFee == null ? 0 : Number(row.monthlyFee)]));
       },
-      error: () => {
+      error: (e) => {
         this.loadingMasterCoordinators = false;
         this.masterCoordinatorsLoadError = true;
+        this.showError(e, "Não foi possível carregar os coordenadores.");
       },
     });
   }
@@ -1187,10 +1220,11 @@ export abstract class WorkspaceViewModel {
         this.masterLogs = rows || [];
         this.loadingMasterLogs = false;
       },
-      error: () => {
+      error: (e) => {
         this.masterLogs = [];
         this.loadingMasterLogs = false;
         this.masterLogsLoadError = true;
+        this.showError(e, "Não foi possível carregar os logs do sistema.");
       },
     });
   }
@@ -1217,25 +1251,10 @@ export abstract class WorkspaceViewModel {
     return String(value || "").replace(/\D/g, "").slice(0, 11);
   }
   formatBrazilianCpf(value: string | null | undefined): string {
-    const digits = this.cpfDigits(value);
-    if (digits.length <= 3) return digits;
-    if (digits.length <= 6)
-      return `${digits.slice(0, 3)}.${digits.slice(3)}`;
-    if (digits.length <= 9)
-      return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
-    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+    return formatValue(value || "", "CPF");
   }
   formatBrazilianPhone(value: string | null | undefined): string {
-    const phone = this.phoneDigits(value);
-    const hasBrazilianCountryCode = /^55\d{10,11}$/.test(phone);
-    const digits = hasBrazilianCountryCode ? phone.slice(2) : phone;
-    if (!digits) return "";
-    if (!hasBrazilianCountryCode && value?.trim().startsWith("+")) return value.trim();
-    if (digits.length <= 2)
-      return `(${digits}${digits.length === 2 ? ")" : ""}`;
-    if (digits.length <= 11)
-      return `(${digits.slice(0, 2)})${digits.slice(2)}`;
-    return digits;
+    return formatValue(value || "", "PHONE");
   }
   saveProfile(onboarding = false) {
     const registrationLinks = {
@@ -1249,7 +1268,7 @@ export abstract class WorkspaceViewModel {
     this.profileApi.saveProfile({
           name: this.profileDraft.name,
           phone: this.phoneDigits(this.profileDraft.phone),
-          pixKey: this.profileDraft.pixKey,
+          pixKey: rawValue(this.profileDraft.pixKey || "", this.profileDraft.pixKeyType),
           pixKeyType: this.profileDraft.pixKeyType,
         })
       .subscribe({
@@ -1322,43 +1341,43 @@ export abstract class WorkspaceViewModel {
       this.load();
       return;
     }
-    this.eventsApi.listEvents()
-      .subscribe({
-        next: (events) => {
-          if (this.selected?.id !== eventId) {
-            this.reconcileEvents(events);
-            return;
-          }
-          this.reconcileEvents(events);
-          const updatedEvent = this.events.find((event) => event.id === eventId);
-          if (!updatedEvent) {
-            this.selected = null;
-            this.dashboard = null;
-            localStorage.removeItem("selectedEventId");
-            return;
-          }
-          this.loadMailbags();
-          if (this.user?.role === "COORDENADOR") this.loadNotifications();
-          this.operationsApi.openEvent(eventId)
-            .subscribe({
-              next: (dashboard) => {
-                if (this.selected?.id === eventId) {
-                  this.dashboard = dashboard;
-                  this.loadingDashboard = false;
-                  this.dashboardLoadError = false;
-                }
-              },
-              error: (e) => {
-                if (this.selected?.id === eventId) {
-                  this.loadingDashboard = false;
-                  this.dashboardLoadError = true;
-                  this.showError(e, "Não foi possível atualizar o resumo do evento.");
-                }
-              },
-            });
-        },
-        error: (e) => this.showError(e, "Não foi possível atualizar os dados do evento."),
-      });
+    this.reloadSelectedEvent(eventId).subscribe({
+      error: (e) => this.showError(e, "Não foi possível atualizar os dados do evento."),
+    });
+  }
+  private reloadSelectedEvent(eventId: string) {
+    return this.eventsApi.listEvents().pipe(
+      tap((events) => {
+        if (this.selected?.id !== eventId) return;
+        this.reconcileEvents(events);
+        const updatedEvent = this.events.find((event) => event.id === eventId);
+        if (!updatedEvent) {
+          this.selected = null;
+          this.dashboard = null;
+          localStorage.removeItem("selectedEventId");
+          return;
+        }
+        this.loadMailbags();
+        if (this.user?.role === "COORDENADOR") this.loadNotifications();
+        this.operationsApi.openEvent(eventId)
+          .subscribe({
+            next: (dashboard) => {
+              if (this.selected?.id === eventId) {
+                this.dashboard = dashboard;
+                this.loadingDashboard = false;
+                this.dashboardLoadError = false;
+              }
+            },
+            error: (e) => {
+              if (this.selected?.id === eventId) {
+                this.loadingDashboard = false;
+                this.dashboardLoadError = true;
+                this.showError(e, "Não foi possível atualizar o resumo do evento.");
+              }
+            },
+          });
+      }),
+    );
   }
   participantsAtSpace(space: any) {
     return (this.selected?.participations || [])
@@ -1417,7 +1436,7 @@ export abstract class WorkspaceViewModel {
     const pixKey = String(participant?.pixKey || "").trim();
     if (!pixKey) return "Não informada";
     const pixKeyType = String(participant?.pixKeyType || "").trim();
-    return pixKeyType ? `${pixKeyType}: ${pixKey}` : pixKey;
+    return pixKeyType ? `${pixKeyType}: ${formatValue(pixKey, pixKeyType)}` : pixKey;
   }
   loadParticipantRoster() {
     this.loadingParticipantRoster = true;
@@ -1460,8 +1479,9 @@ export abstract class WorkspaceViewModel {
         this.participantDirectory = participants;
         this.loadingParticipantDirectory = false;
       },
-      error: () => {
+      error: (e) => {
         this.directoryLoadError = true;
+        this.showError(e, "Não foi possível carregar o catálogo de participantes.");
         this.loadingParticipantDirectory = false;
       },
     });
@@ -1701,18 +1721,12 @@ export abstract class WorkspaceViewModel {
       this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
       return;
     }
-    if (error?.status === 403 && String(message).includes("Defina o e-mail de acesso")) {
-      this.logout();
-      this.error = "Entre novamente para concluir a troca obrigatória das credenciais.";
-      return;
-    }
     if (error?.status === 403 && this.user?.role === "COORDENADOR" && String(message).includes("Mensalidade pendente")) {
       this.subscriptionBlocked = true;
       this.activeSection = "profile";
       this.selected = null;
       localStorage.removeItem("selectedEventId");
     }
-    this.error = message;
     this.feedback.error(
       "Não foi possível concluir",
       Array.isArray(message) ? message.join(", ") : message,

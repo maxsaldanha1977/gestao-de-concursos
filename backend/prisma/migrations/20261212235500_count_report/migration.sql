@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS "CountReportState" (
+  "eventId" TEXT PRIMARY KEY REFERENCES "Event"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "delivered" JSONB NOT NULL DEFAULT '{}',
+  "lockedAt" TIMESTAMP(3)
+);

@@ -1,7 +1,9 @@
+import type { StepAction } from "../models/coordination";
+import { CoordinationComponent } from "../components/coordination.component";
 import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
-import { AfterViewInit, Component, inject } from "@angular/core";
+import { AfterViewInit, Component, inject, ViewChild } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -27,6 +29,7 @@ import { StructureComponent } from "../components/structure.component";
     MatTooltipModule,
     MatExpansionModule,
     MatSlideToggleModule,
+    CoordinationComponent,
     EventNoticesComponent,
     TeamComponent,
     StructureComponent,
@@ -37,6 +40,59 @@ import { StructureComponent } from "../components/structure.component";
 export class OperationsComponent implements AfterViewInit {
   readonly app = inject(WorkspaceViewModel);
   private readonly operationsApi = inject(OperationsService);
+
+  @ViewChild(StructureComponent) private structure?: StructureComponent;
+
+  async runStepAction(action: StepAction) {
+    const event = this.app.selected;
+    if (!event || !this.app.canManageSelectedEvent || action === "none") return;
+    if (action === "notices" && event.coordinatorId !== this.app.user?.id) return;
+    if (action === "counts") {
+      const structure = this.structure;
+      if (!structure) return;
+      const floors = (event.venues || []).flatMap((venue: any) =>
+        this.app.sortedBuildings(venue).flatMap(building =>
+          this.app.sortedFloors(building).filter(floor => structure.floorRoomSpaces(floor).length)
+            .map(floor => ({ floor, label: [venue.name, building.name, floor.name].join(" · ") })),
+        ),
+      );
+      if (!floors.length) {
+        this.app.navigateToCrud("structure");
+        this.app.showError(null, "Cadastre uma sala de aplicação no Mapa do local para registrar quantitativos.");
+        return;
+      }
+      let floor = floors[0].floor;
+      if (floors.length > 1) {
+        const result = await Swal.fire({
+          title: "Registrar Quantitativo", input: "select",
+          inputOptions: Object.fromEntries(floors.map((entry: any) => [entry.floor.id, entry.label])),
+          inputPlaceholder: "Selecione o andar", showCancelButton: true,
+          confirmButtonText: "Abrir salas", cancelButtonText: "Cancelar",
+          inputValidator: value => value ? undefined : "Selecione um andar.",
+        });
+        if (!result.isConfirmed || this.app.selected?.id !== event.id) return;
+        floor = floors.find((entry: any) => entry.floor.id === result.value)?.floor;
+      }
+      if (floor) await structure.registerFloorRoomStudentCounts(floor);
+      return;
+    }
+    if (action === "receipt" || action === "dispatch") {
+      if (action === "receipt" && event.operationStatus === "EM_ANDAMENTO") {
+        await this.openMailbagReceiptPopup();
+        return;
+      }
+      this.app.navigateToCrud("mailbags");
+      if (action === "dispatch" && event.operationStatus === "EM_ANDAMENTO") {
+        setTimeout(() => {
+          if (this.app.selected?.id !== event.id) return;
+          document.querySelector("#crud-mailbags .mailbag-dispatch-form")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 350);
+      }
+      return;
+    }
+    this.app.navigateToCrud(action);
+  }
 
   ngAfterViewInit() {
     const section = this.app.pendingCrudSection;
@@ -87,6 +143,7 @@ export class OperationsComponent implements AfterViewInit {
         {
           structure: "a estrutura de locais e espaços",
           participants: "o cadastro da equipe",
+          coordination: "o roteiro da coordenação",
           mailbags: "os malotes",
           checklist: "o checklist",
           notices: "os avisos",
@@ -402,7 +459,7 @@ export class OperationsComponent implements AfterViewInit {
           this.cancelChecklistEdit();
           this.app.refreshSelectedEvent();
           this.app.successAlert(
-            "Item atualizado",
+            "Material atualizado",
             "O item do checklist foi salvo.",
           );
         },
@@ -413,7 +470,7 @@ export class OperationsComponent implements AfterViewInit {
   async deleteChecklistItem(item: any) {
     const confirmation = await Swal.fire({
       icon: "warning",
-      title: "Excluir item?",
+      title: "Excluir material?",
       text: `“${item.description}” será removido do checklist.`,
       showCancelButton: true,
       confirmButtonText: "Excluir item",
@@ -429,7 +486,7 @@ export class OperationsComponent implements AfterViewInit {
           );
           this.app.refreshSelectedEvent();
           this.app.successAlert(
-            "Item excluído",
+            "Material excluído",
             "O item foi removido do checklist.",
           );
         },
@@ -438,8 +495,8 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   async addItem() {
-    const values = await this.app.formPopup("Adicionar item ao checklist", [
-      { name: "description", label: "Descrição do item", required: true },
+    const values = await this.app.formPopup("Adicionar material ao checklist", [
+      { name: "description", label: "Descrição do material", required: true },
       {
         name: "quantity",
         label: "Quantidade",
@@ -456,7 +513,7 @@ export class OperationsComponent implements AfterViewInit {
           this.app.selected.checklist = [...(this.app.selected.checklist || []), item];
           this.app.refreshSelectedEvent();
           this.app.successAlert(
-            "Item adicionado",
+            "Material adicionado",
             `“${item.description}” foi salvo no checklist.`,
           );
         },

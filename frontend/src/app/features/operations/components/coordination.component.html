@@ -1,0 +1,109 @@
+<div class="plan-header">
+  <h3>Passos da coordenação</h3>
+  <button type="button" class="primary" [disabled]="saving" (click)="phaseForm()">Adicionar etapa</button>
+</div>
+@if (days().length > 1) {
+  <div class="days" role="group" aria-label="Dia de aplicação">
+    @for (day of days(); track $index) {
+      <button class="secondary-action" type="button" [attr.aria-pressed]="selectedDay() === $index"
+        (click)="selectedDay.set($index)">{{ day.date | date:"dd/MM/yyyy":"+0000" }}</button>
+    }
+  </div>
+}
+@if (steps().length) {
+  <p class="muted">Horário de Brasília. Horários com “manual” são referências da SEPLAG/RJ de 29/11/2026.</p>
+  <div class="progress-line">
+    <strong>{{ checked(steps()) }} de {{ steps().length }} passos concluídos</strong>
+    <progress aria-label="Progresso do roteiro" [max]="steps().length" [value]="checked(steps())"></progress>
+  </div>
+} @else {
+  <p class="empty">Para adicionar um passo, use o botão + no cabeçalho da etapa.</p>
+}
+
+<ng-template #stepList let-entries>
+  <ol class="steps">
+    @for (step of entries; track step.id) {
+      <li>
+        <div class="step-main">
+        <mat-slide-toggle [checked]="step.checked" [disabled]="saving || step.automatic"
+          (change)="$event.source.checked = step.checked; toggle(step)">
+          {{ step.description }}
+        </mat-slide-toggle>
+        @if (step.action && step.action !== "none") {
+          <div class="days">
+            <button class="secondary-action" type="button" (click)="runAction.emit(step.action)"
+              [disabled]="saving || (step.action === 'notices' && !canSendNotices)">
+              {{ actionDetails(step.action).label }} <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+            </button>
+            @if (step.automatic) {
+              <small [matTooltip]="actionDetails(step.action).rule">Automática · {{ step.checked ? "Concluído" : "Pendente" }}</small>
+            }
+            @if (step.action === "notices" && !canSendNotices) {
+              <small>Envio disponível para o coordenador.</small>
+            }
+          </div>
+        }
+        </div>
+        <div class="step-actions">
+          <button mat-icon-button type="button" aria-label="Editar passo" matTooltip="Editar passo"
+            [disabled]="saving" (click)="edit(step)"><mat-icon>edit</mat-icon></button>
+          <button mat-icon-button class="danger-icon" type="button" aria-label="Excluir passo" matTooltip="Excluir passo"
+            [disabled]="saving" (click)="remove(step)"><mat-icon>delete</mat-icon></button>
+        </div>
+        @if (step.showResult && step.action !== "none") {
+          <div class="step-result">
+            <strong>{{ step.result }}</strong>
+            @if (step.action === "counts") {
+              <app-room-counts [venues]="app.selected.venues || []" />
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+</ng-template>
+
+@for (group of plan(); track group.name) {
+  <section>
+    <h4>{{ group.name }}</h4>
+    @for (phase of group.phases; track phase.prefix) {
+      <mat-expansion-panel class="phase">
+        <div ngProjectAs="mat-expansion-panel-header" class="phase-header">
+        <mat-expansion-panel-header collapsedHeight="auto" expandedHeight="auto">
+          <mat-panel-title>
+            <span class="when">{{ phase.time }}</span>
+            <span>{{ phase.title }}</span>
+            <small>{{ checked(phase.steps) }}/{{ phase.steps.length }}</small>
+          </mat-panel-title>
+        </mat-expansion-panel-header>
+          <div class="step-actions">
+            <button mat-icon-button type="button" aria-label="Adicionar passo nesta etapa" matTooltip="Adicionar passo"
+              [disabled]="saving" (click)="add(phase.prefix)"><mat-icon>add</mat-icon></button>
+            <button mat-icon-button type="button" aria-label="Editar etapa" matTooltip="Editar etapa"
+              [disabled]="saving" (click)="phaseForm(phase)"><mat-icon>edit</mat-icon></button>
+            <button mat-icon-button class="danger-icon" type="button" aria-label="Excluir etapa" matTooltip="Excluir etapa"
+              [disabled]="saving" (click)="removePhase(phase)"><mat-icon>delete</mat-icon></button>
+          </div>
+        </div>
+        <ng-template matExpansionPanelContent>
+          @if (phase.steps.length) {
+            <ng-container *ngTemplateOutlet="stepList; context: { $implicit: phase.steps }" />
+          } @else {
+            <p class="muted">Nenhum passo nesta etapa.</p>
+          }
+        </ng-template>
+      </mat-expansion-panel>
+    }
+  </section>
+}
+@if (unscheduled().length) {
+  <h4>Passos fora do quadro de horários atual</h4>
+  <ng-container *ngTemplateOutlet="stepList; context: { $implicit: unscheduled() }" />
+}
+
+@if (missing().length) {
+  <details class="plan-template">
+    <summary>Modelo SEPLAG/RJ</summary>
+    <button type="button" class="secondary-action" [disabled]="saving" (click)="apply()">Usar modelo SEPLAG/RJ</button>
+  </details>
+}

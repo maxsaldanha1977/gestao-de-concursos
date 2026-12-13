@@ -1,3 +1,4 @@
+import { storedRecipient } from "../utils/phone";
 import { Prisma } from "@prisma/client";
 import { boardAccountFields } from "../models/board.model";
 import { consumedRecoveryPrefix } from "../config/recovery.config";
@@ -79,7 +80,7 @@ export function createUserForCreateBoardAccount(
     data: {
       email,
       name: fullName,
-      phone: `+${recipient}`,
+      phone: storedRecipient(recipient),
       role: "RESPONSAVEL_BANCA",
       passwordHash: consumedRecoveryPrefix + randomBytes(32).toString("hex"),
       mustChangePassword: true,

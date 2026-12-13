@@ -2,7 +2,6 @@
   <p *ngIf="app.loadingBoardReports" class="loading-status" role="status">
     <mat-spinner diameter="20" aria-hidden="true" /> Carregando relatório…
   </p>
-  <p *ngIf="app.boardReportsLoadError" class="error" role="alert">Não foi possível carregar o relatório de presença.</p>
   <p *ngIf="!app.loadingBoardReports && !app.boardReportsLoadError && !app.boardReports.length" class="empty">Nenhum evento vinculado à sua conta.</p>
   @for (report of app.boardReports; track report.id) {
     <mat-expansion-panel class="event-panel">

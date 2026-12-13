@@ -1,3 +1,4 @@
+import { storedRecipient } from "../utils/phone";
 import { Prisma } from "@prisma/client";
 import { UpdateCoordinatorDto } from "../models/master.dto";
 import { boardAccountFields } from "../models/board.model";
@@ -65,7 +66,7 @@ export function createUserForCreateCoordinator(
     data: {
       email,
       name,
-      phone: `+${recipient}`,
+      phone: storedRecipient(recipient),
       passwordHash: initialPasswordHash,
       role: "COORDENADOR",
       mustChangePassword: true,

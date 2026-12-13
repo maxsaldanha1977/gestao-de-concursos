@@ -1,3 +1,4 @@
+import { storedRecipient } from "../utils/phone";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
 import * as masterRepository from "../repositories/master.repository";
@@ -204,7 +205,7 @@ export class MasterService {
           "O WhatsApp pessoal precisa ser diferente do número de envio.",
         );
       phoneChanged = recipient !== whatsappRecipient(target.phone);
-      data.phone = `+${recipient}`;
+      data.phone = storedRecipient(recipient);
     }
     if (emailChanged || phoneChanged) {
       data.coordinatorRecoveryHash = null;

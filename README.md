@@ -32,9 +32,37 @@ Se a porta PostgreSQL estiver ocupada, altere `POSTGRES_PORT` no `.env`. Os dado
 
 Nos eventos com mais de um dia de prova, use **Quadro de horários → Adicionar dia de prova**. Cada data tem seu próprio quadro de manhã e tarde. A primeira data em ordem cronológica é usada no calendário e para programar o lembrete de presença do evento.
 
+## Roteiro da coordenação
+
+Em **Cadastros do evento → Roteiro da coordenação**, escolha o evento e o dia. Use **Adicionar etapa** para definir nome, grupo, horário ou momento e ordem de execução. Na linha da etapa, use o lápis para editar ou a lixeira para excluir. A exclusão pede confirmação e remove os passos daquela etapa. As demais etapas e os materiais são preservados.
+
+Use o botão **+** no cabeçalho da etapa para adicionar um passo. A etapa já vem selecionada. A coordenação e seus assistentes podem marcar, editar e excluir os passos. O progresso considera apenas os passos cadastrados naquele dia.
+
+No fim do roteiro, **Modelo SEPLAG/RJ → Usar modelo SEPLAG/RJ** importa os passos do manual de 29/11/2026 para os turnos cadastrados ou para ambos quando não houver horários definidos. A indicação “manual” identifica horários de referência. Reaplicar o modelo recupera passos excluídos sem sobrescrever edições ou conclusões. Passos de datas ou turnos removidos continuam disponíveis no fim do roteiro.
+
+Em **Checklist de materiais**, informe a descrição e a quantidade inteira de cada material. O indicador de materiais conferidos é independente do progresso do roteiro. Os quantitativos de candidatos do Mapa do local aparecem no roteiro, na etapa de início da prova.
+
+Use **Malotes** para registrar o recebimento e o envio dos volumes. Marcar uma tarefa no roteiro não registra lacres, fotos ou ocorrências nem finaliza o evento. Consulte o [contrato de inclusão das etapas](docs/coordenacao.openapi.yaml).
+
+### Ações vinculadas aos passos
+
+Ao adicionar ou editar um passo, escolha **Ação vinculada**. **Nenhuma** mantém a marcação manual e oculta os resultados. Com uma ação, configure **Exibir resultado no roteiro** e **Conclusão do passo** separadamente. O botão do passo abre a tela ou o formulário. O envio de mensagens e os registros continuam dependendo da ação do usuário.
+
+A conclusão automática acompanha os dados atuais do evento, compartilhados entre dias e turnos. A API recalcula a situação ao recarregar o evento. Se o critério deixar de ser atendido, o passo volta a ficar pendente. A conclusão manual permanece independente.
+
+| Ação | Critério de conclusão automática |
+|---|---|
+| Equipe | Todas as vagas previstas em cada ambiente estão preenchidas. |
+| Mapa do local | Há ao menos uma sala de aplicação. |
+| Registrar Quantitativo | Em cada sala, presentes + ausentes devem somar o total inicial cadastrado. O total final soma as inclusões e desconta as transferências, sem ficar negativo. Alterar o total inicial exige registrar novamente a sala. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais. A cada tentativa, o navegador baixa o PDF com as quatro somas, mesmo se o WhatsApp falhar. O alerta permite baixar outra cópia. |
+| Malotes | A operação com malotes está encerrada. |
+| Registrar recebimento ou envio | Todos os malotes cadastrados têm a respectiva conferência. |
+| Checklist de materiais | Há pelo menos um material e todos estão conferidos. |
+| Avisos | O último envio manual de aviso teve sucesso para todos os destinatários selecionados. Somente o coordenador pode enviar. |
+
 ## WhatsApp
 
-O menu **Participantes** reúne sua lista e o catálogo geral. Em **Cadastros do evento → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, use **Atualizar equipe** para carregar o vínculo e alocar o participante. Os dados de cadastro ficam disponíveis no evento confirmado.
+O menu **Participantes** reúne sua lista e o catálogo geral. Em **Cadastros do evento → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, o participante aparece automaticamente para alocação. Com a página do evento visível, a equipe é verificada a cada 5 segundos, mesmo com o painel recolhido, e ao voltar à aba. Os dados de cadastro ficam disponíveis no evento confirmado.
 
 O Docker Compose inicia a Evolution API com PostgreSQL e Redis dedicados. O backend usa a rede interna do Docker. [Instalação oficial](https://docs.evolutionfoundation.com.br/evolution-api/install/docker)
 

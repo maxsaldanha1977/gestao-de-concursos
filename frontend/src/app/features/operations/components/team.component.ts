@@ -1,4 +1,7 @@
-import { firstValueFrom } from "rxjs";
+import { bindPopupMask, rawValue } from "../../../shared/input-mask";
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { EMPTY, exhaustMap, firstValueFrom, fromEvent, startWith, switchMap, timer } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
 import { ParticipantsService } from "../../participants/services/participants.service";
@@ -19,6 +22,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   selector: "app-team",
   standalone: true,
   imports: [
+    InputMaskDirective,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -35,6 +39,16 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   templateUrl: "./team.component.html",
 })
 export class TeamComponent {
+  constructor() {
+    fromEvent(document, "visibilitychange").pipe(
+      startWith(null),
+      switchMap(() => document.hidden ? EMPTY : timer(0, 5_000).pipe(
+        exhaustMap(() => this.app.syncTeam()),
+      )),
+      takeUntilDestroyed(),
+    ).subscribe();
+  }
+
   readonly app = inject(WorkspaceViewModel);
   private readonly operationsApi = inject(OperationsService);
   private readonly participantsApi = inject(ParticipantsService);
@@ -238,8 +252,8 @@ export class TeamComponent {
           name: this.app.editingParticipantName.trim(),
           email: this.app.editingParticipantEmail.trim(),
           cpf: this.app.cpfDigits(this.app.editingParticipantCpf),
-          phone: this.app.editingParticipantPhone.trim(),
-          pixKey: this.app.editingParticipantPixKey.trim(),
+          phone: this.app.phoneDigits(this.app.editingParticipantPhone),
+          pixKey: rawValue(this.app.editingParticipantPixKey.trim(), this.app.editingParticipantPixKeyType),
           pixKeyType: this.app.editingParticipantPixKeyType,
           spaceId: this.app.editingParticipantSpaceId,
           functionId: this.app.editingParticipantFunctionId,
@@ -627,11 +641,15 @@ export class TeamComponent {
       cancelButtonText: "Cancelar",
       inputValidator: (value) =>
         value ? undefined : "Selecione uma função do catálogo.",
+      didOpen: () => {
+        const input = document.getElementById("event-function-pay") as HTMLInputElement;
+        bindPopupMask(input, () => "MONEY");
+      },
       preConfirm: (coordinatorFunctionId) => {
-        const rawPay = String(
+        const rawPay = rawValue(String(
           (document.getElementById("event-function-pay") as HTMLInputElement)
             ?.value || "",
-        ).trim();
+        ).trim(), "MONEY");
         if (
           rawPay !== "" &&
           (!Number.isFinite(Number(rawPay)) || Number(rawPay) < 0)
