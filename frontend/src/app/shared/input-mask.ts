@@ -39,7 +39,7 @@ export function formatValue(value: string, mask: string): string {
   if (!country && value.startsWith("+")) return "+" + digits;
   const local = country ? digits.slice(2) : digits;
   if (local.length > 11) return digits;
-  return (country ? "+55 " : "") +
+  return (country && mask === "TELEFONE" ? "+55 " : "") +
     applyPattern(local, local.length === 11 ? "(##) #####-####" : "(##) ####-####");
 }
 

@@ -1150,7 +1150,7 @@ export abstract class WorkspaceViewModel {
     this.profileApi.loadOwnProfile().subscribe({
       next: (r) => {
         this.profile = r;
-        this.profileDraft = { name: r.name, phone: this.phoneDigits(r.phone), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "", participantRegistrationFormUrl: r.participantRegistrationFormUrl || "", participantRegistrationSheetUrl: r.participantRegistrationSheetUrl || "", participantRegistrationFormEditUrl: r.participantRegistrationFormEditUrl || "" };
+        this.profileDraft = { name: r.name, phone: rawValue(r.phone || "", "PHONE"), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "", participantRegistrationFormUrl: r.participantRegistrationFormUrl || "", participantRegistrationSheetUrl: r.participantRegistrationSheetUrl || "", participantRegistrationFormEditUrl: r.participantRegistrationFormEditUrl || "" };
         if (this.user?.role === "MASTER") {
           this.masterCredentialEmail = r.email;
           this.masterCredentialName = r.name;
@@ -1203,7 +1203,7 @@ export abstract class WorkspaceViewModel {
     const values = await this.formPopup("Cadastrar responsável da banca", [
       { name: "name", label: "Nome completo", maxlength: 120, required: true },
       { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
-      { name: "phone", label: "WhatsApp com DDD", type: "tel", placeholder: "+55 (21) 99999-9999", maxlength: 30, required: true },
+      { name: "phone", label: "WhatsApp com DDD", type: "tel", placeholder: "(21) 99999-9999", maxlength: 30, required: true },
     ], async (data) => {
       await firstValueFrom(this.administrationApi.createMasterBoardMember(data));
       this.loadMasterBoardAccounts();
@@ -1282,7 +1282,7 @@ export abstract class WorkspaceViewModel {
     };
     this.profileApi.saveProfile({
           name: this.profileDraft.name,
-          phone: this.phoneDigits(this.profileDraft.phone),
+          phone: rawValue(this.profileDraft.phone || "", "PHONE"),
           pixKey: rawValue(this.profileDraft.pixKey || "", this.profileDraft.pixKeyType),
           pixKeyType: this.profileDraft.pixKeyType,
         })
@@ -1291,7 +1291,7 @@ export abstract class WorkspaceViewModel {
           this.profile = { registrationInvite: this.profile?.registrationInvite, ...r, ...registrationLinks };
           this.profileDraft = {
             name: r.name,
-            phone: this.phoneDigits(r.phone),
+            phone: rawValue(r.phone || "", "PHONE"),
             pixKey: r.pixKey || "",
             pixKeyType: r.pixKeyType || "",
             ...registrationLinks,

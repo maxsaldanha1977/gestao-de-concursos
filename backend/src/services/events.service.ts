@@ -1,3 +1,4 @@
+import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import { paymentSnapshot } from "../utils/payment";
 import { hasFinancialHistory, lockMembership, recordPayment, removeMembership, removeReceipt } from "../repositories/event-history.repository";
@@ -1053,7 +1054,7 @@ export class EventsService {
     if (!assistant) await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     await protectSharedParticipant(this.db, actor.sub, userId, {
-      name: d.name.trim(), email, cpf, phone: String(d.phone || "").replace(/\D/g, "") || null, ...pix,
+      name: d.name.trim(), email, cpf, phone: normalizeWhatsApp(d.phone), ...pix,
     });
     if (assistant) {
       const floorSelection = await resolveAssistantFloorSelection(this.db, id, d);

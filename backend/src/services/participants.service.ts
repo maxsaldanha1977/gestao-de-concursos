@@ -1,3 +1,4 @@
+import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
@@ -66,7 +67,7 @@ export class ParticipantsService {
     const name = d.name.trim();
     if (!name) throw new BadRequestException("Informe o nome do participante");
     const cpf = normalizeParticipantCpf(d.cpf);
-    const phone = String(d.phone || "").replace(/\D/g, "") || null;
+    const phone = normalizeWhatsApp(d.phone);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     const existing = await participantsRepository.findUserForCreate(this.db, email);
     if (existing && existing.role !== "PARTICIPANTE")
@@ -145,7 +146,7 @@ export class ParticipantsService {
       : null;
     if (duplicateCpf && duplicateCpf.id !== participantId)
       throw new ConflictException("Este CPF já está cadastrado.");
-    const phone = String(d.phone || "").replace(/\D/g, "") || null;
+    const phone = normalizeWhatsApp(d.phone);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     await protectSharedParticipant(this.db, actor.sub, participantId, { name, email, cpf, phone, ...pix });
     const participant = await participantsRepository.updateUserForUpdate(
@@ -190,6 +191,7 @@ export class ParticipantsService {
         throw new BadRequestException(
           "Os dados da solicitação não estão disponíveis para aprovação.",
         );
+      request.phone = normalizeWhatsApp(request.phone);
       const { name, email, cpf } = request;
       const existing = await participantsRepository.findUserForApproveRegistrationRequest(
         tx,

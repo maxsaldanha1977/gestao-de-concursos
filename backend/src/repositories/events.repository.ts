@@ -1,3 +1,4 @@
+import { normalizeWhatsApp } from "../utils/phone";
 import { AssignEventParticipantDto, UpdateEventParticipantDto } from "../models/team.dto";
 import { EventDto, EventScheduleDetailsDto } from "../models/events.dto";
 import { InviteEventParticipantDto } from "../models/invitation.dto";
@@ -433,7 +434,7 @@ export function updateParticipantAccount(
       name: d.name.trim(),
       email,
       cpf,
-      phone: String(d.phone || "").replace(/\D/g, "") || null,
+      phone: normalizeWhatsApp(d.phone),
       ...pix,
     },
   });

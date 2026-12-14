@@ -1,3 +1,4 @@
+import { normalizeWhatsApp } from "../utils/phone";
 import * as participantRegistrationRepository from "../repositories/participant-registration.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -27,8 +28,8 @@ export class ParticipantRegistrationService {
     if (!name) throw new BadRequestException("Informe o nome completo.");
     const cpf = normalizeParticipantCpf(d.cpf);
     if (!cpf) throw new BadRequestException("Informe um CPF válido.");
-    const phone = String(d.phone || "").replace(/\D/g, "");
-    if (phone.length < 10 || phone.length > 13)
+    const phone = normalizeWhatsApp(d.phone);
+    if (!phone)
       throw new BadRequestException("Informe um WhatsApp válido.");
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     const sourceResponseId = String(d.responseId || "").trim() || null;

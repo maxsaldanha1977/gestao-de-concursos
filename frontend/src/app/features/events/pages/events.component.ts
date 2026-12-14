@@ -125,7 +125,7 @@ export class EventsComponent {
     const values = await this.app.formPopup("Vincular responsável da banca", [
       { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
       { name: "name", label: "Nome completo (nova conta)", maxlength: 120 },
-      { name: "phone", label: "WhatsApp com DDD (nova conta)", type: "tel", placeholder: "+55 (21) 99999-9999", maxlength: 30 },
+      { name: "phone", label: "WhatsApp com DDD (nova conta)", type: "tel", placeholder: "(21) 99999-9999", maxlength: 30 },
     ], async (data) => {
       const user = await firstValueFrom(this.boardReportApi.addBoardMember(event.id, data));
       const members: { user: BoardMember }[] = event.boardMembers ?? [];

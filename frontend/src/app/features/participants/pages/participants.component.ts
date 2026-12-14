@@ -164,7 +164,7 @@ export class ParticipantsComponent {
           name: this.app.editingRosterParticipantName.trim(),
           email: this.app.editingRosterParticipantEmail.trim(),
           cpf: this.app.cpfDigits(this.app.editingRosterParticipantCpf),
-          phone: this.app.phoneDigits(this.app.editingRosterParticipantPhone),
+          phone: rawValue(this.app.editingRosterParticipantPhone || "", "PHONE"),
           pixKey: rawValue(this.app.editingRosterParticipantPixKey.trim(), this.app.editingRosterParticipantPixKeyType),
           pixKeyType: this.app.editingRosterParticipantPixKeyType,
         })

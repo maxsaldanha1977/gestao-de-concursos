@@ -1,3 +1,4 @@
+import { normalizeWhatsApp } from "../utils/phone";
 import { Prisma } from "@prisma/client";
 import { ProfileDto, ParticipantRegistrationLinksDto } from "../models/profile.dto";
 import { validateGoogleResourceUrl } from "../utils/google-forms";
@@ -54,7 +55,7 @@ export function updateUserForUpdate(
     where: { id: actorId },
     data: {
       name: d.name.trim(),
-      phone: String(d.phone || "").replace(/\D/g, "") || null,
+      phone: normalizeWhatsApp(d.phone),
       pixKey: pixKey || null,
       pixKeyType: pixKey ? type : null,
       ...(recoveryDestinationChanged

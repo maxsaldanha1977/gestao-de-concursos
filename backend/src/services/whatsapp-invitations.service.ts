@@ -1,12 +1,7 @@
 import { environment } from "../config/environment";
 import { ServiceUnavailableException } from "@nestjs/common";
 
-export function whatsappRecipient(phone: string | null): string | null {
-  const digits = phone?.replace(/\D/g, "") ?? "";
-  if (phone?.trim().startsWith("+")) return /^[1-9]\d{9,14}$/.test(digits) ? digits : null;
-  if (/^[1-9]\d{9,10}$/.test(digits)) return `55${digits}`;
-  return /^55[1-9]\d{9,10}$/.test(digits) ? digits : null;
-}
+export { whatsappRecipient } from "../utils/phone";
 
 export function coordinatorInstanceName(userId: string): string {
   return `coordenador-${userId}`;

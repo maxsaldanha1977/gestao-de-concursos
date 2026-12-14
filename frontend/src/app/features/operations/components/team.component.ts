@@ -255,7 +255,7 @@ export class TeamComponent {
           name: this.app.editingParticipantName.trim(),
           email: this.app.editingParticipantEmail.trim(),
           cpf: this.app.cpfDigits(this.app.editingParticipantCpf),
-          phone: this.app.phoneDigits(this.app.editingParticipantPhone),
+          phone: rawValue(this.app.editingParticipantPhone || "", "PHONE"),
           pixKey: rawValue(this.app.editingParticipantPixKey.trim(), this.app.editingParticipantPixKeyType),
           pixKeyType: this.app.editingParticipantPixKeyType,
           spaceId: this.app.editingParticipantSpaceId,
