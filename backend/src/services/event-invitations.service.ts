@@ -1,3 +1,4 @@
+import { ensureParticipation } from "../repositories/team.repository";
 import { publicForm } from "../utils/google-forms";
 import * as eventInvitationsRepository from "../repositories/event-invitations.repository";
 import { ConfirmEventInvitationDto } from "../models/team.dto";
@@ -18,12 +19,13 @@ export class EventInvitationsService {
     );
     if (
       !invitation ||
+      invitation.event.operationStatus === "ENCERRADO" ||
       !invitation.participant.active ||
       invitation.participant.role !== "PARTICIPANTE" ||
       invitation.expiresAt.getTime() <= Date.now()
     )
       throw new NotFoundException("Convite inválido ou expirado.");
-    const { coordinator, ...event } = invitation.event;
+    const { coordinator, operationStatus, ...event } = invitation.event;
     const registrationUrl = publicForm(coordinator.participantRegistrationFormUrl);
     return {
       event, offer: invitation.offer, confirmed: !!invitation.acceptedAt,
@@ -59,7 +61,7 @@ export class EventInvitationsService {
               noticeFields({ date: null }, [{ function: job }]).valorFuncao !== offer.valorFuncao)
               throw new ConflictException("A função ou o valor mudou. Solicite um novo convite à coordenação.");
           }
-          await eventInvitationsRepository.upsertParticipationForConfirm(tx, eventId, userId, offer?.functionId);
+          await ensureParticipation(tx, eventId, userId, offer?.functionId);
         } else {
           const alreadyConfirmed = await eventInvitationsRepository.findAcceptedInvitation(
             tx,

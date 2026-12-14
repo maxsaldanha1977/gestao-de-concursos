@@ -31,6 +31,10 @@ paths:
   /event-rsvps/respond:
     post:
       summary: Registrar a confirmação ou a recusa do comparecimento
+      description: >
+        A primeira resposta guarda o instante e a data da prova. Uma recusa remove a participação,
+        a alocação e a designação de assistente do evento, preserva o histórico financeiro e
+        aparece para a coordenação em Equipe. A confirmação não registra presença no dia.
       requestBody:
         required: true
         content:

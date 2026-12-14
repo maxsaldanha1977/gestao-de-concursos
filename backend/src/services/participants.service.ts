@@ -1,3 +1,4 @@
+import { protectSharedParticipant } from "./shared-participant";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
 import * as participantsRepository from "../repositories/participants.repository";
@@ -88,6 +89,8 @@ export class ParticipantsService {
     const temporaryPassword = existing ? undefined : randomBytes(18).toString("base64url");
     const passwordHash = temporaryPassword ? await bcrypt.hash(temporaryPassword, 12) : undefined;
     const participant = await this.db.$transaction(async (tx) => {
+      if (existing) await protectSharedParticipant(tx, actor.sub, existing.id,
+        { name, email, cpf: cpf || existing.cpf, phone, ...pix });
       const user = existing
         ? await participantsRepository.updateUserForCreate(tx, existing, name, cpf, phone, pix)
         : await participantsRepository.createUserForCreate(
@@ -142,6 +145,7 @@ export class ParticipantsService {
       throw new ConflictException("Este CPF já está cadastrado.");
     const phone = String(d.phone || "").replace(/\D/g, "") || null;
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
+    await protectSharedParticipant(this.db, actor.sub, participantId, { name, email, cpf, phone, ...pix });
     const participant = await participantsRepository.updateUserForUpdate(
       this.db,
       participantId,
@@ -202,6 +206,8 @@ export class ParticipantsService {
       const createdAccount = !existing;
       const temporaryPassword = createdAccount ? randomBytes(18).toString("base64url") : null;
       const pix = participantPixDetails(request.pixKey, request.pixKeyType);
+      if (existing) await protectSharedParticipant(tx, actor.sub, existing.id,
+        { name, email, cpf, phone: request.phone, ...pix });
       const user = existing
         ? await participantsRepository.updateUserForApproveRegistrationRequest(
             tx,

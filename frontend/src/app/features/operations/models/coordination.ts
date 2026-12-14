@@ -5,11 +5,11 @@ export const stepActions = {
   participants: { label: "Equipe", rule: "Todas as vagas previstas em cada ambiente estão preenchidas." },
   structure: { label: "Mapa do local", rule: "O evento tem pelo menos uma sala de aplicação." },
   counts: { label: "Registrar Quantitativo", rule: "Todas as salas têm quantitativos registrados. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais." },
-  mailbags: { label: "Malotes", rule: "A operação foi encerrada com malotes registrados." },
+  mailbags: { label: "Malotes", rule: "A operação foi encerrada, inclusive quando não houve malotes." },
   receipt: { label: "Malotes · Registrar recebimento", rule: "Todos os malotes cadastrados têm registro de recebimento." },
   dispatch: { label: "Malotes · Registrar envio", rule: "Todos os malotes cadastrados têm registro de envio." },
   checklist: { label: "Checklist de materiais", rule: "Há materiais cadastrados e todos foram conferidos." },
-  notices: { label: "Avisos", rule: "O último aviso manual teve envio confirmado para todos os destinatários selecionados." },
+  notices: { label: "Avisos", rule: "O último envio manual de treinamento ou confirmação de presença foi confirmado para todos os destinatários selecionados. Convites são acompanhados separadamente em Avisos." },
 } as const;
 
 export type StepAction = keyof typeof stepActions;

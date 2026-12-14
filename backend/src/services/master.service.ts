@@ -1,3 +1,4 @@
+import { hasFinancialHistory } from "../repositories/event-history.repository";
 import { storedRecipient } from "../utils/phone";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
@@ -255,16 +256,13 @@ export class MasterService {
     const paidAt = b.paid === false ? null : b.paidAt ? new Date(b.paidAt) : new Date();
     if (paidAt && Number.isNaN(paidAt.getTime()))
       throw new BadRequestException("Data de pagamento inválida");
-    const updated = await masterRepository.updateSubscriptionInvoiceForMarkInvoicePaid(
-      this.db,
-      invoice,
-      paidAt,
-      b,
-    );
-    const lastPaid = await masterRepository.findLatestPaidInvoice(this.db, id);
-    await masterRepository.updateUserForMarkInvoicePaid(this.db, id, lastPaid);
-    await masterRepository.createAuditLogForMarkInvoicePaid(this.db, actor.sub, paidAt, invoice);
-    return updated;
+    return this.db.$transaction(async tx => {
+      const updated = await masterRepository.updateSubscriptionInvoiceForMarkInvoicePaid(tx, invoice, paidAt, b);
+      const lastPaid = await masterRepository.findLatestPaidInvoice(tx, id);
+      await masterRepository.updateUserForMarkInvoicePaid(tx, id, lastPaid);
+      await masterRepository.createAuditLogForMarkInvoicePaid(tx, actor.sub, paidAt, invoice);
+      return updated;
+    });
   }
 
   async createInvoice(actor: SessionUser, id: string, b: any) {
@@ -283,15 +281,13 @@ export class MasterService {
     const amount = Number(b.amount ?? coordinator.monthlyFee);
     if (!Number.isFinite(amount) || amount <= 0)
       throw new BadRequestException("O valor da cobrança deve ser maior que zero");
-    const invoice = await masterRepository.upsertSubscriptionInvoiceForCreateInvoice(
-      this.db,
-      id,
-      start,
-      end,
-      amount,
-      b,
-    );
-    await masterRepository.createAuditLogForCreateInvoice(this.db, actor.sub, invoice, amount);
+    const invoice = await this.db.$transaction(async tx => {
+      const existing = await masterRepository.invoiceForPeriod(tx, id, start);
+      if (existing?.paidAt) throw new ConflictException("Cobrança quitada. Estorne a baixa antes de alterar o valor.");
+      const saved = await masterRepository.upsertSubscriptionInvoiceForCreateInvoice(tx, id, start, end, amount, b);
+      await masterRepository.createAuditLogForCreateInvoice(tx, actor.sub, saved, amount);
+      return saved;
+    }, { isolationLevel: "Serializable" });
     return invoice;
   }
 
@@ -301,10 +297,12 @@ export class MasterService {
     if (!target) throw new NotFoundException("Coordenador não encontrado");
     if (!target.deletionRequestedAt)
       throw new BadRequestException("O coordenador ainda não solicitou a exclusão dos dados");
-    await masterRepository.createAuditLogForDeleteCoordinator(this.db, actor.sub, id, target);
     const events = await masterRepository.listEventForDeleteCoordinator(this.db, id);
     const eventIds = events.map((e) => e.id);
     await this.db.$transaction(async (tx) => {
+      if (await hasFinancialHistory(tx, eventIds) || await masterRepository.hasMailbags(tx, eventIds))
+        throw new ConflictException("Há histórico financeiro ou de malotes. Inative a conta para preservar os registros.");
+      await masterRepository.createAuditLogForDeleteCoordinator(tx, actor.sub, id, target);
       await masterRepository.deleteManyAssignmentForDeleteCoordinator(tx, eventIds);
       await masterRepository.deleteManyNotificationDeliveryForDeleteCoordinator(tx, eventIds);
       await masterRepository.deleteCoordinatorDeliveries(tx, id);

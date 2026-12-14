@@ -55,27 +55,10 @@ export class PaymentsComponent {
   }
 
   private participantPaymentFunction(event: any, participant: any) {
-    const assignment = participant?.assignments?.[0];
-    if (assignment?.function) return assignment.function;
-    if (participant?.invitedFunction) return participant.invitedFunction;
-    const isAssistant = (event?.assistants || []).some(
-      (assistant: any) => assistant.userId === participant?.userId,
-    );
-    if (!isAssistant) return null;
-    const floorFunctions = (event?.functions || []).filter(
-      (fn: any) => fn.coordinatorFunction?.spaceType === "ANDAR",
-    );
-    const normalize = (value: unknown) =>
-      String(value || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLocaleLowerCase("pt-BR");
-    const assistantFunction = floorFunctions.find((fn: any) =>
-      [fn.name, fn.coordinatorFunction?.name].some((name) =>
-        normalize(name).includes("assistente da coordenacao"),
-      ),
-    );
-    return assistantFunction || (floorFunctions.length === 1 ? floorFunctions[0] : null);
+    if (participant.paymentDone) return participant.paymentSnapshot ?? null;
+    const assistant = event?.assistants?.find((entry: any) => entry.userId === participant.userId);
+    if (assistant) return assistant.function ?? null;
+    return participant.assignments?.[0]?.function ?? participant.invitedFunction ?? null;
   }
 
   participantPaymentFunctionName(event: any, participant: any): string {
@@ -86,6 +69,10 @@ export class PaymentsComponent {
   }
 
   participantPaymentAmount(event: any, participant: any): number | null {
+    if (participant.paymentDone) {
+      const total = participant.paymentSnapshot?.total;
+      return total == null ? null : Number(total);
+    }
     const paymentFunction = this.participantPaymentFunction(event, participant);
     const rawAmount = paymentFunction?.payAmount;
     if (rawAmount === null || rawAmount === undefined || rawAmount === "")
@@ -96,6 +83,7 @@ export class PaymentsComponent {
   }
 
   participantAdditionalPayAmount(participant: any): number {
+    if (participant.paymentDone) return Number(participant.paymentSnapshot?.additionalPayAmount ?? 0);
     const assignment = participant?.assignments?.[0];
     if (!assignment?.additionalTime) return 0;
     const rawAdditional = assignment?.additionalPayAmount;
@@ -125,6 +113,15 @@ export class PaymentsComponent {
       }
       if (participant.paymentDone) paidCount++;
       else pendingCount++;
+    }
+    for (const row of event.paymentHistory || []) {
+      if (!["DESLIGAMENTO", "RECUSA"].includes(row.action) || !row.snapshot) continue;
+      paidCount++;
+      if (row.snapshot.total == null) unknownCount++;
+      else {
+        due += Number(row.snapshot.total);
+        paid += Number(row.snapshot.total);
+      }
     }
     return { due, paid, open: Math.max(due - paid, 0), paidCount, pendingCount, unknownCount };
   }
@@ -427,28 +424,38 @@ export class PaymentsComponent {
           if (r.sent) {
             p.paymentNotificationFailed = false;
             this.app.successAlert(
-              "E-mail enviado",
+              "Aviso enviado pelo WhatsApp",
               "A confirmação de pagamento foi reenviada.",
             );
           } else
             this.app.showError(
               null,
-              r.message || "Não foi possível enviar o e-mail.",
+              r.message || "Não foi possível enviar o aviso pelo WhatsApp.",
             );
         },
-        error: (e) => this.app.showError(e, "Não foi possível reenviar o e-mail."),
+        error: (e) => this.app.showError(e, "Não foi possível reenviar o aviso pelo WhatsApp."),
       });
   }
 
   async setPaymentFromReport(event: any, participant: any, paymentDone: boolean) {
     if (!paymentDone) {
-      this.savePaymentStatus(event.id, participant, false);
+      const decision = await Swal.fire({
+        title: "Estornar registro de pagamento?",
+        text: "O lançamento e o comprovante ficarão no histórico. O participante voltará a pendente.",
+        showCancelButton: true, confirmButtonText: "Registrar estorno", cancelButtonText: "Cancelar",
+      });
+      if (decision.isConfirmed) this.savePaymentStatus(event.id, participant, false);
       return;
     }
+    const amount = this.participantPaymentAmount(event, participant);
+    const amountText = amount == null
+      ? "Atenção! O pagamento ficará sem valor histórico e sem RPA. Defina a remuneração em Equipe antes de confirmar se quiser registrar o valor."
+      : "Valor a registrar: " + amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const result = await Swal.fire<any>({
       title: "Confirmar pagamento",
       html: `<div class="payment-receipt-popup">
         <p>Confirme o pagamento de <strong>${this.app.escapePopupHtml(participant.user?.name || "membro da equipe")}</strong>. O comprovante é opcional.</p>
+        <p>${amountText}</p>
         <label for="payment-receipt-file">Comprovante (PDF ou imagem)<input id="payment-receipt-file" type="file" accept="application/pdf,image/*"></label>
         <small id="payment-receipt-hint">${participant.paymentReceipt ? `Comprovante atual: ${this.app.escapePopupHtml(participant.paymentReceipt.fileName)}. Se não escolher outro, ele será mantido.` : "Comprovante não anexado. Você pode confirmar sem arquivo."}</small>
       </div>`,
@@ -529,6 +536,7 @@ export class PaymentsComponent {
                 ? {
                     ...current,
                     paymentDone: r.paymentDone,
+                    paymentSnapshot: r.paymentSnapshot,
                     paymentNotificationFailed: notificationFailed,
                     paymentReceipt: r.paymentReceiptAttached
                       ? r.paymentReceipt || current.paymentReceipt
@@ -537,6 +545,7 @@ export class PaymentsComponent {
                 : current,
             );
           const eventRow = this.app.events.find((current) => current.id === eventId);
+          if (eventRow && r.history) eventRow.paymentHistory = [r.history, ...(eventRow.paymentHistory || [])];
           if (eventRow)
             eventRow.participations = updateParticipants(eventRow.participations);
           if (this.app.selected?.id === eventId && this.app.selected !== eventRow)

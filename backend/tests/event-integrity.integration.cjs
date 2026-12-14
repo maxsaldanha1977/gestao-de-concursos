@@ -1,0 +1,197 @@
+// Execute somente contra uma base local descartável já migrada.
+const { test, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomUUID, createHash } = require("node:crypto");
+const { PrismaClient } = require("@prisma/client");
+const { AccessService } = require("../dist/services/access.service");
+const { EventsService } = require("../dist/services/events.service");
+const { EventRsvpService } = require("../dist/services/event-rsvp.service");
+const { EventInvitationsService } = require("../dist/services/event-invitations.service");
+const { PrivacyService } = require("../dist/services/privacy.service");
+const { MasterService } = require("../dist/services/master.service");
+const { protectSharedParticipant } = require("../dist/services/shared-participant");
+const auth = require("../dist/repositories/auth.repository");
+const invitations = require("../dist/repositories/events.repository");
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url || !["127.0.0.1", "localhost"].includes(new URL(url).hostname))
+  throw Error("Defina TEST_DATABASE_URL apontando para uma base local descartável.");
+const db = new PrismaClient({ datasourceUrl: url });
+after(() => db.$disconnect());
+const access = new AccessService(db, {});
+const service = new EventsService(db, access);
+const user = role => db.user.create({ data: {
+  name: "Teste", email: randomUUID() + "@example.invalid", passwordHash: "teste", role,
+  monthlyFee: role === "COORDENADOR" ? 100 : null,
+} });
+async function fixture() {
+  const owner = await user("COORDENADOR");
+  const person = await user("PARTICIPANTE");
+  const actor = { sub: owner.id, role: owner.role };
+  const event = await db.event.create({ data: {
+    name: "Evento", coordinatorId: owner.id, date: new Date("2031-05-02"),
+  } });
+  const member = await db.participation.create({ data: { eventId: event.id, userId: person.id } });
+  return { actor, person, id: event.id, member };
+}
+
+test("pagamento de assistente preserva valor, estorno, comprovante e revogação", async () => {
+  const { actor, person, id } = await fixture();
+  const job = await db.jobFunction.create({ data: {
+    name: "Supervisão", event: { connect: { id } }, payAmount: 150,
+    coordinatorFunction: { create: { name: "Supervisão", coordinatorId: actor.sub, spaceType: "ANDAR" } },
+  } });
+  await service.addAssistant(actor, id, { userId: person.id, functionId: job.id, allFloors: true });
+  const assistant = { role: person.role, sub: person.id };
+  await access.scoped(assistant, id);
+  const body = { paymentDone: true, paymentReceiptName: "teste.pdf",
+    paymentReceiptData: "data:application/pdf;base64,QQ==", paymentReceiptType: "application/pdf" };
+  await service.payment(actor, id, person.id, body);
+  await db.jobFunction.update({ where: { id: job.id }, data: { payAmount: 180 } });
+  const [event] = await service.list(actor);
+  assert.equal(event.participations[0].paymentSnapshot.total, "150");
+  const [restricted] = await service.list(assistant);
+  assert.equal(restricted.paymentHistory.length, 0);
+  assert.equal(restricted.participations[0].paymentReceipt, null);
+  const reversed = await service.payment(actor, id, person.id, { paymentDone: false });
+  assert.equal(reversed.history.receipt.fileName, "teste.pdf");
+  assert.equal(reversed.paymentReceipt, null);
+  await service.payment(actor, id, person.id, body);
+  await service.deleteParticipant(actor, id, person.id);
+  await assert.rejects(access.scoped(assistant, id), /Acesso negado/);
+  assert.equal(await auth.findAssistantAccess(db, person.id), null);
+  const [removed] = await service.list(actor);
+  assert.equal(removed.paymentHistory[0].snapshot.total, "180");
+  assert.equal(removed.paymentHistory[0].receipt.data, body.paymentReceiptData);
+  await assert.rejects(service.remove(actor, id), /financeiro/);
+});
+
+test("recusa registra decisão uma vez e mantém comprovante anterior à migração", async () => {
+  const { actor, member, id } = await fixture();
+  await db.participation.update({ where: { id: member.id }, data: {
+    paymentDone: true, paymentReceipt: { create: { fileName: "A", data: "A", mimeType: "application/pdf" } },
+  } });
+  const rsvp = new EventRsvpService(db, { verifyAsync: async () => ({
+    purpose: "event-attendance-rsvp", participationId: member.id, date: "2031-05-02",
+  }) });
+  await rsvp.respond("teste", false);
+  await assert.rejects(rsvp.respond("teste", false));
+  const [event] = await service.list(actor);
+  assert.equal(event.id, id);
+  assert.equal(event.rsvpDecisions.length, 1);
+  assert.equal(event.paymentHistory[0].receipt.fileName, "A");
+  assert.equal(event.paymentHistory[0].snapshot, null);
+  assert.equal(event.participations.length, 0);
+});
+
+test("malote preserva original e exige justificativa e versão vigente", async () => {
+  const { actor, id } = await fixture();
+  await service.openEvent(actor, id);
+  const body = { labelId: "1", sealId: "2", sealStatus: "INTEGRO", photoData: "data:image/png;base64,QQ==", visualConfirmed: true };
+  const bag = await service.addMailbag(actor, id, body);
+  await service.closeMailbagCheck(actor, id, bag.id, body);
+  await service.closeEvent(actor, id);
+  const correct = data => service.updateMailbagCheck(actor, id, bag.id, bag.checks[0].id, data);
+  await assert.rejects(correct(body), /justificativa/);
+  const revision = { ...body, observation: "corrigido", correctionReason: "Legibilidade" };
+  await correct(revision);
+  await assert.rejects(correct(revision), /já corrigida/);
+  const [result] = await service.getMailbags(actor, id);
+  assert.equal(result.checks.length, 3);
+  assert.equal(result.checks[0].replacesId, bag.checks[0].id);
+  assert.equal(result.checks[2].observation, null);
+});
+
+test("convite idêntico não renova o prazo, oferta alterada substitui o código e encerramento bloqueia aceite", async () => {
+  const { actor, id, person, member } = await fixture();
+  await db.participation.delete({ where: { id: member.id } });
+  const key = { eventId: id, participantId: person.id };
+  const hash = value => createHash("sha256").update(value).digest("hex");
+  const code = randomUUID();
+  const expires = new Date(Date.now() + 360000);
+  await invitations.createEventParticipantInvitationForInviteParticipant(db, key, hash(randomUUID()), expires, { valor: 1 });
+  const replace = valor => invitations.updateManyEventParticipantInvitationForInviteParticipant(db, key, new Date(), hash(code), expires, { valor });
+  assert.equal((await replace(1)).count, 0);
+  assert.equal((await replace(2)).count, 1);
+  await service.openEvent(actor, id);
+  await service.closeEvent(actor, id);
+  const api = new EventInvitationsService(db);
+  await assert.rejects(api.confirm({ code }), /inválido/);
+  await assert.rejects(api.preview({ code }), /inválido/);
+  await assert.rejects(service.inviteParticipant(actor, id, key), /encerrado/);
+});
+
+test("mudar a agenda respeita a escala dos assistentes e o cadastro compartilhado", async () => {
+  const { actor, id, person } = await fixture();
+  const other = await user("COORDENADOR");
+  await service.addAssistant(actor, id, { userId: person.id, allFloors: true });
+  const second = await db.event.create({ data: {
+    name: "B", date: new Date("2031-05-03"), coordinatorId: other.id,
+    participations: { create: { userId: person.id } }, assistants: { create: { userId: person.id } },
+  } });
+  await assert.rejects(service.update(actor, id, { date: "2031-05-03" }), /coincide/);
+  await assert.rejects(protectSharedParticipant(db, actor.sub, person.id, { ...person, pixKey: "alterado" }), /compartilhado/);
+  await protectSharedParticipant(db, actor.sub, person.id, person);
+  await service.deleteParticipant(actor, id, person.id);
+  await access.scoped({ sub: person.id, role: person.role }, second.id);
+});
+
+test("competência futura não libera a atual e uma fatura quitada não pode ser reemitida", async () => {
+  const { actor } = await fixture();
+  const master = new MasterService(db, {});
+  const admin = { role: "MASTER", sub: (await user("MASTER")).id };
+  const privacy = new PrivacyService(db);
+  const start = new Date();
+  start.setUTCDate(1);
+  start.setUTCMonth(start.getUTCMonth() + 2);
+  const body = { periodStart: start.toISOString(), amount: 100 };
+  const invoice = await master.createInvoice(admin, actor.sub, body);
+  await master.markInvoicePaid(admin, actor.sub, invoice.id, {});
+  await assert.rejects(master.createInvoice(admin, actor.sub, body), /quitada/);
+  assert.equal((await privacy.subscription(actor)).paidUntil, null);
+  assert.equal((await auth.findSessionAccount(db, actor.sub)).subscriptionInvoices.length, 0);
+  const now = await master.createInvoice(admin, actor.sub, { ...body, periodStart: new Date().toISOString() });
+  await master.markInvoicePaid(admin, actor.sub, now.id, {});
+  assert.ok((await privacy.subscription(actor)).paidUntil);
+  assert.equal((await auth.findSessionAccount(db, actor.sub)).subscriptionInvoices.length, 1);
+});
+
+test("reingresso sem designação não reativa um assistente órfão", async () => {
+  const { actor, person, id, member } = await fixture();
+  await db.coordinatorParticipant.create({ data: { coordinatorId: actor.sub, participantId: person.id } });
+  await db.eventAssistant.create({ data: { eventId: id, userId: person.id, allFloors: true } });
+  await db.participation.delete({ where: { id: member.id } });
+  assert.equal(await auth.findAssistantAccess(db, person.id), null);
+  await service.addParticipant(actor, id, { userId: person.id });
+  assert.equal(await auth.findAssistantAccess(db, person.id), null);
+  assert.equal((await service.list(actor))[0].participations.length, 1);
+});
+
+test("confirmação repetida preserva o instante da primeira resposta", async () => {
+  const { id, member } = await fixture();
+  const rsvp = new EventRsvpService(db, { verifyAsync: async () => ({
+    purpose: "event-attendance-rsvp", participationId: member.id, date: "2031-05-02",
+  }) });
+  await rsvp.respond("teste", true);
+  await rsvp.respond("teste", true);
+  const rows = await db.rsvpDecision.findMany({ where: { eventId: id } });
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].confirmed);
+  assert.ok(rows[0].respondedAt instanceof Date);
+});
+
+test("exclusão de dados preserva totais e remove vínculos só do coordenador solicitante", async () => {
+  const { actor, id, person } = await fixture();
+  const other = await user("COORDENADOR");
+  await db.coordinatorParticipant.create({ data: { coordinatorId: other.id, participantId: person.id } });
+  await db.user.update({ where: { id: person.id }, data: { deletionRequestedAt: new Date() } });
+  await service.addAssistant(actor, id, { userId: person.id, allFloors: true });
+  await service.payment(actor, id, person.id, { paymentDone: true });
+  await new PrivacyService(db).deleteParticipant(actor, person.id);
+  const [event] = await service.list(actor);
+  assert.equal(event.paymentHistory[0].name, "Cadastro removido");
+  assert.equal(event.paymentHistory[0].userId, "");
+  assert.equal(event.paymentHistory[0].receipt, null);
+  assert.equal(await auth.findAssistantAccess(db, person.id), null);
+  assert.ok(await db.user.findUnique({ where: { id: person.id } }));
+});

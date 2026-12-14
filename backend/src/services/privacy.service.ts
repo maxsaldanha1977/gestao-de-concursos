@@ -1,3 +1,4 @@
+import { recordPayment } from "../repositories/event-history.repository";
 import type { SessionUser } from "../models/session.model";
 import * as privacyRepository from "../repositories/privacy.repository";
 import { Db } from "../repositories/database.repository";
@@ -19,9 +20,12 @@ export class PrivacyService {
       this.db,
       actor.sub,
     );
+    const now = new Date();
+    const current = invoices.find(invoice => invoice.paidAt && invoice.paidAt <= now &&
+      invoice.periodStart <= now && now < invoice.periodEnd);
     return {
       monthlyFee: u.monthlyFee,
-      paidUntil: u.subscriptionPaidUntil,
+      paidUntil: current?.periodEnd ?? null,
       vipAccess: u.vipAccess,
       vipGrantedAt: u.vipGrantedAt,
       invoices,
@@ -54,13 +58,16 @@ export class PrivacyService {
     );
     if (!participation && !rosterEntry)
       throw new NotFoundException("Participante não encontrado na sua lista ou nos seus eventos");
-    await privacyRepository.createAuditLogForDeleteParticipant(this.db, actor.sub, userId);
     await this.db.$transaction(async (tx) => {
+      await privacyRepository.createAuditLogForDeleteParticipant(tx, actor.sub, userId);
+      const records = await privacyRepository.paidMemberships(tx, userId, eventIds);
+      for (const record of records) await recordPayment(tx, record.id, actor.sub, "DESLIGAMENTO");
       await privacyRepository.deleteManyNotificationDeliveryForDeleteParticipant(
         tx,
         userId,
         eventIds,
       );
+      await privacyRepository.removePersonalHistory(tx, userId, eventIds);
       await privacyRepository.deleteManyParticipationForDeleteParticipant(tx, userId, eventIds);
       await privacyRepository.deleteManyCoordinatorParticipantForDeleteParticipant(
         tx,

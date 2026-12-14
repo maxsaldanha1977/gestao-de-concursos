@@ -471,7 +471,7 @@ export function findFirstEventAssistantForRetryRegistrationCredentials(
   participantId: string,
 ) {
   return db.eventAssistant.findFirst({
-    where: { userId: participantId },
+    where: { userId: participantId, event: { participations: { some: { userId: participantId } } } },
     select: { userId: true },
   });
 }
@@ -525,5 +525,15 @@ export function markCredentialsRetryFailed(
     data: {
       credentialEmailError: String(e?.message || e).slice(0, 500),
     },
+  });
+}
+
+export function findSharedParticipant(db: Prisma.TransactionClient, coordinatorId: string, participantId: string) {
+  return db.user.findFirst({
+    where: { id: participantId, OR: [
+      { participantRosters: { some: { coordinatorId: { not: coordinatorId } } } },
+      { participations: { some: { event: { coordinatorId: { not: coordinatorId } } } } },
+    ] },
+    select: { name: true, email: true, cpf: true, phone: true, pixKey: true, pixKeyType: true },
   });
 }

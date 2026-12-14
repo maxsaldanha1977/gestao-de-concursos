@@ -65,7 +65,22 @@
       }
       @if (sendType === "invitation") {
         <p class="muted">Escolha uma função e convide participantes que ainda não fazem parte da equipe. Cada pessoa recebe um link de aceite válido por 72 horas.</p>
-        <button type="button" class="primary" [disabled]="!modelReady" (click)="inviteParticipant()">Escolher função e participantes</button>
+        @if (operationStatus === "ENCERRADO") {
+          <p class="muted">O evento está encerrado e não aceita novos convites.</p>
+        } @else {
+          <p class="muted">Uma oferta diferente substitui a anterior e invalida o link antigo.</p>
+          <button type="button" class="primary" [disabled]="!modelReady" (click)="inviteParticipant()">Escolher função e participantes</button>
+        }
+        @if (invitations.length) {
+          <details>
+            <summary>Convites do evento ({{ invitations.length }})</summary>
+            <ul>
+              @for (invite of invitations; track $index) {
+                <li>{{ invite.participant.name }} · {{ invitationStatus(invite) }} · validade até {{ invite.expiresAt | date:"dd/MM/yyyy HH:mm" }}</li>
+              }
+            </ul>
+          </details>
+        }
       } @else if (sendType === "registration") {
         @if (registrationText) {
           <div class="notice-preview"><strong>Prévia do convite</strong><p>{{ registrationText }}</p></div>
@@ -82,6 +97,9 @@
           <strong>Prévia do aviso a enviar</strong>
           <p>{{ preview(savedMessages, sendType, true) }}</p>
         </div>
+      @if (sendType === "rsvp" && operationStatus !== "NAO_INICIADO") {
+        <p class="muted">A confirmação antecipada só está disponível antes do início da operação.</p>
+      }
       @if (sendType === "training" && (!onlineTraining || !trainingLink)) {
         <p class="muted">Ative o treinamento online e salve o link na edição do evento.</p>
       }

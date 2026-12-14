@@ -197,6 +197,7 @@ export class OperationsComponent implements AfterViewInit {
   editMailbagCheck(check: any) {
     this.app.editingMailbagCheckId = check.id;
     this.app.mailbagCheckDraft = {
+      correctionReason: "",
       sealId: check.sealId || "",
       sealStatus: check.sealStatus || "INTEGRO",
       observation: check.observation || "",
@@ -228,6 +229,8 @@ export class OperationsComponent implements AfterViewInit {
         : "",
       `<p><strong>Conferência visual:</strong> ${check.visualConfirmed ? "Confirmada" : "Não confirmada"}</p>`,
       `<p><strong>Registrado em:</strong> ${this.app.escapePopupHtml(this.formatBrazilianDateTime(check.createdAt))}</p>`,
+      `<p><strong>Responsável:</strong> ${this.app.escapePopupHtml(check.authorName || check.userId)}</p>`,
+      check.correctionReason ? `<p><strong>Justificativa:</strong> ${this.app.escapePopupHtml(check.correctionReason)}</p>` : "",
       check.updatedAt
         ? `<p><strong>Atualizado em:</strong> ${this.app.escapePopupHtml(this.formatBrazilianDateTime(check.updatedAt))}</p>`
         : "",
@@ -250,7 +253,7 @@ export class OperationsComponent implements AfterViewInit {
           this.app.refreshSelectedEvent();
           this.app.successAlert(
             "Conferência atualizada",
-            "Os dados e a visualização do malote foram atualizados.",
+            "A nova versão foi registrada e a anterior foi preservada.",
           );
         },
         error: (e) =>

@@ -13,6 +13,7 @@ export function findFirstEventForOwnedEvent(
     select: {
       id: true,
       name: true,
+      assistants: { select: { userId: true, function: noticeFunction } },
       date: true,
       operationStatus: true,
       onlineTraining: true,
@@ -98,10 +99,10 @@ export function updateManyParticipationForSend(
   });
 }
 
-export function recordNoticeResult(db: Prisma.TransactionClient, eventId: string, type: string, sent: number, total: number) {
+export function recordNoticeResult(db: Prisma.TransactionClient, eventId: string, type: string, sent: number, total: number, all: boolean) {
   return db.event.update({
     where: { id: eventId },
-    data: { lastNoticeResult: { type, sent, total } },
+    data: { lastNoticeResult: { type, sent, total, all } },
     select: { id: true },
   });
 }

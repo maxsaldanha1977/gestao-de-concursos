@@ -65,10 +65,10 @@
     <ng-template #monthlySubscriptionDetails>
       <h2>Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
       <p>Valor mensal: <strong *ngIf="app.coordinatorSubscription?.monthlyFee; else noMonthlyFee">{{ app.coordinatorSubscription.monthlyFee | currency:'BRL' }}</strong><ng-template #noMonthlyFee>A definir pelo master</ng-template></p>
-      <p>Pago até: <strong>{{ app.coordinatorSubscription?.paidUntil ? (app.coordinatorSubscription.paidUntil | date:'dd/MM/yyyy') : 'Sem pagamento registrado' }}</strong></p>
+      <p>Competência atual: <strong>{{ app.coordinatorSubscription?.paidUntil ? 'Paga' : 'Sem pagamento registrado' }}</strong></p>
       <p *ngIf="app.coordinatorAccessRestricted" class="error">Pagamento pendente. Até a confirmação pelo master, somente este perfil ficará disponível.</p>
     </ng-template>
-    <div *ngFor="let invoice of app.coordinatorSubscription?.invoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? 'Pago' : 'Pendente' }}</span></div>
+    <div *ngFor="let invoice of app.coordinatorSubscription?.invoices" class="master-invoice"><span>{{ invoice.periodStart | date:'MM/yyyy':'UTC' }} · {{ invoice.amount | currency:'BRL' }} · {{ invoice.paidAt ? 'Pago' : 'Pendente' }}</span></div>
     <button class="secondary-action" type="button" (click)="app.loadCoordinatorSubscription()">Atualizar status do pagamento</button>
     <button class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos dados da conta</button>
   </section>

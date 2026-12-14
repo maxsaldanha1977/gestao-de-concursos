@@ -7,7 +7,7 @@
     <article class="payment-indicator">
       <span class="stats-label"><mat-icon aria-hidden="true">payments</mat-icon>Total a pagar</span>
       <strong>{{ paymentTotals.due | currency: "BRL" }}</strong>
-      <small>Valores definidos nas funções</small>
+      <small>Valores previstos e pagamentos registrados</small>
     </article>
     <article class="payment-indicator paid">
       <span class="stats-label"><mat-icon aria-hidden="true">check_circle</mat-icon>Total pago</span>
@@ -54,6 +54,25 @@
           </button>
         </div>
       </div>
+      @if (paymentEvent.paymentHistory?.length) {
+        <details class="payment-history">
+          <summary>Histórico financeiro ({{ paymentEvent.paymentHistory.length }})</summary>
+          <p>O desligamento mantém o pagamento nos totais. O estorno retira o valor pago.</p>
+          <ul>
+            @for (row of paymentEvent.paymentHistory; track row.id) {
+              <li>
+                {{ row.createdAt | date:"dd/MM/yyyy HH:mm" }} · {{ row.name }} ·
+                {{ row.action === "PAGO" ? "Pagamento" : row.action === "ESTORNO" ? "Estorno" : row.action === "RECUSA" ? "Recusa de presença" : "Desligamento" }}
+                · {{ row.snapshot?.name || "Função não registrada" }}
+                · {{ row.snapshot?.total == null ? "Valor histórico não registrado" : (row.snapshot.total | currency:"BRL") }}
+                @if (row.receipt) {
+                  <a [href]="row.receipt.data" [download]="row.receipt.fileName">Baixar comprovante</a>
+                }
+              </li>
+            }
+          </ul>
+        </details>
+      }
       <div class="payment-event-totals">
         <article class="payment-indicator">
           <span>Total a pagar</span>
@@ -106,6 +125,12 @@
           <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
             {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
           </span>
+          @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
+            <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
+          }
+          @if (participant.paymentReceipt?.data) {
+            <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
+          }
           <div class="payment-participant-actions">
             <button
               class="payment-rpa-button"
@@ -134,7 +159,7 @@
               [disabled]="app.paymentSaving[paymentEvent.id + ':' + participant.userId]"
               (click)="setPaymentFromReport(paymentEvent, participant, !participant.paymentDone)"
             >
-              {{ app.paymentSaving[paymentEvent.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Marcar como pendente" : "Confirmar pagamento" }}
+              {{ app.paymentSaving[paymentEvent.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Registrar estorno" : "Confirmar pagamento" }}
             </button>
           </div>
         </article>

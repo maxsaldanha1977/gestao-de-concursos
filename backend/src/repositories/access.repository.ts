@@ -119,7 +119,7 @@ export function findFirstEventAssistantForLogin(
   user: { id: string },
 ) {
   return db.eventAssistant.findFirst({
-    where: { userId: user.id },
+    where: { userId: user.id, event: { participations: { some: { userId: user.id } } } },
     select: { userId: true },
   });
 }
@@ -194,7 +194,7 @@ export function findFirstEventForScoped(db: Prisma.TransactionClient, eventId: s
   return db.event.findFirst({
     where: {
       id: eventId,
-      OR: [{ coordinatorId: user.sub }, { assistants: { some: { userId: user.sub } } }],
+      OR: [{ coordinatorId: user.sub }, { assistants: { some: { userId: user.sub } }, participations: { some: { userId: user.sub } } }],
     },
   });
 }

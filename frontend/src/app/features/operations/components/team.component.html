@@ -15,6 +15,16 @@
         <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
       </div>
     </div>
+    @if (app.selected.rsvpDecisions?.length) {
+      <aside role="status">
+        <strong>Recusas de presença · verifique a necessidade de reposição</strong>
+        <ul>
+          @for (decision of app.selected.rsvpDecisions; track decision.id) {
+            <li>{{ decision.name }} · prova de {{ decision.examDay | date:"dd/MM/yyyy":"UTC" }} · resposta em {{ decision.respondedAt | date:"dd/MM/yyyy HH:mm" }}</li>
+          }
+        </ul>
+      </aside>
+    }
     <div class="team-allocation-section">
       <ul
         class="assistant-list event-team-list coordinator-team-list"
@@ -68,7 +78,9 @@
           </div>
           <div class="assistant-card-allocation">
             <mat-icon aria-hidden="true">badge</mat-icon>
-            <span>Assistente da coordenação</span>
+            <span>Assistente da coordenação · {{ assistant.function?.name || "Remuneração não definida" }}</span>
+            <button *ngIf="app.user?.role === 'COORDENADOR'" type="button" mat-button
+              (click)="toggleAssistant(assistant, true)">Definir função remunerada</button>
           </div>
           <div class="assistant-card-allocation">
             <mat-icon aria-hidden="true">location_on</mat-icon>

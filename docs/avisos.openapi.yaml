@@ -1,12 +1,53 @@
 openapi: 3.0.3
 info:
   title: Gestão de Concursos — Avisos do evento
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: /api/v1
 security:
   - bearerAuth: []
 paths:
+  /events/{eventId}/participant-invitations:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      summary: Convidar uma pessoa para uma função ativa
+      description: >
+        Somente o coordenador responsável pode convidar um participante ativo fora da equipe.
+        O convite vale por 72 horas. Alterar a oferta substitui o link pendente.
+        O evento encerrado não permite envio nem aceite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [participantId, functionId]
+              properties:
+                participantId: { type: string, format: uuid }
+                functionId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Convite enviado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expiresAt]
+                properties:
+                  expiresAt: { type: string, format: date-time }
+        '400':
+          description: Função, número ou dados de envio inválidos
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Evento fora do escopo do coordenador
+        '404':
+          description: Participante ativo não encontrado
+        '409':
+          description: Evento encerrado, participante na equipe ou oferta idêntica vigente
+        '503':
+          description: Serviço de envio ou endereço público indisponível
   /events/{eventId}/notices:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -129,6 +170,16 @@ components:
       type: object
       required: [payment, training, rsvp]
       properties:
+        invitation:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Modelo individual com oferta e link de aceite acrescentados pelo servidor.
+        registration:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Modelo de pré-cadastro compartilhado pelos eventos da coordenação. O envio é confirmado pelo usuário no WhatsApp.
         payment: { type: string, minLength: 1, maxLength: 2000 }
         training: { type: string, minLength: 1, maxLength: 2000 }
         rsvp: { type: string, minLength: 1, maxLength: 2000 }

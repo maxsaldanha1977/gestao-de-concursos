@@ -291,7 +291,7 @@ export class TeamComponent {
     const confirmation = await Swal.fire({
       icon: "warning",
       title: "Remover membro da equipe?",
-      text: `${participant.user?.name || "Membro da equipe"} será removido deste evento e suas alocações serão apagadas. A conta continuará ativa.`,
+      text: `${participant.user?.name || "Membro da equipe"} será removido deste evento e suas alocações serão apagadas. O acesso de assistente a este evento será revogado. O histórico financeiro será preservado.`,
       showCancelButton: true,
       confirmButtonText: "Remover do evento",
       cancelButtonText: "Cancelar",
@@ -794,19 +794,42 @@ export class TeamComponent {
       : this.app.editingParticipantFloorIds.filter((id) => id !== floorId);
   }
 
-  async toggleAssistant(p: any) {
-    const wasAssistant = this.app.isAssistant(p);
+  async toggleAssistant(p: any, editing = false) {
+    const eventId = this.app.selected.id;
+    const wasAssistant = !editing && this.app.isAssistant(p);
+    let functionId: string | null = null;
     let floorSelection: { floorIds: string[]; allFloors: boolean } | null =
       null;
     if (!wasAssistant) {
-      floorSelection = await this.promptAssistantFloors(
-        `Definir alocação para ${p.user?.name || "assistente"}`,
-      );
+      const jobs = this.sortedTeamFunctions.filter(job => job.active && job.coordinatorFunction?.spaceType === "ANDAR");
+      if (jobs.length) {
+        const choice = await Swal.fire({
+          title: "Função remunerada do assistente", input: "select",
+          inputOptions: Object.fromEntries(jobs.map(job => [job.id, job.name])),
+          inputValue: editing ? p.function?.id : undefined,
+          inputPlaceholder: "Selecione uma função de andar",
+          inputValidator: value => value ? null : "Selecione uma função.",
+          showCancelButton: true, confirmButtonText: "Continuar", cancelButtonText: "Cancelar",
+        });
+        if (!choice.isConfirmed) return;
+        functionId = choice.value;
+      } else {
+        const choice = await Swal.fire({
+          title: "Designar sem remuneração definida?",
+          text: "Não há função de andar ativa. A remuneração anterior não será usada.",
+          showCancelButton: true, confirmButtonText: "Continuar", cancelButtonText: "Cancelar",
+        });
+        if (!choice.isConfirmed) return;
+      }
+      floorSelection = editing && (p.allFloors || p.floorIds?.length || p.floorId)
+        ? { allFloors: p.allFloors, floorIds: p.floorIds?.length ? p.floorIds : p.floorId ? [p.floorId] : [] }
+        : await this.promptAssistantFloors(`Definir alocação para ${p.user?.name || "assistente"}`);
       if (!floorSelection) return;
     }
+    if (this.app.selected?.id !== eventId) return;
     const req = wasAssistant
       ? this.operationsApi.removeAssistant(this.app.selected.id, p.userId)
-      : this.operationsApi.addAssistant(this.app.selected.id, { userId: p.userId, ...floorSelection });
+      : this.operationsApi.addAssistant(this.app.selected.id, { userId: p.userId, functionId, ...floorSelection });
     req.subscribe({
       next: () => {
         this.app.refreshSelectedEvent();

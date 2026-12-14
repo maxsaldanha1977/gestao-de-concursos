@@ -37,11 +37,12 @@ export function listParticipationForSendDueReminders(
     },
     select: {
       id: true,
-      invitedFunction: noticeFunction, assignments: noticeAssignments,
+      userId: true, invitedFunction: noticeFunction, assignments: noticeAssignments,
       user: { select: { phone: true, name: true } },
       event: {
         select: {
           name: true,
+          assistants: { select: { userId: true, function: noticeFunction } },
           date: true,
           coordinatorId: true,
           rsvpLeadDays: true,
@@ -139,7 +140,7 @@ export function findFirstParticipationForRespond(
 ) {
   return db.participation.findFirst({
     where,
-    select: { id: true, userId: true, eventId: true },
+    select: { id: true, userId: true, eventId: true, user: { select: { name: true } } },
   });
 }
 
@@ -173,22 +174,6 @@ export function findConfirmedParticipation(
   return db.participation.findFirst({ where: { ...where, rsvpConfirmedFor: day } });
 }
 
-export function deleteManyEventAssistantForRespond(
-  db: Prisma.TransactionClient,
-  participation: { id: string; eventId: string; userId: string },
-) {
-  return db.eventAssistant.deleteMany({
-    where: { eventId: participation.eventId, userId: participation.userId },
-  });
-}
-
-export function deleteParticipationForRespond(
-  db: Prisma.TransactionClient,
-  participation: { id: string; eventId: string; userId: string },
-) {
-  return db.participation.delete({ where: { id: participation.id } });
-}
-
 export function listParticipationForTeam(db: Prisma.TransactionClient, eventId: string) {
   return db.participation.findMany({
     where: { eventId },
@@ -202,4 +187,11 @@ function unsentFor(day: Date): Prisma.ParticipationWhereInput[] {
 
 function unconfirmedFor(day: Date): Prisma.ParticipationWhereInput[] {
   return [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }];
+}
+
+export function recordDecision(tx: Prisma.TransactionClient, participation: { eventId: string; userId: string; user: { name: string } }, confirmed: boolean, day: Date) {
+  return tx.rsvpDecision.create({ data: {
+    eventId: participation.eventId, userId: participation.userId, name: participation.user.name,
+    confirmed, examDay: day,
+  } });
 }

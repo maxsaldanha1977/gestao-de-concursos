@@ -1,5 +1,8 @@
+import { protectSharedParticipant } from "./shared-participant";
+import { paymentSnapshot } from "../utils/payment";
+import { hasFinancialHistory, lockMembership, recordPayment, removeMembership, removeReceipt } from "../repositories/event-history.repository";
 import { publicForm } from "../utils/google-forms";
-import { invitationMessage, noticeFields, noticeMessages, renderNotice } from "../utils/notices";
+import { invitationMessage, noticeFields, noticeMessages } from "../utils/notices";
 import { sendCountReport } from "./count-report.service";
 import { actionResults, presentStep } from "../utils/coordination-actions";
 import * as coordination from "../repositories/coordination.repository";
@@ -52,6 +55,7 @@ import {
   parseAdditionalTime,
 } from "../utils/structure";
 import { randomBytes, createHash } from "node:crypto";
+import type { ScheduledEvent } from "../models/schedule.model";
 import { scheduledEventDays, eventsOverlap, normalizeExamSchedule } from "../utils/schedule";
 import { sendEmail } from "../config/mail.config";
 import {
@@ -100,7 +104,7 @@ export class EventsService {
     const rows = await eventsRepository.listVisibleEvents(this.db, actor.sub);
     return rows.map((e) => {
       const isCoordinator = e.coordinatorId === actor.sub;
-      const isAssistant = e.assistants.some((a) => a.userId === actor.sub);
+      const isAssistant = e.assistants.some((a) => a.userId === actor.sub) && e.participations.some(p => p.userId === actor.sub);
       const mine = e.participations.filter((p) => p.userId === actor.sub);
       if (!isCoordinator && !isAssistant)
         return {
@@ -140,14 +144,16 @@ export class EventsService {
         };
       const results = actionResults(e);
       const { mailbags, lastNoticeResult, ...event } = e;
+      const teamIds = new Set(e.participations.map(member => member.userId));
       return {
         ...event,
         teamArrivalLabel: noticeFields(e).chegadaEquipe,
         coordinationSteps: e.coordinationSteps.map(step => presentStep(step, results)),
-        assistants: e.assistants.map((a) => {
+        assistants: e.assistants.filter(a => teamIds.has(a.userId)).map((a) => {
           const firstFloor = a.floorAssignments[0]?.floor || a.floor;
           return {
             userId: a.userId,
+            function: a.function,
             floorId: a.floorAssignments[0]?.floorId || a.floorId,
             floorIds: a.floorAssignments.map((assignment) => assignment.floorId),
             allFloors: a.allFloors,
@@ -172,6 +178,7 @@ export class EventsService {
           const { paymentReceipt, ...participation } = p;
           return {
             ...participation,
+            paymentSnapshot: isCoordinator ? p.paymentSnapshot : undefined,
             paymentReceipt: isCoordinator ? paymentReceipt : null,
             user: isCoordinator ? p.user : { id: p.user.id, name: p.user.name },
           };
@@ -213,6 +220,14 @@ export class EventsService {
           }
         : (previousSchedule ?? undefined),
     );
+    const next = { ...event, ...rest, date: exam.date, scheduleDetails: exam.schedule ?? null };
+    const timing = (value: ScheduledEvent) => JSON.stringify([value.date, value.scheduleDetails, value.teamArrival,
+      value.teamDeparture, value.entryTime, value.exitNormal, value.exitExtra]);
+    if (exam.date && timing(event) !== timing(next)) {
+      const otherEvents = await teamRepository.listOtherSchedules(this.db, id);
+      if (otherEvents.some(other => eventsOverlap(next, other)))
+        throw new ConflictException("A nova agenda coincide com outra escala da equipe. Revise os horários.");
+    }
     return eventsRepository.updateEvent(this.db, id, rest, rsvpLeadDays, exam, paymentDate);
   }
 
@@ -241,6 +256,8 @@ export class EventsService {
         "Eventos iniciados ou com histórico de malotes não podem ser excluídos",
       );
     await this.db.$transaction(async (tx) => {
+      if (await hasFinancialHistory(tx, [id]))
+        throw new ConflictException("Eventos com histórico financeiro não podem ser excluídos.");
       await teamRepository.deleteManyAssignmentForRemove(tx, id);
       await eventsRepository.deleteEventForRemove(tx, id);
     });
@@ -698,6 +715,8 @@ export class EventsService {
     );
     if (!fn) throw new ForbiddenException("Função não pertence ao evento");
     return this.db.$transaction(async (tx) => {
+      if (await teamRepository.countAssistantsForFunction(tx, id, functionId))
+        throw new ConflictException("Função vinculada a assistente. Altere a designação antes de excluir.");
       const deletedAssignments = await teamRepository.deleteManyAssignmentForDeleteFunction(
         tx,
         functionId,
@@ -714,11 +733,12 @@ export class EventsService {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
     const event = await this.api.scoped(actor, eventId);
     if (event.coordinatorId !== actor.sub) throw new ForbiddenException();
-    const job = dto.functionId
-      ? await eventFunctionsRepository.findFirstJobFunctionForAssign(this.db, dto, eventId)
-      : null;
-    if (dto.functionId && !job) throw new BadRequestException("Selecione uma função ativa deste evento.");
-    const offer = job ? { functionId: job.id, ...noticeFields(event, [{ function: job }]) } : null;
+    if (event.operationStatus === "ENCERRADO")
+      throw new ConflictException("Não é possível convidar para um evento encerrado.");
+    if (!dto.functionId) throw new BadRequestException("Selecione uma função ativa deste evento.");
+    const job = await eventFunctionsRepository.findFirstJobFunctionForAssign(this.db, dto, eventId);
+    if (!job) throw new BadRequestException("Selecione uma função ativa deste evento.");
+    const offer = { functionId: job.id, ...noticeFields(event, [{ function: job }]) };
     const participant = await eventsRepository.findFirstUserForInviteParticipant(this.db, dto);
     if (!participant) throw new NotFoundException("Participante não encontrado.");
 
@@ -780,9 +800,8 @@ export class EventsService {
       }
     }
     try {
-      const render = offer ? invitationMessage : renderNotice;
-      const message = render(noticeMessages(event.noticeMessages).invitation, {
-        ...(offer ?? noticeFields(event)),
+      const message = invitationMessage(noticeMessages(event.noticeMessages).invitation, {
+        ...offer,
         nome: participant.name,
         evento: event.name,
         coordenador: account.name,
@@ -806,7 +825,7 @@ export class EventsService {
     const user = await eventsRepository.findFirstUserForAddParticipant(this.db, b, actor.sub);
     if (!user)
       throw new ForbiddenException("O participante não está na sua lista de participantes");
-    return teamRepository.upsertParticipationForAddParticipant(this.db, id, user);
+    return this.db.$transaction(tx => teamRepository.ensureParticipation(tx, id, user.id));
   }
 
   async createParticipant(actor: SessionUser, id: string, d: AssignEventParticipantDto) {
@@ -842,30 +861,19 @@ export class EventsService {
       throw new BadRequestException(
         "Selecione uma função ativa compatível com o tipo do ambiente.",
       );
-    const assistant = await teamRepository.findEventAssistantForCreateParticipant(
-      this.db,
-      id,
-      user,
-    );
-    if (assistant)
-      throw new BadRequestException(
-        "Assistentes da coordenação não podem ser alocados em ambientes.",
-      );
     const existingParticipation = await teamRepository.findParticipationForCreateParticipant(
       this.db,
       id,
       user,
     );
+    if (existingParticipation && await teamRepository.findEventAssistantForCreateParticipant(this.db, id, user))
+      throw new BadRequestException("Assistentes da coordenação não podem ser alocados em ambientes.");
     if (existingParticipation?.assignments.length)
       throw new ConflictException("Este participante já está alocado neste evento.");
     await this.ensureNoScheduleConflict(event, user.id);
     const jobFunction = selectedFunction;
     const result = await this.db.$transaction(async (tx) => {
-      const participation = await teamRepository.upsertParticipationForCreateParticipant(
-        tx,
-        id,
-        user,
-      );
+      const participation = await teamRepository.ensureParticipation(tx, id, user.id);
       const assignment = await teamRepository.createAssignmentForCreateParticipant(
         tx,
         participation,
@@ -893,14 +901,21 @@ export class EventsService {
       throw new BadRequestException(
         "O assistente precisa estar cadastrado como participante do evento",
       );
+    await this.ensureNoScheduleConflict(event, participation.userId);
+    const job = b.functionId ? await eventFunctionsRepository.findFirstJobFunctionForAssign(this.db, b, id) : null;
+    if (b.functionId && job?.coordinatorFunction?.spaceType !== "ANDAR")
+      throw new BadRequestException("Escolha uma função ativa de andar deste evento.");
     const floorSelection = await resolveAssistantFloorSelection(this.db, id, b);
     return this.db.$transaction(async (tx) => {
+      if (!await lockMembership(tx, id, participation.userId))
+        throw new ConflictException("Este participante já saiu da equipe.");
       await teamRepository.deleteManyAssignmentForAddAssistant(tx, participation);
       await teamRepository.upsertEventAssistantForAddAssistant(
         tx,
         id,
         participation,
         floorSelection,
+        job?.id ?? null,
       );
       await replaceAssistantFloorAssignments(tx, id, participation.userId, floorSelection.floorIds);
       return teamRepository.requireEventAssistantForAddAssistant(tx, id, participation);
@@ -1037,17 +1052,13 @@ export class EventsService {
       );
     if (!assistant) await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
+    await protectSharedParticipant(this.db, actor.sub, userId, {
+      name: d.name.trim(), email, cpf, phone: String(d.phone || "").replace(/\D/g, "") || null, ...pix,
+    });
     if (assistant) {
       const floorSelection = await resolveAssistantFloorSelection(this.db, id, d);
-      const user = await eventsRepository.updateUserForUpdateParticipant(
-        this.db,
-        userId,
-        d,
-        email,
-        cpf,
-        pix,
-      );
-      await this.db.$transaction(async (tx) => {
+      const user = await this.db.$transaction(async (tx) => {
+        const account = await eventsRepository.updateParticipantAccount(tx, userId, d, email, cpf, pix);
         await teamRepository.updateEventAssistantForUpdateParticipant(
           tx,
           id,
@@ -1056,6 +1067,7 @@ export class EventsService {
         );
         await replaceAssistantFloorAssignments(tx, id, userId, floorSelection.floorIds);
         await teamRepository.deleteManyAssignmentForUpdateParticipant(tx, participation);
+        return account;
       });
       return {
         user: {
@@ -1131,8 +1143,7 @@ export class EventsService {
     if (!participation)
       throw new ForbiddenException("Participante não está vinculado a este evento");
     await this.db.$transaction(async (tx) => {
-      await teamRepository.deleteManyAssignmentForDeleteParticipant(tx, participation);
-      await teamRepository.deleteParticipationForDeleteParticipant(tx, participation);
+      await removeMembership(tx, participation, actor.sub, "DESLIGAMENTO");
     });
     return { userId };
   }
@@ -1347,8 +1358,7 @@ export class EventsService {
       throw new ForbiddenException();
     if (typeof b.paymentDone !== "boolean")
       throw new BadRequestException("Informe o status do pagamento");
-    const before = await teamRepository.findParticipationForPayment(this.db, id, userId);
-    if (!before) throw new BadRequestException("Participação não encontrada");
+
     let receiptData: string | undefined;
     let receiptName: string | undefined;
     let receiptType: string | undefined;
@@ -1368,9 +1378,21 @@ export class EventsService {
       if (receiptName.length > 255)
         throw new BadRequestException("O nome do comprovante é muito longo");
     }
-    const { updated, deliveryId } = await this.db.$transaction(async (tx) => {
-      const changed = await teamRepository.updateManyParticipationForPayment(tx, before, b);
-      if (receiptData && receiptName && receiptType) {
+    const { updated, deliveryId, before, history } = await this.db.$transaction(async (tx) => {
+      await lockMembership(tx, id, userId);
+      const before = await teamRepository.findParticipationForPayment(tx, id, userId);
+      if (!before) throw new BadRequestException("Participação não encontrada");
+      if (before.paymentDone === b.paymentDone)
+        throw new ConflictException("O status já foi alterado. Atualize a lista de pagamentos.");
+      let history;
+      if (!b.paymentDone) {
+        history = await recordPayment(tx, before.id, actor.sub, "ESTORNO");
+        await removeReceipt(tx, before.id);
+      }
+      const changed = await teamRepository.updateManyParticipationForPayment(tx, before, {
+        paymentDone: b.paymentDone, paymentSnapshot: b.paymentDone ? paymentSnapshot(before, actor.sub) : null,
+      });
+      if (b.paymentDone && receiptData && receiptName && receiptType) {
         await eventsRepository.upsertPaymentReceiptForPayment(
           tx,
           before,
@@ -1384,12 +1406,13 @@ export class EventsService {
         changed.count && b.paymentDone
           ? await eventsRepository.createNotificationDeliveryForPayment(tx, id, userId)
           : null;
-      return { updated, deliveryId: delivery?.id };
+      if (b.paymentDone) history = await recordPayment(tx, before.id, actor.sub, "PAGO");
+      return { updated, deliveryId: delivery?.id, before, history };
     });
     let notificationSent = true;
     if (deliveryId) {
       try {
-        notificationSent = await deliverPaymentNotice(this.db, before, deliveryId);
+        notificationSent = await deliverPaymentNotice(this.db, { ...before, paymentSnapshot: updated.paymentSnapshot }, deliveryId);
       } catch {
         notificationSent = false;
       }
@@ -1397,6 +1420,8 @@ export class EventsService {
     const { paymentReceipt, ...paymentStatus } = updated;
     return {
       ...paymentStatus,
+      paymentSnapshot: actor.role === "COORDENADOR" ? paymentStatus.paymentSnapshot : undefined,
+      history: actor.role === "COORDENADOR" ? history : undefined,
       paymentReceipt: actor.role === "COORDENADOR" ? paymentReceipt : null,
       notificationSent,
       paymentReceiptAttached: Boolean(paymentReceipt),
@@ -1466,7 +1491,13 @@ export class EventsService {
 
   async getMailbags(actor: SessionUser, id: string) {
     await this.api.scoped(actor, id);
-    return mailbagsRepository.listMailbagForGetMailbags(this.db, id);
+    const bags = await mailbagsRepository.listMailbagForGetMailbags(this.db, id);
+    const ids = new Set(bags.flatMap(bag => bag.checks.map(check => check.userId)));
+    const authors = await mailbagsRepository.listCheckAuthors(this.db, ids);
+    const names = new Map(authors.map(author => [author.id, author.name]));
+    return bags.map(bag => ({
+      ...bag, checks: bag.checks.map(check => ({ ...check, authorName: names.get(check.userId) })),
+    }));
   }
 
   async updateMailbagCheck(actor: SessionUser, id: string, bagId: string, checkId: string, b: any) {
@@ -1510,16 +1541,15 @@ export class EventsService {
       )
         throw new BadRequestException("Descreva a divergência do lacre");
     }
-    return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(
-      this.db,
-      check,
-      sealId,
-      b,
-      observation,
-      occurrence,
-      photoData,
-      visualConfirmed,
-    );
+    const reason = String(b.correctionReason || "").trim();
+    if (!reason) throw new BadRequestException("Informe a justificativa da correção.");
+    return this.db.$transaction(async tx => {
+      const latest = await mailbagsRepository.lockLatestCheck(tx, bag, check);
+      if (latest?.id !== check.id) throw new ConflictException("Conferência já corrigida. Atualize o malote.");
+      return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(
+        tx, check, actor.sub, reason, sealId, b, observation, occurrence, photoData, visualConfirmed,
+      );
+    });
   }
 
   async addMailbag(actor: SessionUser, id: string, b: any) {

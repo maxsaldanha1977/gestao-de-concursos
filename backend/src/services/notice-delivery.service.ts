@@ -23,8 +23,7 @@ export async function connectedNoticeSender(coordinatorId: string, phone: string
 export async function deliverPaymentNotice(
   db: Db,
   payment: {
-    invitedFunction: { name: string; payAmount: Prisma.Decimal | null } | null;
-    assignments: { function: { name: string; payAmount: Prisma.Decimal | null } }[];
+    paymentSnapshot?: Prisma.JsonValue;
     event: { date: Date | null; teamArrival: string | null; scheduleDetails: Prisma.JsonValue; coordinatorId: string; name: string; noticeMessages: Prisma.JsonValue | null };
     user: { phone: string | null; active: boolean; name: string };
   },
@@ -39,10 +38,13 @@ export async function deliverPaymentNotice(
       payment.event.coordinatorId,
       coordinator.whatsappSenderPhone,
     );
+    const snapshot = payment.paymentSnapshot as { name: string | null; payAmount: string | null } | null;
+    const job = snapshot && { name: snapshot.name || "A definir",
+      payAmount: snapshot.payAmount == null ? null : new Prisma.Decimal(snapshot.payAmount) };
     await send(
       phone,
       renderNotice(noticeMessages(payment.event.noticeMessages).payment, {
-        ...noticeFields(payment.event, payment.assignments, payment.invitedFunction),
+        ...noticeFields(payment.event, [], job),
         nome: payment.user.name,
         evento: payment.event.name,
         coordenador: coordinator.name,

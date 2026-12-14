@@ -24,6 +24,9 @@ import { NoticesService } from "../services/notices.service";
 })
 export class EventNoticesComponent implements OnChanges {
   @Input({ required: true }) eventId!: string;
+  @Input() operationStatus = "";
+  @Input() invitations: { participant: { name: string }; expiresAt: string; acceptedAt?: string }[] = [];
+  @Input() assistants: { userId: string; function?: TeamMember["invitedFunction"] | null }[] = [];
   @Input() members: TeamMember[] = [];
   @Input() jobs: (InvitationJob & { active: boolean })[] = [];
   @Input() arrival = "A definir";
@@ -102,14 +105,15 @@ export class EventNoticesComponent implements OnChanges {
   preview(messages: NoticeMessages, type: NoticeType, sending = false) {
     const ids = sending ? this.recipientIds : [];
     const member = ids.length === 1 ? this.members.find(item => item.userId === ids[0]) : undefined;
-    const job = member?.assignments?.[0]?.function ?? member?.invitedFunction;
+    const assistant = this.assistants.find(item => item.userId === member?.userId);
+    const job = assistant ? assistant.function : member?.assignments?.[0]?.function ?? member?.invitedFunction;
     const fallback = member ? "A definir" : undefined;
     const values = {
       nome: member?.user?.name || "Nome do participante",
       funcao: job?.name || fallback || "[função]",
       valorFuncao: job?.payAmount == null ? fallback || "[valor da função]"
         : Number(job.payAmount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
-      chegadaEquipe: "[horário de chegada da equipe]",
+      chegadaEquipe: this.arrival,
       evento: this.eventName,
       coordenador: this.coordinatorName || "Nome do coordenador",
     };
@@ -177,6 +181,12 @@ export class EventNoticesComponent implements OnChanges {
   private readonly dialog = inject(MatDialog);
   private readonly participants = inject(ParticipantsService);
 
+  invitationStatus(invite: { expiresAt: string; acceptedAt?: string }) {
+    if (invite.acceptedAt) return "Aceito";
+    if (this.operationStatus === "ENCERRADO") return "Evento encerrado";
+    return Date.parse(invite.expiresAt) <= Date.now() ? "Expirado" : "Aguardando aceite";
+  }
+
   get modelReady() {
     return !!this.sendType && !!this.messages && !this.savingMessages &&
       this.messages[this.sendType] === this.savedMessages?.[this.sendType] && !this.sending;
@@ -206,7 +216,7 @@ export class EventNoticesComponent implements OnChanges {
   }
 
   async inviteParticipant() {
-    if (this.sendType !== "invitation" || !this.modelReady || !this.savedMessages) return;
+    if (this.operationStatus === "ENCERRADO" || this.sendType !== "invitation" || !this.modelReady || !this.savedMessages) return;
     const eventId = this.eventId;
     const jobs = this.jobs.filter(job => job.active)
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
@@ -232,6 +242,7 @@ export class EventNoticesComponent implements OnChanges {
       await firstValueFrom(this.dialog.open(TeamInvitationComponent, {
         data, width: "620px", maxWidth: "96vw", maxHeight: "94dvh",
       }).afterClosed());
+      if (this.eventId === eventId) this.noticeProcessed.emit();
     } catch {
       if (eventId === this.eventId) this.error = "Não foi possível abrir o convite.";
     } finally {
@@ -240,7 +251,7 @@ export class EventNoticesComponent implements OnChanges {
   }
 
   get canSend() {
-    return this.modelReady && this.members.length > 0 &&
+    return this.modelReady && (this.sendType !== "rsvp" || this.operationStatus === "NAO_INICIADO") && this.members.length > 0 &&
       this.recipientIds.length > 0 &&
       (this.sendType !== "training" || !!(this.onlineTraining && this.trainingLink));
   }

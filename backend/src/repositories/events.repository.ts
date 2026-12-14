@@ -16,11 +16,17 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
     where: {
       OR: [
         { coordinatorId: actorId },
-        { assistants: { some: { userId: actorId } } },
         { participations: { some: { userId: actorId } } },
       ],
     },
     include: {
+      participantInvitations: {
+        where: { event: { coordinatorId: actorId } },
+        select: { participant: { select: { name: true } }, expiresAt: true, acceptedAt: true },
+        orderBy: { expiresAt: "desc" },
+      },
+      paymentHistory: { where: { event: { coordinatorId: actorId } }, orderBy: { createdAt: "desc" } },
+      rsvpDecisions: { where: { event: { coordinatorId: actorId }, confirmed: false }, orderBy: { respondedAt: "desc" } },
       coordinator: { select: { name: true } },
       boardMembers: {
         where: { event: { coordinatorId: actorId } },
@@ -29,6 +35,7 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
       },
       assistants: {
         include: {
+          function: { select: { id: true, name: true, payAmount: true } },
           user: { select: { id: true, name: true } },
           floor: { include: { venue: true, building: true } },
           floorAssignments: {
@@ -242,7 +249,14 @@ export function updateManyEventParticipantInvitationForInviteParticipant(
   offer: Prisma.InputJsonObject | null,
 ) {
   return db.eventParticipantInvitation.updateMany({
-    where: { ...key, expiresAt: { lte: now } },
+    where: {
+      ...key,
+      OR: [
+        { expiresAt: { lte: now } },
+        { acceptedAt: null, offer: { equals: Prisma.DbNull } },
+        { acceptedAt: null, NOT: { offer: { equals: offer ?? Prisma.DbNull } } },
+      ],
+    },
     data: { tokenHash, expiresAt, acceptedAt: null, offer: offer ?? Prisma.DbNull },
   });
 }
@@ -403,26 +417,6 @@ export function findUserForUpdateParticipant(db: Prisma.TransactionClient, email
 
 export function findUserByCpfForUpdateParticipant(db: Prisma.TransactionClient, cpf: string) {
   return db.user.findUnique({ where: { cpf } });
-}
-
-export function updateUserForUpdateParticipant(
-  db: Prisma.TransactionClient,
-  userId: string,
-  d: UpdateEventParticipantDto,
-  email: string,
-  cpf: string | null,
-  pix: { pixKey: string | null; pixKeyType: string | null },
-) {
-  return db.user.update({
-    where: { id: userId },
-    data: {
-      name: d.name.trim(),
-      email,
-      cpf,
-      phone: String(d.phone || "").replace(/\D/g, "") || null,
-      ...pix,
-    },
-  });
 }
 
 export function updateParticipantAccount(

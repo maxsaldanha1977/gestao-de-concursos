@@ -45,3 +45,11 @@ O projeto segue a [estrutura por camadas da fábrica](../../Minha-Fabrica-Softwa
 | `utils/` | Funções auxiliares reutilizáveis |
 
 O schema, as migrações e os scripts de preparação do banco permanecem em `prisma/`. Para alterar uma operação transacional, passe o cliente da própria transação a todas as consultas que participam dela.
+
+## Atualização do histórico de eventos
+
+A [migração de integridade](prisma/migrations/20261214190000_event_integrity/migration.sql) acrescenta as decisões de presença, o histórico financeiro, a função de assistente e os campos de revisão de malotes. Em instalações com controle de migrações Prisma, aplique as migrações pendentes antes de iniciar a versão nova. O Compose de desenvolvimento já usa `prisma db push` com o schema atualizado. Não aplique o SQL manualmente em uma base já sincronizada por esse fluxo.
+
+A migração não calcula pagamentos antigos a partir de valores atuais nem atribui funções a assistentes anteriores. O relatório identifica valores ausentes e o coordenador pode definir a função em Equipe. Corrigir um malote exige `correctionReason` e a identificação da versão vigente. A operação cria um novo registro. Novos convites exigem `functionId`. Links antigos válidos continuam sujeitos ao estado do evento.
+
+Após compilar, rode `node --test tests/event-integrity.integration.cjs` com `TEST_DATABASE_URL` apontando para um PostgreSQL local descartável com o schema atualizado. O teste cria contas e eventos fictícios e deixa os registros nessa base. A suíte regular continua disponível por `npm test`.

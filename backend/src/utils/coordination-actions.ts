@@ -41,19 +41,21 @@ export function actionResults(event: EventData) {
   const dispatched = checkedBags("FECHAMENTO");
   const materials = event.checklist.length;
   const checked = event.checklist.filter(item => item.checked).length;
-  const notice = event.lastNoticeResult as { sent: number; total: number; type: string } | null;
+  const notice = event.lastNoticeResult as { sent: number; total: number; type: string; all?: boolean } | null;
+  const noBags = bags === 0 && event.operationStatus === "ENCERRADO";
+  const audience = notice?.all ? "toda a equipe" : "seleção";
   return {
     none: { done: false, text: "" },
     participants: { done: needed > 0 && filled === needed, text: `${filled} de ${needed} vagas preenchidas nos ambientes.` },
     structure: { done: rooms.length > 0, text: `Salas de aplicação cadastradas: ${rooms.length}.` },
     counts: { done: rooms.length > 0 && registered === rooms.length, text: `${registered} de ${rooms.length} salas com quantitativo registrado.` },
-    mailbags: { done: bags > 0 && event.operationStatus === "ENCERRADO", text: `Malotes recebidos: ${received}. Envios registrados: ${dispatched}.` },
-    receipt: { done: bags > 0 && received === bags, text: `${received} de ${bags} malotes com recebimento registrado.` },
-    dispatch: { done: bags > 0 && dispatched === bags, text: `${dispatched} de ${bags} malotes com envio registrado.` },
+    mailbags: { done: event.operationStatus === "ENCERRADO", text: !bags ? "Sem malotes registrados." : `Malotes recebidos: ${received}. Envios registrados: ${dispatched}.` },
+    receipt: { done: noBags || (bags > 0 && received === bags), text: noBags ? "Não se aplica." : `${received} de ${bags} malotes com recebimento registrado.` },
+    dispatch: { done: noBags || (bags > 0 && dispatched === bags), text: noBags ? "Não se aplica." : `${dispatched} de ${bags} malotes com envio registrado.` },
     checklist: { done: materials > 0 && checked === materials, text: `${checked} de ${materials} materiais conferidos.` },
     notices: {
       done: !!notice && notice.total > 0 && notice.sent === notice.total,
-      text: notice ? `Último aviso de ${notice.type === "training" ? "treinamento" : "presença"}: ${notice.sent} de ${notice.total} envios confirmados.` : "Nenhum envio de aviso registrado.",
+      text: notice ? `Último aviso de ${notice.type === "training" ? "treinamento" : "presença"} (${audience}): ${notice.sent} de ${notice.total} envios confirmados.` : "Nenhum envio de aviso registrado.",
     },
   };
 }

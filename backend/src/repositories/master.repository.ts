@@ -379,3 +379,13 @@ export function listAuditLogForLogs(db: Prisma.TransactionClient) {
     take: 500,
   });
 }
+
+export function invoiceForPeriod(tx: Prisma.TransactionClient, id: string, start: Date) {
+  return tx.subscriptionInvoice.findUnique({
+    where: { coordinatorId_periodStart: { coordinatorId: id, periodStart: start } },
+  });
+}
+
+export function hasMailbags(tx: Prisma.TransactionClient, eventIds: string[]) {
+  return tx.mailbag.findFirst({ where: { eventId: { in: eventIds } }, select: { id: true } });
+}

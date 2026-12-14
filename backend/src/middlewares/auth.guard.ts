@@ -58,8 +58,7 @@ export class AuthGuard implements CanActivate {
         !account.vipAccess &&
         (!account.monthlyFee ||
           Number(account.monthlyFee) <= 0 ||
-          !account.subscriptionPaidUntil ||
-          account.subscriptionPaidUntil.getTime() <= Date.now()) &&
+          !account.subscriptionInvoices?.length) &&
         !billingExempt
       )
         throw new ForbiddenException("Mensalidade pendente. Consulte o pagamento em Meu perfil.");

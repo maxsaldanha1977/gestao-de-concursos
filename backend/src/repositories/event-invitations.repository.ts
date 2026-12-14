@@ -14,7 +14,7 @@ export function findEventParticipantInvitationForPreview(
       offer: true,
       acceptedAt: true,
       expiresAt: true,
-      event: { select: { name: true, date: true, coordinator: coordinatorForm } },
+      event: { select: { operationStatus: true, name: true, date: true, coordinator: coordinatorForm } },
       participant: { select: { active: true, role: true } },
     },
   });
@@ -28,6 +28,7 @@ export function findFirstEventParticipantInvitationForConfirm(
   return db.eventParticipantInvitation.findFirst({
     where: {
       tokenHash,
+      event: { operationStatus: { not: "ENCERRADO" } },
       expiresAt: { gt: acceptedAt },
       participant: { active: true, role: "PARTICIPANTE" },
     },
@@ -44,21 +45,8 @@ export function updateManyEventParticipantInvitationForConfirm(
   acceptedAt: Date,
 ) {
   return db.eventParticipantInvitation.updateMany({
-    where: { tokenHash, acceptedAt: null, expiresAt: { gt: acceptedAt } },
+    where: { tokenHash, event: { operationStatus: { not: "ENCERRADO" } }, acceptedAt: null, expiresAt: { gt: acceptedAt } },
     data: { acceptedAt },
-  });
-}
-
-export function upsertParticipationForConfirm(
-  db: Prisma.TransactionClient,
-  eventId: string,
-  userId: string,
-  invitedFunctionId?: string,
-) {
-  return db.participation.upsert({
-    where: { eventId_userId: { eventId, userId } },
-    create: { eventId, userId, invitedFunctionId },
-    update: { invitedFunctionId },
   });
 }
 

@@ -1,3 +1,4 @@
+import { removeMembership } from "../repositories/event-history.repository";
 import * as eventRsvpRepository from "../repositories/event-rsvp.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -69,7 +70,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
       const connected = new Map<string, Promise<boolean>>();
       for (let offset = 0; offset < candidates.length; offset += 8) {
         await Promise.all(
-          candidates.slice(offset, offset + 8).map(async ({ id, event, user, assignments, invitedFunction }) => {
+          candidates.slice(offset, offset + 8).map(async ({ id, event, user, userId, assignments, invitedFunction }) => {
             const recipient = whatsappRecipient(user.phone);
             if (!event.date) return;
             const day = event.date.toISOString().slice(0, 10);
@@ -98,6 +99,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
                 );
               }
               if (!(await connected.get(instanceName))) return;
+              const assistant = event.assistants.find(entry => entry.userId === userId);
               await prepareWhatsAppTextSender(instanceName)(
                 recipient,
                 await this.reminderMessage(
@@ -105,7 +107,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
                   id,
                   day,
                   renderNotice(noticeMessages(event.noticeMessages).rsvp, {
-                    ...noticeFields(event, assignments, invitedFunction),
+                    ...noticeFields(event, assignments, assistant ? assistant.function : invitedFunction),
                     nome: user.name,
                     evento: event.name,
                     coordenador: event.coordinator.name,
@@ -186,10 +188,8 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
           return;
         throw new ConflictException("A solicitação já foi respondida ou não está mais disponível.");
       }
-      if (!confirmed) {
-        await eventRsvpRepository.deleteManyEventAssistantForRespond(tx, participation);
-        await eventRsvpRepository.deleteParticipationForRespond(tx, participation);
-      }
+      await eventRsvpRepository.recordDecision(tx, participation, confirmed, day);
+      if (!confirmed) await removeMembership(tx, participation, participation.userId, "RECUSA");
     });
     return { confirmed };
   }

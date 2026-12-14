@@ -13,7 +13,7 @@ export function listParticipationForEnsureNoScheduleConflict(
     where: {
       userId,
       eventId: { not: event.id },
-      assignments: { some: {} },
+      OR: [{ assignments: { some: {} } }, { event: { assistants: { some: { userId } } } }],
       event: {
         date: { lte: end },
       },
@@ -202,14 +202,16 @@ export function findParticipationForInviteParticipant(
   });
 }
 
-export function upsertParticipationForAddParticipant(
-  db: Prisma.TransactionClient,
-  id: string,
-  user: { id: string },
+export async function ensureParticipation(
+  tx: Prisma.TransactionClient, eventId: string, userId: string, invitedFunctionId?: string,
 ) {
-  return db.participation.upsert({
-    where: { eventId_userId: { eventId: id, userId: user.id } },
-    create: { eventId: id, userId: user.id },
+  // Vínculos anteriores à correção não podem devolver a gestão ao reingressar.
+  await tx.eventAssistant.deleteMany({
+    where: { eventId, userId, event: { participations: { none: { userId } } } },
+  });
+  return tx.participation.upsert({
+    where: { eventId_userId: { eventId, userId } },
+    create: { eventId, userId, invitedFunctionId },
     update: {},
   });
 }
@@ -232,18 +234,6 @@ export function findParticipationForCreateParticipant(
   return db.participation.findUnique({
     where: { eventId_userId: { eventId: id, userId: user.id } },
     include: { assignments: true },
-  });
-}
-
-export function upsertParticipationForCreateParticipant(
-  db: Prisma.TransactionClient,
-  id: string,
-  user: { id: string },
-) {
-  return db.participation.upsert({
-    where: { eventId_userId: { eventId: id, userId: user.id } },
-    create: { eventId: id, userId: user.id },
-    update: {},
   });
 }
 
@@ -296,6 +286,7 @@ export function upsertEventAssistantForAddAssistant(
   id: string,
   participation: { userId: string },
   floorSelection: AssistantFloorSelection,
+  functionId: string | null,
 ) {
   return db.eventAssistant.upsert({
     where: {
@@ -304,10 +295,12 @@ export function upsertEventAssistantForAddAssistant(
     create: {
       eventId: id,
       userId: participation.userId,
+      functionId,
       floorId: floorSelection.floorIds[0] ?? null,
       allFloors: floorSelection.allFloors,
     },
     update: {
+      functionId,
       floorId: floorSelection.floorIds[0] ?? null,
       allFloors: floorSelection.allFloors,
     },
@@ -549,22 +542,6 @@ export function findParticipationForDeleteParticipant(
   });
 }
 
-export function deleteManyAssignmentForDeleteParticipant(
-  db: Prisma.TransactionClient,
-  participation: { id: string },
-) {
-  return db.assignment.deleteMany({
-    where: { participationId: participation.id },
-  });
-}
-
-export function deleteParticipationForDeleteParticipant(
-  db: Prisma.TransactionClient,
-  participation: import("@prisma/client").Participation,
-) {
-  return db.participation.delete({ where: { id: participation.id } });
-}
-
 export function findParticipationForUnassign(
   db: Prisma.TransactionClient,
   id: string,
@@ -694,7 +671,12 @@ export function findParticipationForPayment(
 ) {
   return db.participation.findUnique({
     where: { eventId_userId: { eventId: id, userId } },
-    include: { user: true, event: true, invitedFunction: noticeFunction, assignments: noticeAssignments },
+    include: {
+      user: true,
+      event: { include: { assistants: { where: { userId }, select: { function: noticeFunction } } } },
+      invitedFunction: noticeFunction,
+      assignments: { select: { ...noticeAssignments.select, additionalTime: true, additionalPayAmount: true } },
+    },
   });
 }
 
@@ -705,7 +687,7 @@ export function updateManyParticipationForPayment(
 ) {
   return db.participation.updateMany({
     where: { id: before.id, paymentDone: !b.paymentDone },
-    data: { paymentDone: b.paymentDone },
+    data: { paymentDone: b.paymentDone, paymentSnapshot: b.paymentSnapshot ?? Prisma.DbNull },
   });
 }
 
@@ -726,6 +708,30 @@ export function findParticipationForRetryPaymentNotification(
 ) {
   return db.participation.findUnique({
     where: { eventId_userId: { eventId: id, userId } },
-    include: { user: true, event: true, invitedFunction: noticeFunction, assignments: noticeAssignments },
+    include: {
+      user: true,
+      event: { include: { assistants: { where: { userId }, select: { function: noticeFunction } } } },
+      invitedFunction: noticeFunction,
+      assignments: { select: { ...noticeAssignments.select, additionalTime: true, additionalPayAmount: true } },
+    },
   });
+}
+
+export async function listOtherSchedules(db: Prisma.TransactionClient, id: string) {
+  const assigned = await db.participation.findMany({
+    where: { eventId: id, assignments: { some: {} } }, select: { userId: true },
+  });
+  const assistants = await db.eventAssistant.findMany({ where: { eventId: id }, select: { userId: true } });
+  const ids = [...new Set([...assigned, ...assistants].map(member => member.userId))];
+  if (!ids.length) return [];
+  return db.event.findMany({
+    where: { id: { not: id }, OR: [
+      { participations: { some: { userId: { in: ids }, assignments: { some: {} } } } },
+      { assistants: { some: { userId: { in: ids } } } },
+    ] },
+  });
+}
+
+export function countAssistantsForFunction(tx: Prisma.TransactionClient, eventId: string, functionId: string) {
+  return tx.eventAssistant.count({ where: { eventId, functionId } });
 }

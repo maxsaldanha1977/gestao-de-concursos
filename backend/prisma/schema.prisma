@@ -165,6 +165,8 @@ model AuditLog {
 }
 
 model Event {
+  paymentHistory PaymentHistory[]
+  rsvpDecisions RsvpDecision[]
   id                 String           @id @default(uuid())
   name               String
   organizer          String?
@@ -215,6 +217,8 @@ model EventBoardMember {
 }
 
 model EventAssistant {
+  functionId String?
+  function JobFunction? @relation(fields: [functionId], references: [id], onDelete: SetNull)
   eventId          String
   userId           String
   floorId          String?
@@ -306,6 +310,7 @@ model Space {
 }
 
 model JobFunction {
+  assistants EventAssistant[]
   invitedMembers            Participation[]
   id                        String               @id @default(uuid())
   eventId                   String
@@ -336,7 +341,34 @@ model EventParticipantInvitation {
   @@index([participantId])
 }
 
+model PaymentHistory {
+  id String @id @default(uuid())
+  eventId String
+  event Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  userId String
+  name String
+  action String
+  actorId String
+  snapshot Json?
+  receipt Json?
+  createdAt DateTime @default(now())
+  @@index([eventId, userId, createdAt])
+}
+
+model RsvpDecision {
+  id String @id @default(uuid())
+  eventId String
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId String
+  name String
+  confirmed Boolean
+  examDay DateTime
+  respondedAt DateTime @default(now())
+  @@index([eventId, respondedAt])
+}
+
 model Participation {
+  paymentSnapshot Json?
   invitedFunctionId   String?
   invitedFunction     JobFunction?    @relation(fields: [invitedFunctionId], references: [id], onDelete: SetNull)
   id                  String          @id @default(uuid())
@@ -467,6 +499,8 @@ model Mailbag {
 }
 
 model MailbagCheck {
+  replacesId String?
+  correctionReason String?
   id              String            @id @default(uuid())
   mailbagId       String
   stage           MailbagStage

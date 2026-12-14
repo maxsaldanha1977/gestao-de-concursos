@@ -23,11 +23,11 @@ Se a porta PostgreSQL estiver ocupada, altere `POSTGRES_PORT` no `.env`. Os dado
 - Menu **Coordenadores** com cadastro e lista expansível. Em cada registro, o master pode editar nome, e-mail de acesso e WhatsApp, além de gerenciar acesso, plano e cobranças. A exclusão exige uma solicitação do coordenador e a confirmação do e-mail da conta. O menu **Logs do sistema** exibe os registros de auditoria.
 - Cadastro e edição de eventos com horários, contato do local, pagamento previsto e dados de treinamento online.
 - Perfil próprio com telefone e chave Pix tipada, validação básica e cópia da chave.
-- Locais, observações, andares, espaços, dimensionamento, funções e alocações múltiplas com horário de chegada.
-- Designação de assistentes por evento. Assistentes não recebem e-mail ou Pix dos participantes.
+- Locais, observações, andares, espaços, dimensionamento, funções e horário de chegada. Cada participante tem no máximo uma alocação por evento, inclusive em provas com vários dias.
+- Designação de assistentes por evento. Assistentes não recebem e-mail, comprovante ou Pix dos participantes. Ao retirar a pessoa da equipe, sua designação e seus andares são removidos. Retirar apenas a designação mantém a pessoa na equipe.
 - Checklist independente por evento, com criação, edição, exclusão e conferência.
 - Histórico de participação, presença e pagamento por evento. O aviso de pagamento usa o WhatsApp do coordenador, com registro de falhas para reenvio. Credenciais de participantes usam SMTP.
-- Operação de malotes com processos separados de recebimento das provas e envio ao correio, incluindo fotos, ocorrências, visualização detalhada e edição após a conferência de envio.
+- Operação de malotes com processos separados de recebimento das provas e envio ao correio, incluindo fotos, ocorrências, visualização detalhada e correções com justificativa após a conferência de envio. A versão anterior continua consultável.
 - Impressão da escala pela função de impressão do navegador, que pode salvar como PDF.
 
 Nos eventos com mais de um dia de prova, use **Quadro de horários → Adicionar dia de prova**. Cada data tem seu próprio quadro de manhã e tarde. A primeira data em ordem cronológica é usada no calendário e para programar o lembrete de presença do evento.
@@ -55,14 +55,14 @@ A conclusão automática acompanha os dados atuais do evento, compartilhados ent
 | Equipe | Todas as vagas previstas em cada ambiente estão preenchidas. |
 | Mapa do local | Há ao menos uma sala de aplicação. |
 | Registrar Quantitativo | Em cada sala, presentes + ausentes devem somar o total inicial cadastrado. O total final soma as inclusões e desconta as transferências, sem ficar negativo. Alterar o total inicial exige registrar novamente a sala. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais. A cada tentativa, o navegador baixa o PDF com as quatro somas, mesmo se o WhatsApp falhar. O alerta permite baixar outra cópia. |
-| Malotes | A operação com malotes está encerrada. |
-| Registrar recebimento ou envio | Todos os malotes cadastrados têm a respectiva conferência. |
+| Malotes | A operação está encerrada, inclusive quando não houve malotes. |
+| Registrar recebimento ou envio | Todos os malotes cadastrados têm a respectiva conferência. Sem volumes, os passos são dispensados no encerramento. |
 | Checklist de materiais | Há pelo menos um material e todos estão conferidos. |
-| Avisos | O último envio manual de aviso teve sucesso para todos os destinatários selecionados. Somente o coordenador pode enviar. |
+| Avisos | O último envio manual de treinamento ou confirmação de presença teve sucesso para todos os destinatários selecionados. O resultado identifica o público. Acompanhe convites separadamente em Avisos. Somente o coordenador pode enviar. |
 
 ## WhatsApp
 
-O menu **Participantes** reúne sua lista e o catálogo geral. Em **Cadastros do evento → Equipe**, use **Convidar por WhatsApp** para selecionar um participante do catálogo geral. Após o aceite, o participante aparece automaticamente para alocação. Com a página do evento visível, a equipe é verificada a cada 5 segundos, mesmo com o painel recolhido, e ao voltar à aba. Os dados de cadastro ficam disponíveis no evento confirmado.
+O menu **Participantes** reúne sua lista e o catálogo geral. Em **Cadastros do evento → Avisos → Enviar aviso por WhatsApp**, escolha **Convite para participar do evento**. Selecione uma função ativa e uma ou mais pessoas do catálogo, inclusive da sua lista, que ainda estejam fora da equipe. Cada convite vale por 72 horas. Uma oferta alterada substitui o link anterior. Não é possível renovar uma oferta idêntica ainda válida. O encerramento impede novos convites e aceites. Após o aceite, o participante aparece automaticamente para alocação. Com a página do evento visível, a equipe é verificada a cada 5 segundos, mesmo com o painel recolhido, e ao voltar à aba. Os dados de cadastro ficam disponíveis no evento confirmado.
 
 O Docker Compose inicia a Evolution API com PostgreSQL e Redis dedicados. O backend usa a rede interna do Docker. [Instalação oficial](https://docs.evolutionfoundation.com.br/evolution-api/install/docker)
 
@@ -70,11 +70,21 @@ O Docker Compose inicia a Evolution API com PostgreSQL e Redis dedicados. O back
 - **Meu perfil → WhatsApp**. Cada coordenador informa seu número de envio, diferente do WhatsApp pessoal cadastrado no perfil. O sistema reserva o número, cria a instância exclusiva e gera o QR Code. No aparelho do número de envio, use **Aparelhos conectados → Conectar um aparelho** e escaneie o código. A tela acompanha o pareamento e confirma se o número vinculado é o esperado.
 - A configuração do Docker fornece automaticamente o endereço e a chave da Evolution API. O master pode definir inicialmente o endereço dos convites com `WHATSAPP_INVITATION_PUBLIC_URL`; o endereço salvo na tela tem prioridade.
 
-O sistema envia um lembrete aos participantes vinculados com WhatsApp cadastrado, no fuso de São Paulo. O padrão é 2 dias corridos antes do evento. Em **Cadastros do evento → Avisos**, o coordenador pode ajustar a **Antecedência** do lembrete. Deixar o campo vazio usa o padrão. A mensagem sai pelo número do coordenador e abre uma página com **Confirmo** e **Não comparecerei**. O aceite aparece na lista **Equipe** como **Confirmado**, independentemente do registro de presença no dia da prova. A recusa remove o vínculo e as alocações somente daquele evento. O cadastro geral e os demais eventos ficam preservados.
+O sistema envia um lembrete aos participantes vinculados com WhatsApp cadastrado, no fuso de São Paulo. O padrão é 2 dias corridos antes do evento. Em **Cadastros do evento → Avisos**, o coordenador pode ajustar a **Antecedência** do lembrete. Deixar o campo vazio usa o padrão. A mensagem sai pelo número do coordenador e abre uma página com **Confirmo** e **Não comparecerei**. O aceite aparece na lista **Equipe** como **Confirmado**, independentemente do registro de presença no dia da prova. A recusa remove o vínculo e as alocações somente daquele evento. O cadastro geral e os demais eventos ficam preservados. A resposta registra data e hora. A seção Equipe mostra as recusas ao coordenador para avaliar reposições.
 
-Em **Cadastros do evento → Avisos**, o coordenador pode visualizar e editar as mensagens de **Pagamento efetuado**, **Treinamento online** e **Confirmar presença**. A confirmação do pagamento envia automaticamente o aviso ao membro correspondente. Treinamento e confirmação de presença também podem ser enviados manualmente para uma pessoa, uma seleção ou toda a equipe. O sistema acrescenta os links ao texto salvo e informa o resultado do envio por destinatário.
+Em **Cadastros do evento → Avisos**, o coordenador pode visualizar e editar as mensagens de **Convite para participar do evento**, **Convite para pré-cadastro**, **Pagamento efetuado**, **Treinamento online** e **Confirmar presença**. A confirmação do pagamento envia automaticamente o aviso ao membro correspondente. Treinamento e confirmação de presença também podem ser enviados manualmente para uma pessoa, uma seleção ou toda a equipe. O sistema acrescenta os links ao texto salvo e informa o resultado do envio por destinatário.
 
 Os convites de cada evento saem pela instância do coordenador responsável. O envio de senhas do master usa a instância administrativa e funciona sem endereço público de convites.
+
+O modelo de pré-cadastro é compartilhado pelos eventos da coordenação. Configure o formulário em Meu perfil. Em Avisos, copie a mensagem ou abra o WhatsApp para escolher os contatos e confirmar o envio. Essas ações não comprovam entrega.
+
+## Escalas, pagamentos e histórico
+
+A edição da agenda verifica conflitos da equipe alocada e dos assistentes, inclusive em dias adicionais. Em Equipe, escolha uma função ativa de andar para remunerar o assistente. Se não houver função de andar, a designação pode ficar sem remuneração definida. Use **Definir função remunerada** para completar designações anteriores. Dados pessoais e Pix de uma conta compartilhada com outra coordenação ficam protegidos contra mudanças pela gestão do evento, lista de participantes e aprovação de pré-cadastro.
+
+Em Pagamentos, a confirmação registra a função, o valor base, o adicional, o total, a data e o responsável. O estorno registra a reversão e guarda o comprovante. O desligamento ou a recusa mantém o pagamento no histórico e nos totais. Valores históricos desconhecidos ficam fora da soma e da impressão de RPA. A exclusão de dados solicitada pelo participante tem tratamento próprio e retira a identificação e os anexos do histórico financeiro da coordenação. Eventos e contas de coordenação com histórico financeiro ou malotes não podem ser apagados pela remoção comum.
+
+A mensalidade exige uma fatura paga que cubra o período atual, salvo plano VIP. Uma competência futura paga não regulariza a atual. Para corrigir o valor de uma fatura quitada, desfaça a confirmação antes de gerar a cobrança novamente.
 
 ## Dependências e validação
 
@@ -94,7 +104,7 @@ O build frontend com otimização padrão tenta incorporar fontes do Google dura
 
 ## Requisitos ainda pendentes
 
-O login e a verificação de identidade Google ainda não estão integrados; a alteração de e-mail também não exige uma confirmação separada. O cadastro de evento ainda não usa o Stepper Material com formulários reativos. Upload de manuais PDF, campos personalizados do evento, RSVP automático um dia antes, confirmação de presença por link e tarefas específicas de WhatsApp ainda precisam de implementação. O envio de e-mail depende de SMTP configurado no `.env`.
+O login e a verificação de identidade Google ainda não estão integrados; a alteração de e-mail também não exige uma confirmação separada. O cadastro de evento ainda não usa o Stepper Material com formulários reativos. Upload de manuais PDF, campos personalizados do evento e tarefas específicas de envio de manuais por WhatsApp ainda precisam de implementação. O envio de e-mail depende de SMTP configurado no `.env`.
 
 ## Organização do frontend
 

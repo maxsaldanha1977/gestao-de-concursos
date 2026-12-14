@@ -27,6 +27,7 @@ test("confirma o convite e cria a participação na mesma transação", async ()
         .mockResolvedValue({ eventId: "evento", participantId: "pessoa", acceptedAt: null }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    eventAssistant: { deleteMany: jest.fn() },
     participation: { upsert: jest.fn().mockResolvedValue({}) },
   };
   const service = new EventInvitationsService({ $transaction: (action) => action(tx) });
@@ -106,4 +107,30 @@ test("confere a lista inicial antes de aplicar inclusões e transferências", ()
   expect(roomCountError({ ...room, studentsAbsent: 3 })).toMatch(/somam 29/);
   expect(roomCountError({ ...room, studentsTransferred: 33 })).toBeNull();
   expect(roomCountError({ ...room, studentsTransferred: 34 })).toMatch(/transferências/);
+});
+
+test("o histórico preserva o adicional e distingue valor zero de valor desconhecido", () => {
+  const { paymentSnapshot } = require("../dist/utils/payment");
+  const member = {
+    event: { assistants: [] },
+    assignments: [{ function: { name: "Fiscal", payAmount: "100.10" }, additionalTime: true, additionalPayAmount: "20.20" }],
+  };
+  const paid = paymentSnapshot(member, "coord");
+  member.assignments[0].function.payAmount = "180";
+  expect(paid).toMatchObject({ total: "120.3", payAmount: "100.10", additionalPayAmount: "20.20" });
+  member.event.assistants.push({ function: null });
+  expect(paymentSnapshot(member, "coord").total).toBeNull();
+  member.event.assistants[0].function = { name: "Apoio", payAmount: "0" };
+  expect(paymentSnapshot(member, "coord").total).toBe("0");
+});
+
+test("o roteiro distingue público do aviso, envio parcial e operação sem volumes", () => {
+  const { actionResults } = require("../dist/utils/coordination-actions");
+  const event = { venues: [], participations: [], mailbags: [], checklist: [], operationStatus: "EM_ANDAMENTO",
+    lastNoticeResult: { type: "training", sent: 1, total: 2, all: true } };
+  expect(actionResults(event).notices.done).toBe(false);
+  expect(actionResults(event).notices.text).toContain("toda a equipe");
+  expect(actionResults(event).dispatch.done).toBe(false);
+  event.operationStatus = "ENCERRADO";
+  for (const action of ["mailbags", "receipt", "dispatch"]) expect(actionResults(event)[action].done).toBe(true);
 });

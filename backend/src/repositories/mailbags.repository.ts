@@ -7,7 +7,7 @@ export function countMailbagForRemove(db: Prisma.TransactionClient, id: string) 
 export function listMailbagForGetMailbags(db: Prisma.TransactionClient, id: string) {
   return db.mailbag.findMany({
     where: { eventId: id },
-    include: { checks: { orderBy: { createdAt: "asc" } } },
+    include: { checks: { orderBy: { createdAt: "desc" } } },
     orderBy: { createdAt: "asc" },
   });
 }
@@ -41,13 +41,15 @@ export function findClosingCheck(db: Prisma.TransactionClient, bag: { id: string
 export function findOpeningCheck(db: Prisma.TransactionClient, bag: { id: string }) {
   return db.mailbagCheck.findFirst({
     where: { mailbagId: bag.id, stage: "ABERTURA" },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "desc" },
   });
 }
 
 export function updateMailbagCheckForUpdateMailbagCheck(
   db: Prisma.TransactionClient,
-  check: { id: string },
+  check: { id: string; mailbagId: string; stage: import("@prisma/client").MailbagStage },
+  userId: string,
+  correctionReason: string,
   sealId: string,
   b: any,
   observation: string,
@@ -55,16 +57,15 @@ export function updateMailbagCheckForUpdateMailbagCheck(
   photoData: any,
   visualConfirmed: boolean,
 ) {
-  return db.mailbagCheck.update({
-    where: { id: check.id },
+  return db.mailbagCheck.create({
     data: {
+      mailbagId: check.mailbagId, stage: check.stage, replacesId: check.id, userId, correctionReason,
       sealId,
       sealStatus: b.sealStatus,
       observation: observation || null,
       occurrence: occurrence || null,
       photoData: photoData || null,
       visualConfirmed,
-      updatedAt: new Date(),
     },
   });
 }
@@ -105,7 +106,7 @@ export function findFirstMailbagForCloseMailbagCheck(
     include: {
       checks: {
         where: { stage: "ABERTURA" },
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
         take: 1,
       },
     },
@@ -144,5 +145,18 @@ export function listMailbagForCloseEvent(db: Prisma.TransactionClient, id: strin
         take: 1,
       },
     },
+  });
+}
+
+export function listCheckAuthors(db: Prisma.TransactionClient, ids: Set<string>) {
+  return db.user.findMany({
+    where: { id: { in: [...ids] } }, select: { id: true, name: true },
+  });
+}
+
+export async function lockLatestCheck(tx: Prisma.TransactionClient, bag: { id: string }, check: { stage: import("@prisma/client").MailbagStage }) {
+  await tx.$queryRaw`SELECT id FROM "Mailbag" WHERE id = ${bag.id} FOR UPDATE`;
+  return tx.mailbagCheck.findFirst({
+    where: { mailbagId: bag.id, stage: check.stage }, orderBy: { createdAt: "desc" },
   });
 }

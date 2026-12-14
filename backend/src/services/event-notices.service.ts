@@ -108,8 +108,9 @@ export class EventNoticesService {
             if (dto.type === "rsvp" && member.rsvpConfirmedFor?.toISOString().slice(0, 10) === day)
               return { ...result, reason: "Presença já confirmada." };
             try {
+              const assistant = event.assistants.find(entry => entry.userId === member.userId);
               const text = renderNotice(messages[dto.type], {
-                ...noticeFields(event, member.assignments, member.invitedFunction),
+                ...noticeFields(event, member.assignments, assistant ? assistant.function : member.invitedFunction),
                 nome: member.user.name,
                 evento: event.name,
                 coordenador: event.coordinator.name,
@@ -136,7 +137,7 @@ export class EventNoticesService {
       );
     }
     await eventNoticesRepository.recordNoticeResult(
-      this.db, eventId, dto.type, results.filter(result => result.sent).length, results.length,
+      this.db, eventId, dto.type, results.filter(result => result.sent).length, results.length, dto.all,
     );
     return { results };
   }

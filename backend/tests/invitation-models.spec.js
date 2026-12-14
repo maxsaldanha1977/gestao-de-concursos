@@ -88,6 +88,7 @@ function confirmation(currentJob) {
       findFirst: jest.fn().mockResolvedValue({ eventId: "event", participantId: "person", offer }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    eventAssistant: { deleteMany: jest.fn() },
     participation: { upsert: jest.fn() },
   };
   return { tx, service: new EventInvitationsService({ $transaction: fn => fn(tx) }) };
@@ -187,6 +188,7 @@ test.each([
       findFirst: async () => invitation,
       updateMany: async () => ({ count: 1 }),
     },
+    eventAssistant: { deleteMany: jest.fn() },
     participation: { upsert: jest.fn() },
     $transaction: fn => fn(db),
   };

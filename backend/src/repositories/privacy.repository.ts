@@ -5,7 +5,6 @@ export function requireUserForSubscription(db: Prisma.TransactionClient, actorId
     where: { id: actorId },
     select: {
       monthlyFee: true,
-      subscriptionPaidUntil: true,
       vipAccess: true,
       vipGrantedAt: true,
     },
@@ -164,4 +163,21 @@ export function updateManyAuditLogForDeleteParticipant(
 
 export function deleteUserForDeleteParticipant(db: Prisma.TransactionClient, userId: string) {
   return db.user.delete({ where: { id: userId } });
+}
+
+export function paidMemberships(tx: Prisma.TransactionClient, userId: string, eventIds: string[]) {
+  return tx.participation.findMany({
+    where: { userId, eventId: { in: eventIds }, paymentDone: true },
+    select: { id: true },
+  });
+}
+
+export async function removePersonalHistory(tx: Prisma.TransactionClient, userId: string, eventIds: string[]) {
+  const scope = { userId, eventId: { in: eventIds } };
+  await tx.eventAssistant.deleteMany({ where: scope });
+  await tx.eventParticipantInvitation.deleteMany({ where: { participantId: userId, eventId: scope.eventId } });
+  await tx.rsvpDecision.deleteMany({ where: scope });
+  await tx.paymentHistory.updateMany({ where: scope, data: {
+    name: "Cadastro removido", userId: "", actorId: "", receipt: Prisma.DbNull,
+  } });
 }
