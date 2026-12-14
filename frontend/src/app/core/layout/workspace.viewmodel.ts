@@ -1203,7 +1203,7 @@ export abstract class WorkspaceViewModel {
     const values = await this.formPopup("Cadastrar responsável da banca", [
       { name: "name", label: "Nome completo", maxlength: 120, required: true },
       { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
-      { name: "phone", label: "WhatsApp com DDD", type: "tel", maxlength: 30, required: true },
+      { name: "phone", label: "WhatsApp com DDD", type: "tel", placeholder: "+55 (21) 99999-9999", maxlength: 30, required: true },
     ], async (data) => {
       await firstValueFrom(this.administrationApi.createMasterBoardMember(data));
       this.loadMasterBoardAccounts();
