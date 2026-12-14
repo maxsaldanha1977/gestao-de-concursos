@@ -1,7 +1,6 @@
 import type { AuthenticatedRequest } from "../models/session.model";
 import { AuthGuard } from "../middlewares/auth.guard";
 import { Controller, UseGuards, Req, Body, Param } from "@nestjs/common";
-import { CreateBoardAccountDto } from "../models/board.dto";
 import { CreateCoordinatorDto, UpdateCoordinatorDto } from "../models/master.dto";
 import { MasterCredentialUpdateDto } from "../models/auth.dto";
 import { MasterService } from "../services/master.service";
@@ -11,30 +10,6 @@ import { masterRoutes } from "../routes/master.routes";
 @UseGuards(AuthGuard)
 export class MasterController {
   constructor(private readonly service: MasterService) {}
-
-  @masterRoutes.listBoardMembers
-  listBoardMembers(@Req() r: AuthenticatedRequest) {
-    return this.service.listBoardMembers(r.user);
-  }
-
-  @masterRoutes.createBoardMember
-  async createBoardMember(@Req() r: AuthenticatedRequest, @Body() body: CreateBoardAccountDto) {
-    return this.service.createBoardMember(r.user, body);
-  }
-
-  @masterRoutes.updateBoardMember
-  updateBoardMember(
-    @Req() r: AuthenticatedRequest,
-    @Param("id") id: string,
-    @Body() body: CreateBoardAccountDto,
-  ) {
-    return this.service.updateBoardMember(r.user, id, body);
-  }
-
-  @masterRoutes.deleteBoardMember
-  deleteBoardMember(@Req() r: AuthenticatedRequest, @Param("id") id: string) {
-    return this.service.deleteBoardMember(r.user, id);
-  }
 
   @masterRoutes.updateMasterCredentials async updateMasterCredentials(
     @Req() r: AuthenticatedRequest,

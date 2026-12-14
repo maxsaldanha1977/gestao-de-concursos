@@ -75,6 +75,7 @@ export function createUserForCreateBoardAccount(
   email: string,
   fullName: string,
   recipient: string,
+  boardCoordinatorId: string,
 ) {
   return db.user.create({
     data: {
@@ -82,6 +83,7 @@ export function createUserForCreateBoardAccount(
       name: fullName,
       phone: storedRecipient(recipient),
       role: "RESPONSAVEL_BANCA",
+      boardCoordinatorId,
       passwordHash: consumedRecoveryPrefix + randomBytes(32).toString("hex"),
       mustChangePassword: true,
     },

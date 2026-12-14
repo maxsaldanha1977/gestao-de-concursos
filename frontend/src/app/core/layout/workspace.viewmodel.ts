@@ -802,13 +802,13 @@ export abstract class WorkspaceViewModel {
     if (this.coordinatorAccessRestricted && section !== "profile") section = "profile";
     if (section === "operations" && !this.canOpenOperations)
       section = "dashboard";
-    if (section === "participants" && this.user?.role !== "COORDENADOR")
+    if ((section === "participants" || section === "board-members") && this.user?.role !== "COORDENADOR")
       section = "dashboard";
     if (section === "functions" && this.user?.role !== "COORDENADOR")
       section = "dashboard";
     if (section === "payments" && this.user?.role !== "COORDENADOR")
       section = "dashboard";
-    if (this.user?.role !== "MASTER" && (section === "admin" || section === "master-coordinators" || section === "master-board-members" || section === "master-logs")) section = "dashboard";
+    if (this.user?.role !== "MASTER" && (section === "admin" || section === "master-coordinators" || section === "master-logs")) section = "dashboard";
     this.activeSection = section;
     this.error = "";
     if (section === "profile") {
@@ -833,7 +833,7 @@ export abstract class WorkspaceViewModel {
     }
     if (section === "master-coordinators") this.loadMasterCoordinators();
     if (section === "master-logs") this.loadMasterLogs();
-    if (section === "master-board-members") this.loadMasterBoardAccounts();
+    if (section === "board-members") this.loadBoardAccounts();
   }
   navigateToCrud(
     section: "structure" | "participants" | "coordination" | "mailbags" | "checklist" | "notices",
@@ -1180,11 +1180,12 @@ export abstract class WorkspaceViewModel {
     });
   }
 
-  private loadMasterBoardAccounts() {
+  private loadBoardAccounts() {
+    if (this.user?.role !== "COORDENADOR" || this.coordinatorAccessRestricted) return;
     const token = this.token;
     this.loadingBoardAccounts = true;
     this.boardAccountsLoadError = false;
-    this.administrationApi.loadMasterBoardAccounts().subscribe({
+    this.boardReportApi.loadBoardAccounts().subscribe({
       next: (rows) => {
         if (this.token !== token) return;
         this.boardAccounts = rows;
@@ -1199,14 +1200,15 @@ export abstract class WorkspaceViewModel {
     });
   }
 
-  async createMasterBoardMember() {
+  async createBoardMember() {
+    if (this.user?.role !== "COORDENADOR" || this.coordinatorAccessRestricted) return;
     const values = await this.formPopup("Cadastrar responsável da banca", [
       { name: "name", label: "Nome completo", maxlength: 120, required: true },
       { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
       { name: "phone", label: "WhatsApp com DDD", type: "tel", placeholder: "(21) 99999-9999", maxlength: 30, required: true },
     ], async (data) => {
-      await firstValueFrom(this.administrationApi.createMasterBoardMember(data));
-      this.loadMasterBoardAccounts();
+      await firstValueFrom(this.boardReportApi.createBoardMember(data));
+      this.loadBoardAccounts();
     });
     if (values) this.successAlert("Responsável cadastrado", "Oriente a pessoa a usar “Esqueci minha senha” para receber a senha provisória no WhatsApp cadastrado.");
   }

@@ -72,42 +72,6 @@
   <p *ngIf="!app.loadingMasterCoordinators && !app.masterCoordinatorsLoadError && !app.masterCoordinators.length" class="empty">Nenhum coordenador cadastrado.</p>
 </section>
 
-<section *ngIf="app.activeSection === 'master-board-members' && app.user?.role === 'MASTER'" aria-label="Cadastro de responsáveis da banca">
-  <p *ngIf="app.loadingBoardAccounts" class="loading-status" role="status">
-    <mat-spinner diameter="20" aria-hidden="true" /> Carregando responsáveis…
-  </p>
-  <p *ngIf="!app.loadingBoardAccounts && !app.boardAccountsLoadError && !app.boardAccounts.length" class="empty">Nenhum responsável cadastrado.</p>
-  <mat-list *ngIf="!app.loadingBoardAccounts && !app.boardAccountsLoadError && app.boardAccounts.length" class="board-account-list" aria-label="Responsáveis cadastrados">
-    @for (account of sortedBoardAccounts; track account.id) {
-      <mat-list-item>
-        <div class="board-account-row">
-          <strong>{{ account.name }}</strong>
-          <span class="profile-field-label">
-            <mat-icon aria-hidden="true">mail</mat-icon>
-            <span class="cdk-visually-hidden">E-mail</span>
-            <span>{{ account.email }}</span>
-          </span>
-          <span class="profile-field-label">
-            <app-whatsapp-icon />
-            <span class="cdk-visually-hidden">WhatsApp</span>
-            <span>{{ app.formatBrazilianPhone(account.phone) || "Não informado" }}</span>
-          </span>
-          <div class="record-actions" role="group" [attr.aria-label]="'Ações de ' + account.name">
-            <button mat-icon-button type="button" class="action-icon-button edit-icon-action"
-              matTooltip="Editar responsável" [attr.aria-label]="'Editar ' + account.name" (click)="editBoardMember(account)">
-              <mat-icon aria-hidden="true">edit</mat-icon>
-            </button>
-            <button mat-icon-button type="button" class="action-icon-button danger-icon"
-              matTooltip="Excluir responsável" [attr.aria-label]="'Excluir ' + account.name" (click)="deleteBoardMember(account)">
-              <mat-icon aria-hidden="true">delete</mat-icon>
-            </button>
-          </div>
-        </div>
-      </mat-list-item>
-    }
-  </mat-list>
-</section>
-
 <section *ngIf="app.activeSection === 'master-logs' && app.user?.role === 'MASTER'" aria-label="Auditoria do sistema">
   <p *ngIf="app.loadingMasterLogs" class="loading-status" role="status">
     <mat-spinner diameter="20" aria-hidden="true" /> Carregando logs…

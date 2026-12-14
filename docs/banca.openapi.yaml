@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Gestão de Concursos — Responsáveis da banca
-  version: 1.1.0
+  version: 2.0.0
 servers:
   - url: /api/v1
 security:
@@ -21,13 +21,13 @@ paths:
                 items: { type: string }
         "401": { description: Autenticação inválida }
         "403": { description: Acesso exclusivo do coordenador }
-  /master/board-members:
+  /banca/board-members:
     get:
       summary: Listar contas de responsáveis da banca
-      description: Exclusivo do administrador master.
+      description: Exclusivo do coordenador.
       responses:
         '200':
-          description: Contas cadastradas, sem dados dos eventos
+          description: Contas próprias ou vinculadas aos eventos do coordenador. Contas de terceiros ou compartilhadas são somente leitura.
           content:
             application/json:
               schema:
@@ -40,7 +40,7 @@ paths:
           description: Perfil sem acesso à administração
     post:
       summary: Cadastrar uma conta de responsável da banca
-      description: Exclusivo do administrador master. A conta é criada sem vínculo com eventos.
+      description: Exclusivo do coordenador. A conta é criada sem vínculo com eventos.
       requestBody:
         required: true
         content:
@@ -67,7 +67,7 @@ paths:
           description: Perfil sem acesso à administração
         '409':
           description: E-mail já cadastrado
-  /master/board-members/{id}:
+  /banca/board-members/{id}:
     parameters:
       - name: id
         in: path
@@ -75,7 +75,7 @@ paths:
         schema: { type: string, format: uuid }
     put:
       summary: Editar responsável da banca
-      description: O master pode alterar nome, e-mail e WhatsApp sem modificar os vínculos com eventos. Mudanças de e-mail ou WhatsApp invalidam sessões e códigos de recuperação anteriores.
+      description: O coordenador pode alterar nome, e-mail e WhatsApp sem modificar os vínculos com eventos. Mudanças de e-mail ou WhatsApp invalidam sessões e códigos de recuperação anteriores.
       requestBody:
         required: true
         content:
@@ -99,14 +99,14 @@ paths:
         '401':
           description: Sessão inválida
         '403':
-          description: Acesso exclusivo do master
+          description: Acesso exclusivo do coordenador
         '404':
-          description: Responsável da banca não encontrado
+          description: Conta não encontrada, compartilhada ou de outra coordenação
         '409':
           description: E-mail já cadastrado
     delete:
       summary: Excluir conta de responsável da banca
-      description: O master exclui a conta e seus vínculos. Os eventos permanecem cadastrados.
+      description: O coordenador exclui a conta e seus vínculos. Os eventos permanecem cadastrados.
       responses:
         '200':
           description: Identificador da conta excluída
@@ -120,9 +120,9 @@ paths:
         '401':
           description: Sessão inválida
         '403':
-          description: Acesso exclusivo do master
+          description: Acesso exclusivo do coordenador
         '404':
-          description: Responsável da banca não encontrado
+          description: Conta não encontrada, compartilhada ou de outra coordenação
   /banca/events:
     get:
       summary: Consultar relatórios dos eventos vinculados
@@ -216,12 +216,15 @@ components:
   schemas:
     BoardAccount:
       type: object
-      required: [id, name, email, phone]
+      required: [id, name, email, phone, canManage]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         email: { type: string, format: email }
         phone: { type: string, nullable: true }
+        canManage:
+          type: boolean
+          description: A conta pertence ao coordenador e não possui vínculos com eventos de outras coordenações.
     BoardEventReport:
       type: object
       required: [id, name, organizer, date, present, absent]

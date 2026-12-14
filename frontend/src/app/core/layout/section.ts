@@ -9,5 +9,5 @@ export type Section =
     | "admin"
     | "master-coordinators"
     | "master-logs"
-    | "master-board-members"
+    | "board-members"
     | "board-report";

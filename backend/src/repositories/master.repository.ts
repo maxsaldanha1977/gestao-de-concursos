@@ -1,51 +1,6 @@
 import { storedRecipient } from "../utils/phone";
 import { Prisma } from "@prisma/client";
 import { UpdateCoordinatorDto } from "../models/master.dto";
-import { boardAccountFields } from "../models/board.model";
-
-export function listUserForListBoardMembers(db: Prisma.TransactionClient) {
-  return db.user.findMany({
-    where: { role: "RESPONSAVEL_BANCA" },
-    select: boardAccountFields,
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-  });
-}
-
-export function findBoardAccount(db: Prisma.TransactionClient, id: string) {
-  return db.user.findUnique({
-    where: { id, role: "RESPONSAVEL_BANCA" },
-    select: boardAccountFields,
-  });
-}
-
-export function updateBoardAccount(
-  db: Prisma.TransactionClient,
-  id: string,
-  data: Prisma.UserUpdateInput,
-) {
-  return db.user.update({
-    where: { id, role: "RESPONSAVEL_BANCA" },
-    data,
-    select: boardAccountFields,
-  });
-}
-
-export function deleteBoardAccount(db: Prisma.TransactionClient, id: string) {
-  return db.user.delete({
-    where: { id, role: "RESPONSAVEL_BANCA" },
-    select: { id: true },
-  });
-}
-
-export function logBoardAccountChange(
-  db: Prisma.TransactionClient,
-  actorId: string,
-  targetId: string,
-  action: "BOARD_MEMBER_UPDATED" | "BOARD_MEMBER_DELETED",
-) {
-  return db.auditLog.create({ data: { actorId, targetId, action, targetType: "USER" } });
-}
-
 export function requireUserForUpdateMasterCredentials(
   db: Prisma.TransactionClient,
   actorId: string,

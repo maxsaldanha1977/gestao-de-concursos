@@ -78,6 +78,9 @@ model User {
   createdAt                          DateTime                         @default(now())
   ownedEvents                        Event[]                          @relation("Coordinator")
   assistantEvents                    EventAssistant[]
+  boardCoordinatorId                 String?
+  boardCoordinator                   User? @relation("BoardCoordinator", fields: [boardCoordinatorId], references: [id], onDelete: SetNull)
+  managedBoardAccounts               User[] @relation("BoardCoordinator")
   boardEvents                        EventBoardMember[]
   participations                     Participation[]
   coordinatorRoster                  CoordinatorParticipant[]         @relation("CoordinatorRoster")
@@ -87,6 +90,8 @@ model User {
   eventInvitations                   EventParticipantInvitation[]
   coordinatorFunctions               CoordinatorFunction[]
   subscriptionInvoices               SubscriptionInvoice[]
+
+  @@index([boardCoordinatorId])
 }
 
 model CoordinatorParticipant {

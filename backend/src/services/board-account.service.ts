@@ -8,6 +8,7 @@ export function createBoardAccount(
   db: Prisma.TransactionClient,
   email: string,
   { name, phone }: Pick<EventBoardMemberDto, "name" | "phone">,
+  coordinatorId: string,
 ) {
   const fullName = name?.trim();
   const recipient = whatsappRecipient(phone ?? null);
@@ -16,5 +17,5 @@ export function createBoardAccount(
       "Para uma nova conta, informe nome completo e WhatsApp válido com DDD.",
     );
 
-  return sharedRepository.createUserForCreateBoardAccount(db, email, fullName, recipient);
+  return sharedRepository.createUserForCreateBoardAccount(db, email, fullName, recipient, coordinatorId);
 }

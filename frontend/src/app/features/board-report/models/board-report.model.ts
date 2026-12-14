@@ -6,6 +6,7 @@ export interface BoardMember {
 
 export interface BoardAccount extends BoardMember {
   email: string;
+  canManage: boolean;
 }
 
 export interface BoardEventReport {

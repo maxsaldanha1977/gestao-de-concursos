@@ -65,22 +65,21 @@
               <mat-icon aria-hidden="true">account_circle</mat-icon>
               {{ assistant.user?.name || "Assistente" }}
             </strong>
-            <button
-              mat-button
-              type="button"
-              *ngIf="app.user?.role === 'COORDENADOR'"
-              class="secondary-action"
-              (click)="selectAssistantFloor(assistant)"
-            >
-              <mat-icon>edit_location_alt</mat-icon>
-              {{ assistant.floor || assistant.allFloors ? "Alterar alocação" : "Definir alocação" }}
-            </button>
+            <div *ngIf="app.user?.role === 'COORDENADOR'" class="record-actions"
+              role="group" [attr.aria-label]="'Ações de ' + (assistant.user?.name || 'assistente')">
+              <button mat-button type="button" class="secondary-action" (click)="selectAssistantFloor(assistant)">
+                <mat-icon aria-hidden="true">edit_location_alt</mat-icon>
+                {{ assistant.floor || assistant.allFloors ? "Alterar alocação" : "Definir alocação" }}
+              </button>
+              <button mat-button type="button" class="secondary-action" (click)="toggleAssistant(assistant, true)">
+                <mat-icon aria-hidden="true">badge</mat-icon>
+                Definir função
+              </button>
+            </div>
           </div>
           <div class="assistant-card-allocation">
             <mat-icon aria-hidden="true">badge</mat-icon>
             <span>Assistente da coordenação · {{ assistant.function?.name || "Remuneração não definida" }}</span>
-            <button *ngIf="app.user?.role === 'COORDENADOR'" type="button" mat-button
-              (click)="toggleAssistant(assistant, true)">Definir função remunerada</button>
           </div>
           <div class="assistant-card-allocation">
             <mat-icon aria-hidden="true">location_on</mat-icon>

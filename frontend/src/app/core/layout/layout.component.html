@@ -123,9 +123,6 @@
         <button type="button" [class.active]="activeSection === 'master-coordinators'" [attr.aria-current]="activeSection === 'master-coordinators' ? 'page' : null" (click)="navigate('master-coordinators')">
           <mat-icon aria-hidden="true">groups</mat-icon> Coordenadores
         </button>
-        <button type="button" [class.active]="activeSection === 'master-board-members'" [attr.aria-current]="activeSection === 'master-board-members' ? 'page' : null" (click)="navigate('master-board-members')">
-          <mat-icon aria-hidden="true">badge</mat-icon> Responsáveis da banca
-        </button>
         <button type="button" [class.active]="activeSection === 'master-logs'" [attr.aria-current]="activeSection === 'master-logs' ? 'page' : null" (click)="navigate('master-logs')">
           <mat-icon aria-hidden="true">history</mat-icon> Logs do sistema
         </button>
@@ -154,6 +151,10 @@
         (click)="navigate('events')"
       >
         <mat-icon aria-hidden="true">event</mat-icon> Eventos
+      </button>
+      <button type="button" *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
+        [class.active]="activeSection === 'board-members'" [attr.aria-current]="activeSection === 'board-members' ? 'page' : null" (click)="navigate('board-members')">
+        <mat-icon aria-hidden="true">badge</mat-icon> Responsáveis da banca
       </button>
       <button
         *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
@@ -186,6 +187,8 @@
               activeSection === "board-report" ? "BANCA ORGANIZADORA"
                 : activeSection === "dashboard"
                 ? "PAINEL DE CONTROLE"
+                : activeSection === "board-members"
+                  ? "CADASTRO"
                 : activeSection === "events"
                   ? "AGENDA"
                   : activeSection === "participants"
@@ -196,7 +199,7 @@
                     ? (user?.role === "MASTER" ? "PERFIL MASTER" : "DADOS DA CONTA")
                 : activeSection === "payments"
                       ? "FINANCEIRO"
-                      : (activeSection === "admin" || activeSection === "master-coordinators" || activeSection === "master-board-members" || activeSection === "master-logs")
+                      : (activeSection === "admin" || activeSection === "master-coordinators" || activeSection === "master-logs")
                         ? "ADMINISTRAÇÃO DO SISTEMA"
                         : "EVENTOS"
             }}
@@ -250,7 +253,7 @@
                         ? "Painel master"
                         : activeSection === "master-coordinators"
                           ? "Coordenadores"
-                          : activeSection === "master-board-members"
+                          : activeSection === "board-members"
                             ? "Responsáveis da banca"
                             : activeSection === "master-logs"
                               ? "Logs do sistema"
@@ -276,8 +279,8 @@
                         ? "Configure o número de envio de senhas provisórias pelo WhatsApp."
                         : activeSection === "master-coordinators"
                           ? "Gerencie os cadastros, acessos e cobranças dos coordenadores."
-                          : activeSection === "master-board-members"
-                            ? "Cadastre as contas que os coordenadores poderão vincular aos eventos."
+                          : activeSection === "board-members"
+                            ? "Gerencie os responsáveis da banca e vincule as contas aos seus eventos."
                             : activeSection === "master-logs"
                               ? "Consulte os registros de auditoria do sistema."
                             : "Acompanhe os espaços, a equipe, os malotes e o checklist deste evento."
@@ -319,8 +322,8 @@
           <mat-icon aria-hidden="true">person_add</mat-icon>
         </button>
         <button mat-icon-button type="button" class="action-icon-button add-icon-action"
-          *ngIf="user?.role === 'MASTER' && activeSection === 'master-board-members'"
-          (click)="createMasterBoardMember()" aria-label="Cadastrar responsável da banca"
+          *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted && activeSection === 'board-members'"
+          (click)="createBoardMember()" aria-label="Cadastrar responsável da banca"
           matTooltip="Cadastrar responsável da banca" matTooltipPosition="above">
           <mat-icon aria-hidden="true">person_add</mat-icon>
         </button>
