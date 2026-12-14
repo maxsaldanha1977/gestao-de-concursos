@@ -198,7 +198,7 @@
                       ? "FINANCEIRO"
                       : (activeSection === "admin" || activeSection === "master-coordinators" || activeSection === "master-board-members" || activeSection === "master-logs")
                         ? "ADMINISTRAÇÃO DO SISTEMA"
-                        : "GESTÃO OPERACIONAL"
+                        : "EVENTOS"
             }}
           </p>
           <h1>
@@ -224,7 +224,7 @@
               *ngIf="activeSection === 'operations'"
               class="operation-heading-icon"
               aria-hidden="true"
-              >local_shipping</mat-icon
+              >event</mat-icon
             >
             <mat-icon
               *ngIf="activeSection === 'profile'"
@@ -254,7 +254,7 @@
                             ? "Responsáveis da banca"
                             : activeSection === "master-logs"
                               ? "Logs do sistema"
-                            : "Operação"
+                            : "Gerenciar evento"
             }}
           </h1>
           <p>
@@ -280,7 +280,7 @@
                             ? "Cadastre as contas que os coordenadores poderão vincular aos eventos."
                             : activeSection === "master-logs"
                               ? "Consulte os registros de auditoria do sistema."
-                            : "Escolha um evento para acompanhar espaços, equipes, malotes, e checklist."
+                            : "Acompanhe os espaços, a equipe, os malotes e o checklist deste evento."
             }}
           </p>
         </div>

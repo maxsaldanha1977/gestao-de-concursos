@@ -227,9 +227,10 @@ export abstract class WorkspaceViewModel {
   protected openCurrentPage() {
     if (!this.token || this.forcePasswordChange || this.invitationCode !== null || this.rsvpCode !== null) return;
     const page = this.section;
+    const path = page === "operations" ? "/events/manage" : "/" + page;
     this.openingPage = true;
     this.feedback.loads.track(() =>
-      from(this.router.navigateByUrl("/" + page, { skipLocationChange: true })),
+      from(this.router.navigateByUrl(path, { skipLocationChange: true })),
     ).subscribe({
       complete: () => {
         if (this.section === page) this.openingPage = false;
@@ -1071,9 +1072,7 @@ export abstract class WorkspaceViewModel {
             this.loadParticipantRoster();
           if (selectedEventId) {
             if (!this.events.some((event) => event.id === selectedEventId)) {
-              this.selected = null;
-              this.dashboard = null;
-              localStorage.removeItem("selectedEventId");
+              this.navigate("events");
             }
           } else {
             const savedEventId = localStorage.getItem("selectedEventId");
@@ -1368,9 +1367,7 @@ export abstract class WorkspaceViewModel {
         this.reconcileEvents(events);
         const updatedEvent = this.events.find((event) => event.id === eventId);
         if (!updatedEvent) {
-          this.selected = null;
-          this.dashboard = null;
-          localStorage.removeItem("selectedEventId");
+          this.navigate("events");
           return;
         }
         this.loadMailbags();

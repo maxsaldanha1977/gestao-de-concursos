@@ -1,44 +1,3 @@
-<p
-  *ngIf="
-    !app.selected && app.pendingCrudSection
-  "
-  class="empty crud-instruction"
->
-  Selecione um evento para abrir {{ crudLabel(app.pendingCrudSection) }}.
-</p>
-<div
-  *ngIf="
-    !app.selected && app.canOpenOperations
-  "
-  class="event-list operation-event-list"
->
-  <button
-    class="event operation-list-item"
-    *ngFor="let e of app.events"
-    (click)="app.openEvent(e)"
-  >
-    <span class="event-list-title">
-      <mat-icon aria-hidden="true">event</mat-icon>
-      <span>{{ e.name }}</span>
-    </span>
-    <span class="operation-event-meta">
-      <span class="event-list-participant-count" *ngIf="app.user?.role !== 'PARTICIPANTE'">
-        <mat-icon aria-hidden="true">groups</mat-icon>
-        {{ e.participations?.length || 0 }} {{ e.participations?.length === 1 ? "membro da equipe" : "membros da equipe" }}
-      </span>
-      <span class="operation-event-date">{{
-        e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
-      }}</span>
-    </span>
-    <span class="operation-cta">
-      Abrir operação <mat-icon aria-hidden="true">arrow_forward</mat-icon>
-    </span>
-  </button>
-  <div *ngIf="!app.events.length && !app.loadingEvents && !app.eventLoadError" class="empty">
-    Nenhum evento disponível para operação.
-  </div>
-</div>
-
 <section
   class="detail"
   *ngIf="app.selected"
@@ -52,8 +11,8 @@
       <button class="secondary-action" (click)="printScale()">
         Exportar escala / PDF
       </button>
-      <button class="quiet" (click)="closeOperation()">
-        Voltar à lista
+      <button type="button" class="quiet" (click)="app.navigate('events')">
+        Voltar à lista de eventos
       </button>
     </div>
   </div>

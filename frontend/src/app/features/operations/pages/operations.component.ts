@@ -137,29 +137,6 @@ export class OperationsComponent implements AfterViewInit {
     return name ? name.toLocaleUpperCase("pt-BR") : "AMBIENTE";
   }
 
-  crudLabel(section: string | null) {
-    return (
-      (
-        {
-          structure: "a estrutura de locais e espaços",
-          participants: "o cadastro da equipe",
-          coordination: "o roteiro da coordenação",
-          mailbags: "os malotes",
-          checklist: "o checklist",
-          notices: "os avisos",
-        } as Record<string, string>
-      )[section || ""] || "o cadastro"
-    );
-  }
-
-  closeOperation() {
-    this.app.pendingCrudSection = null;
-    this.app.selected = null;
-    this.app.dashboard = null;
-    this.app.loadingDashboard = false;
-    localStorage.removeItem("selectedEventId");
-  }
-
   hasClosingCheck(bag: any) {
     return (bag.checks || []).some((c: any) => c.stage === "FECHAMENTO");
   }
