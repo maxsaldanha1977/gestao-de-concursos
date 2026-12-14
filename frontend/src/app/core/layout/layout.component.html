@@ -149,7 +149,8 @@
       </button>
       <button
         *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
-        [class.active]="activeSection === 'events'" [attr.aria-current]="activeSection === 'events' ? 'page' : null"
+        [class.active]="activeSection === 'events' || activeSection === 'operations'"
+        [attr.aria-current]="activeSection === 'events' ? 'page' : activeSection === 'operations' ? 'location' : null"
         (click)="navigate('events')"
       >
         <mat-icon aria-hidden="true">event</mat-icon> Eventos
@@ -174,13 +175,6 @@
         (click)="navigate('payments')"
       >
         <mat-icon aria-hidden="true">payments</mat-icon> Pagamentos
-      </button>
-      <button
-        *ngIf="canOpenOperations && !coordinatorAccessRestricted"
-        [class.active]="activeSection === 'operations'" [attr.aria-current]="activeSection === 'operations' ? 'page' : null"
-        (click)="navigate('operations')"
-      >
-        <mat-icon aria-hidden="true">local_shipping</mat-icon> Operação
       </button>
     </nav>
 
