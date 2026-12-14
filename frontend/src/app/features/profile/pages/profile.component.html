@@ -88,23 +88,7 @@
     </mat-expansion-panel-header>
     <ng-template matExpansionPanelContent>
       <app-whatsapp-settings />
-      <section *ngIf="app.profile?.participantRegistrationFormUrl" class="registration-invite">
-        <div class="record-heading">
-          <h4><mat-icon aria-hidden="true">chat</mat-icon>Convite para enviar pelo WhatsApp</h4>
-          <div class="record-actions">
-            <button mat-button class="primary save-action" type="button" (click)="shareParticipantRegistrationInvite()">
-              <mat-icon aria-hidden="true">send</mat-icon>
-              Abrir WhatsApp
-            </button>
-            <button mat-button class="secondary-action" type="button" (click)="copyParticipantRegistrationInvite()">
-              <mat-icon aria-hidden="true">content_copy</mat-icon>
-              Copiar mensagem
-            </button>
-          </div>
-        </div>
-        <p class="muted">A mensagem inclui seu nome e o link público do formulário. O WhatsApp abrirá para você escolher a pessoa e confirmar o envio.</p>
-        <textarea aria-label="Mensagem de convite para o pré-cadastro" [value]="participantRegistrationInviteMessage()" readonly rows="5"></textarea>
-      </section>
+      <p class="muted">Para compartilhar o convite de pré-cadastro, abra Avisos no evento.</p>
     </ng-template>
   </mat-expansion-panel>
   <mat-expansion-panel class="event-panel">

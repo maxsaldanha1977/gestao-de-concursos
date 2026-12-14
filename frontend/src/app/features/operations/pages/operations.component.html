@@ -154,7 +154,8 @@
       <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">campaign</mat-icon>Avisos</mat-panel-title>
     </mat-expansion-panel-header>
     <ng-template matExpansionPanelContent>
-      <app-event-notices [eventId]="app.selected.id"
+      <app-event-notices [eventId]="app.selected.id" [formUrl]="app.profile?.participantRegistrationFormUrl"
+        [jobs]="app.selected.functions || []" [arrival]="app.selected.teamArrivalLabel || app.selected.teamArrival || 'A definir'"
         [members]="app.selected.participations || []" [eventName]="app.selected.name"
         [coordinatorName]="app.selected.coordinator?.name || app.user?.name || ''" [onlineTraining]="app.selected.onlineTraining"
         [trainingLink]="app.selected.trainingLink" [savedLeadDays]="app.selected.rsvpLeadDays"

@@ -55,7 +55,6 @@ export abstract class WorkspaceViewModel {
   participantDirectory: DirectoryParticipant[] = [];
   loadingParticipantDirectory = false;
   directoryLoadError = false;
-  sendingParticipantInvitation = false;
   participantRosterSearch = "";
   loadingParticipantRoster = false;
   rosterLoadError = false;

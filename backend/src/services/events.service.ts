@@ -1,3 +1,4 @@
+import { publicForm } from "../utils/google-forms";
 import { invitationMessage, noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 import { sendCountReport } from "./count-report.service";
 import { actionResults, presentStep } from "../utils/coordination-actions";
@@ -723,16 +724,9 @@ export class EventsService {
 
     const participantId = dto.participantId;
     const key = { eventId, participantId };
-    const [roster, participation] = await Promise.all([
-      eventsRepository.findCoordinatorParticipantForInviteParticipant(
-        this.db,
-        actor.sub,
-        participantId,
-      ),
-      teamRepository.findParticipationForInviteParticipant(this.db, eventId, participantId),
-    ]);
-    if (roster || participation)
-      throw new ConflictException("O participante já está disponível para este evento.");
+    const participation = await teamRepository.findParticipationForInviteParticipant(this.db, eventId, participantId);
+    if (participation)
+      throw new ConflictException("O participante já faz parte da equipe deste evento.");
 
     const recipient = whatsappRecipient(participant.phone);
     if (!recipient)
@@ -793,7 +787,9 @@ export class EventsService {
         evento: event.name,
         coordenador: account.name,
       });
-      await send(recipient, message, code);
+      const form = publicForm(account.participantRegistrationFormUrl);
+      const body = form ? `${message}\n\nPré-cadastro no Google Forms\n${form}` : message;
+      await send(recipient, body, code);
     } catch (error) {
       await eventsRepository.deleteManyEventParticipantInvitationForInviteParticipant(
         this.db,

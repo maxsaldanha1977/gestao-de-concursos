@@ -12,10 +12,6 @@
               {{ app.selected.participations?.length === 1 ? 'membro' : 'membros' }}</mat-panel-description>
       </mat-expansion-panel-header>
       <div class="record-actions" role="group" aria-label="Ações da equipe" *ngIf="app.user?.role === 'COORDENADOR'">
-        <button type="button" class="secondary-action" [disabled]="app.sendingParticipantInvitation" (click)="inviteParticipant()"
-          matTooltip="Escolha uma função e convide um ou mais participantes pelo WhatsApp." matTooltipPosition="above">
-          <mat-icon aria-hidden="true">mail_outline</mat-icon> Convidar por WhatsApp
-        </button>
         <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
       </div>
     </div>

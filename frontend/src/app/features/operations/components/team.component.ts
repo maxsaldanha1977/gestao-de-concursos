@@ -1,11 +1,7 @@
-import { MatDialog } from "@angular/material/dialog";
-import { TeamInvitationComponent } from "./team-invitation.component";
-import { NoticesService } from "../services/notices.service";
-import type { InvitationData } from "../models/team-invitation";
 import { bindPopupMask, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { EMPTY, exhaustMap, firstValueFrom, fromEvent, startWith, switchMap, timer } from "rxjs";
+import { EMPTY, exhaustMap, fromEvent, startWith, switchMap, timer } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
 import { ParticipantsService } from "../../participants/services/participants.service";
@@ -55,8 +51,6 @@ export class TeamComponent {
 
   readonly app = inject(WorkspaceViewModel);
   private readonly operationsApi = inject(OperationsService);
-  private readonly dialog = inject(MatDialog);
-  private readonly noticesApi = inject(NoticesService);
   private readonly participantsApi = inject(ParticipantsService);
   private changeDetector = inject(ChangeDetectorRef);
 
@@ -327,50 +321,6 @@ export class TeamComponent {
     this.participantsApi.deleteParticipantData(participant.userId).subscribe({ next: () => { this.app.refreshSelectedEvent(); this.app.successAlert("Dados removidos", "Os dados foram removidos dos eventos sob sua coordenação."); }, error: (e) => this.app.showError(e, "Não foi possível processar o pedido de exclusão.") });
   }
 
-  async inviteParticipant() {
-    const event = this.app.selected;
-    if (!event || this.app.sendingParticipantInvitation) return;
-    this.app.sendingParticipantInvitation = true;
-    try {
-      const jobs = this.sortedTeamFunctions.filter(job => job.active);
-      if (!jobs.length) {
-        await Swal.fire({ icon: "info", title: "Cadastre uma função ativa em Equipe antes de convidar.", confirmButtonText: "Entendi" });
-        return;
-      }
-      const [participants, messages] = await Promise.all([
-        firstValueFrom(this.participantsApi.loadParticipantDirectory()),
-        firstValueFrom(this.noticesApi.messages(event.id)),
-      ]);
-      if (this.app.selected?.id !== event.id) return;
-      const unavailable = new Set([
-        ...this.app.participantRoster.map((participant) => participant.id),
-        ...(event.participations || []).map((entry: any) => entry.userId),
-      ]);
-      const options = participants.filter((person) => !unavailable.has(person.id));
-      if (!options.length) {
-        await Swal.fire({ icon: "info", title: "Nenhum participante disponível para convite", confirmButtonText: "Entendi" });
-        return;
-      }
-      const data: InvitationData = {
-        eventId: event.id,
-        eventName: event.name,
-        coordinator: event.coordinator?.name || this.app.user?.name || "Coordenação",
-        arrival: event.teamArrivalLabel || event.teamArrival || "A definir",
-        template: messages.invitation,
-        jobs,
-        people: options,
-      };
-      await firstValueFrom(this.dialog.open(TeamInvitationComponent, {
-        data, width: "620px", maxWidth: "96vw", maxHeight: "94dvh",
-      }).afterClosed());
-    } catch (error) {
-      this.app.showError(error, "Não foi possível enviar o convite.");
-    } finally {
-      this.app.sendingParticipantInvitation = false;
-      this.changeDetector.markForCheck();
-    }
-  }
-
   async addParticipant() {
     const alreadyAllocated = new Set(
       (this.app.selected.participations || [])
@@ -392,7 +342,7 @@ export class TeamComponent {
         title: "Nenhum participante disponível",
         text: this.app.participantRoster.length
           ? "Todos os participantes da lista já estão alocados neste evento."
-          : "Cadastre uma pessoa em Participantes ou envie um convite pelo WhatsApp.",
+          : "Cadastre uma pessoa em Participantes ou envie um convite em Avisos.",
         confirmButtonText: "Entendi",
       });
       return;

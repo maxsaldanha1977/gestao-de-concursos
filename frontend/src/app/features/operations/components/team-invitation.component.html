@@ -36,7 +36,7 @@
             }
           </select>
         </label>
-        <p class="preview">{{ preview }}</p>
+        <div class="preview">{{ preview }}<app-invitation-links [formUrl]="data.formUrl" /></div>
       }
     }
   } @else {

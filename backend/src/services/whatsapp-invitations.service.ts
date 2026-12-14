@@ -108,7 +108,7 @@ export function prepareWhatsAppInvitation(instanceName: string, publicUrl?: stri
   return async (recipient: string, message: string, invitationCode: string) => {
     const link = new URL(invitationUrl);
     link.hash = new URLSearchParams({ convite: invitationCode }).toString();
-    const text = `${message}\n\n${link.href}`;
+    const text = `${message}\n\nAceitar convite: ${link.href}`;
 
     await send(recipient, text);
   };

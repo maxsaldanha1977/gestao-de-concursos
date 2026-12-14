@@ -45,9 +45,11 @@ export class EventInvitationComponent implements OnInit {
     this.confirming.set(true);
     this.error.set("");
     this.api.confirm(this.code(), this.rsvp(), confirmed).subscribe({
-      next: () => {
-        this.invitation.set({ ...invitation, confirmed });
+      next: (response) => {
+        const registrationUrl = !this.rsvp() && confirmed ? response?.registrationUrl : undefined;
+        this.invitation.set({ ...invitation, confirmed, registrationUrl });
         this.declined.set(!confirmed);
+        if (registrationUrl) window.location.assign(registrationUrl);
         this.confirming.set(false);
       },
       error: (error: HttpErrorResponse) => {

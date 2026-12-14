@@ -92,3 +92,14 @@ export function validateGoogleResourceUrl(value: string, resource: "form" | "she
     );
   return url.toString();
 }
+
+export function publicForm(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(validateGoogleResourceUrl(value, "form"));
+    if (url.hostname === "docs.google.com" && !url.pathname.match(/\/viewform\/?$/)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}

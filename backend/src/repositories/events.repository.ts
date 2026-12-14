@@ -219,21 +219,10 @@ export function findFirstUserForInviteParticipant(
   });
 }
 
-export function findCoordinatorParticipantForInviteParticipant(
-  db: Prisma.TransactionClient,
-  actorId: string,
-  participantId: string,
-) {
-  return db.coordinatorParticipant.findUnique({
-    where: { coordinatorId_participantId: { coordinatorId: actorId, participantId } },
-    select: { participantId: true },
-  });
-}
-
 export function requireUserForInviteParticipant(db: Prisma.TransactionClient, actorId: string) {
   return db.user.findUniqueOrThrow({
     where: { id: actorId },
-    select: { name: true, phone: true, whatsappSenderPhone: true },
+    select: { name: true, phone: true, whatsappSenderPhone: true, participantRegistrationFormUrl: true },
   });
 }
 

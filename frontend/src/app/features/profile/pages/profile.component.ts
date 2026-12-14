@@ -1,4 +1,4 @@
-import { registrationInvite } from "../../../shared/registration-invite";
+
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ProfileService } from "../services/profile.service";
@@ -111,48 +111,6 @@ export class ProfileComponent {
           );
         },
       });
-  }
-
-  participantRegistrationInviteMessage(): string {
-    const formUrl = String(
-      this.app.profile?.participantRegistrationFormUrl || "",
-    ).trim();
-    if (!formUrl) return "";
-    const coordinatorName = String(this.app.profile?.name || "Coordenação").trim();
-    return registrationInvite(this.app.profile.registrationInvite, coordinatorName, formUrl);
-  }
-
-  shareParticipantRegistrationInvite() {
-    const message = this.participantRegistrationInviteMessage();
-    if (!message) {
-      this.app.showError(null, "Salve o link do formulário antes de gerar o convite.");
-      return;
-    }
-    window.open(
-      `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
-  }
-
-  async copyParticipantRegistrationInvite() {
-    const message = this.participantRegistrationInviteMessage();
-    if (!message) {
-      this.app.showError(null, "Salve o link do formulário antes de copiar o convite.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(message);
-      this.app.successAlert(
-        "Convite copiado",
-        "A mensagem está pronta para ser colada no WhatsApp.",
-      );
-    } catch {
-      this.app.showError(
-        null,
-        "Não foi possível copiar o convite neste navegador.",
-      );
-    }
   }
 
   updateMasterCredentials() {

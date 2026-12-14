@@ -134,9 +134,9 @@ test("cada destinatário recebe seu próprio código e a oferta é salva junto c
     user: {
       findFirst: jest.fn().mockImplementation(({ where }) => where.role === "MASTER" ?
         { whatsappInvitationUrl: "https://example.org" } : { name: where.id, phone: "21999992222" }),
-      findUniqueOrThrow: jest.fn().mockResolvedValue({ name: "Coordenação", phone: "21999993333", whatsappSenderPhone: "5521999991111" }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ name: "Coordenação", phone: "21999993333", whatsappSenderPhone: "5521999991111", participantRegistrationFormUrl: "https://forms.gle/abc" }),
     },
-    coordinatorParticipant: { findUnique: jest.fn().mockResolvedValue(null) },
+    coordinatorParticipant: { findUnique: jest.fn().mockResolvedValue({ participantId: "Ana" }) },
     participation: { findUnique: jest.fn().mockResolvedValue(null) },
     jobFunction: { findFirst: jest.fn().mockResolvedValue(job) },
     eventParticipantInvitation: {
@@ -150,11 +150,16 @@ test("cada destinatário recebe seu próprio código e a oferta é salva junto c
     for (const participantId of ["Ana", "João"]) {
       await service.inviteParticipant(actor, "event", { participantId, functionId: job.id });
     }
+    db.participation.findUnique.mockResolvedValueOnce({ userId: "Maria" });
+    await expect(service.inviteParticipant(actor, "event", { participantId: "Maria", functionId: job.id }))
+      .rejects.toThrow("já faz parte da equipe");
+    expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][2]).not.toEqual(send.mock.calls[1][2]);
     for (const [index, name] of ["Ana", "João"].entries()) {
       const [, text, code] = send.mock.calls[index];
       expect(text).toContain("Olá, " + name + "!");
       expect(text).toContain(offer.valorFuncao);
+      expect(text).toContain("Pré-cadastro no Google Forms\nhttps://forms.gle/abc");
       const { data } = db.eventParticipantInvitation.create.mock.calls[index][0];
       expect(data.offer).toEqual(offer);
       expect(data.tokenHash).toBe(require("node:crypto").createHash("sha256").update(code).digest("hex"));
@@ -162,4 +167,38 @@ test("cada destinatário recebe seu próprio código e a oferta é salva junto c
   } finally {
     jest.restoreAllMocks();
   }
+});
+
+test.each([
+  ["https://forms.gle/abc", true],
+  ["https://docs.google.com/forms/d/e/abc/viewform", true],
+  ["https://docs.google.com/forms/d/abc/edit", false],
+  ["https://example.org/form", false],
+  [null, false],
+])("o link público de pré-cadastro é liberado após o aceite (%s)", async (url, allowed) => {
+  const event = { name: "Prova", date: null, coordinator: { participantRegistrationFormUrl: url } };
+  const invitation = {
+    event, expiresAt: new Date(Date.now() + 60000), participant: { active: true, role: "PARTICIPANTE" },
+    eventId: "e", participantId: "p", acceptedAt: null,
+  };
+  const db = {
+    eventParticipantInvitation: {
+      findUnique: async () => invitation,
+      findFirst: async () => invitation,
+      updateMany: async () => ({ count: 1 }),
+    },
+    participation: { upsert: jest.fn() },
+    $transaction: fn => fn(db),
+  };
+  const api = new EventInvitationsService(db);
+  const dto = { code: "exemplo" };
+  const before = await api.preview(dto);
+  expect(before.event).toEqual({ name: "Prova", date: null });
+  expect(before.hasRegistrationForm).toBe(allowed);
+  expect(before.registrationUrl).toBeUndefined();
+  const result = await api.confirm(dto);
+  expect(result.confirmed).toBe(true);
+  expect(result.registrationUrl).toBe(allowed ? url : undefined);
+  invitation.acceptedAt = new Date();
+  expect((await api.preview(dto)).registrationUrl).toBe(result.registrationUrl);
 });

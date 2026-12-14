@@ -1,10 +1,15 @@
+import { InvitationLinksComponent } from "./invitation-links.component";
 import { registrationInvite } from "../../../shared/registration-invite";
 import { CommonModule } from "@angular/common";
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatListModule } from "@angular/material/list";
-import { finalize } from "rxjs";
+import { MatDialog } from "@angular/material/dialog";
+import { TeamInvitationComponent } from "./team-invitation.component";
+import { ParticipantsService } from "../../participants/services/participants.service";
+import { InvitationData, InvitationJob, publicFormUrl } from "../models/team-invitation";
+import { finalize, firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
 
 import type { ManualNoticeType, NoticeType, NoticeMessages, TeamMember, NoticeResult } from "../models/operations.model";
@@ -13,13 +18,16 @@ import { NoticesService } from "../services/notices.service";
 @Component({
   selector: "app-event-notices",
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatListModule],
+  imports: [InvitationLinksComponent, CommonModule, FormsModule, MatButtonModule, MatListModule],
   templateUrl: "./event-notices.component.html",
   styleUrl: "./event-notices.component.scss",
 })
 export class EventNoticesComponent implements OnChanges {
   @Input({ required: true }) eventId!: string;
   @Input() members: TeamMember[] = [];
+  @Input() jobs: (InvitationJob & { active: boolean })[] = [];
+  @Input() arrival = "A definir";
+  @Input() formUrl?: string;
   @Input() eventName = "";
   @Input() coordinatorName = "";
   @Input() onlineTraining = false;
@@ -33,7 +41,7 @@ export class EventNoticesComponent implements OnChanges {
   readonly messagePlaceholders = "Use {{nome}}, {{evento}}, {{coordenador}}, {{funcao}}, {{valorFuncao}} e {{chegadaEquipe}} para inserir o nome da pessoa, o evento, o coordenador, a função, o valor da função e o horário de chegada da equipe.";
   readonly registrationPlaceholders = "Use {{coordenador}} para o nome e {{formulario}} para o link. Sem esse marcador, o link será acrescentado ao final.";
   type: NoticeType = "payment";
-  sendType: ManualNoticeType | "" = "";
+  sendType: ManualNoticeType | "invitation" | "registration" | "" = "";
   sendAll = false;
   selectedIds = new Set<string>();
   leadDays: number | null = 2;
@@ -109,7 +117,6 @@ export class EventNoticesComponent implements OnChanges {
     const body = messages[type].replace(
       /{{(nome|evento|coordenador|funcao|valorFuncao|chegadaEquipe)}}/g, (_, field: keyof typeof values) => values[field],
     ) ?? "";
-    if (type === "invitation") return `${body}\n\n[link individual do convite]`;
     if (type === "training") return `${body}\n\nLink do treinamento: ${this.trainingLink || "[link do evento]"}`;
     if (type === "rsvp") return `${body}\n\nData da prova: [data do evento]\nResponder: [link de confirmação]`;
     return body;
@@ -167,10 +174,73 @@ export class EventNoticesComponent implements OnChanges {
     this.clearFeedback();
   }
 
-  get canSend() {
+  private readonly dialog = inject(MatDialog);
+  private readonly participants = inject(ParticipantsService);
+
+  get modelReady() {
     return !!this.sendType && !!this.messages && !this.savingMessages &&
-      this.messages[this.sendType] === this.savedMessages?.[this.sendType] &&
-      !this.sending && this.members.length > 0 &&
+      this.messages[this.sendType] === this.savedMessages?.[this.sendType] && !this.sending;
+  }
+
+  get registrationText() {
+    const url = publicFormUrl(this.formUrl);
+    return url && this.savedMessages
+      ? registrationInvite(this.savedMessages.registration, this.coordinatorName || "Coordenação", url)
+      : "";
+  }
+
+  shareRegistration() {
+    if (!this.modelReady || !this.registrationText) return;
+    window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(this.registrationText),
+      "_blank", "noopener,noreferrer");
+  }
+
+  async copyRegistration() {
+    if (!this.modelReady || !this.registrationText) return;
+    try {
+      await navigator.clipboard.writeText(this.registrationText);
+      void Swal.fire({ icon: "success", title: "Convite copiado" });
+    } catch {
+      this.error = "Não foi possível copiar o convite neste navegador.";
+    }
+  }
+
+  async inviteParticipant() {
+    if (this.sendType !== "invitation" || !this.modelReady || !this.savedMessages) return;
+    const eventId = this.eventId;
+    const jobs = this.jobs.filter(job => job.active)
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
+    if (!jobs.length) {
+      this.error = "Cadastre uma função ativa em Equipe antes de convidar.";
+      return;
+    }
+    this.clearFeedback();
+    this.sending = true;
+    try {
+      const directory = await firstValueFrom(this.participants.loadParticipantDirectory());
+      if (eventId !== this.eventId || this.sendType !== "invitation") return;
+      const members = new Set(this.members.map(member => member.userId));
+      const people = directory.filter(person => !members.has(person.id));
+      if (!people.length) {
+        this.error = "Nenhum participante disponível para convite.";
+        return;
+      }
+      const data: InvitationData = {
+        eventId, jobs, people, eventName: this.eventName, coordinator: this.coordinatorName,
+        arrival: this.arrival, formUrl: this.formUrl, template: this.savedMessages.invitation,
+      };
+      await firstValueFrom(this.dialog.open(TeamInvitationComponent, {
+        data, width: "620px", maxWidth: "96vw", maxHeight: "94dvh",
+      }).afterClosed());
+    } catch {
+      if (eventId === this.eventId) this.error = "Não foi possível abrir o convite.";
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  get canSend() {
+    return this.modelReady && this.members.length > 0 &&
       this.recipientIds.length > 0 &&
       (this.sendType !== "training" || !!(this.onlineTraining && this.trainingLink));
   }
@@ -218,7 +288,7 @@ export class EventNoticesComponent implements OnChanges {
 
   async sendNotice() {
     const type = this.sendType;
-    if (!type || !this.canSend) return;
+    if (!type || type === "invitation" || type === "registration" || !this.canSend) return;
     const eventId = this.eventId;
     const all = this.sendAll;
     const participantIds = this.recipientIds;

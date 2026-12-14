@@ -2,6 +2,8 @@ import { ConfirmEventInvitationDto } from "../models/team.dto";
 import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 
+const coordinatorForm = { select: { participantRegistrationFormUrl: true } } as const;
+
 export function findEventParticipantInvitationForPreview(
   db: Prisma.TransactionClient,
   dto: ConfirmEventInvitationDto,
@@ -12,7 +14,7 @@ export function findEventParticipantInvitationForPreview(
       offer: true,
       acceptedAt: true,
       expiresAt: true,
-      event: { select: { name: true, date: true } },
+      event: { select: { name: true, date: true, coordinator: coordinatorForm } },
       participant: { select: { active: true, role: true } },
     },
   });
@@ -29,7 +31,10 @@ export function findFirstEventParticipantInvitationForConfirm(
       expiresAt: { gt: acceptedAt },
       participant: { active: true, role: "PARTICIPANTE" },
     },
-    select: { eventId: true, participantId: true, acceptedAt: true, offer: true },
+    select: {
+      eventId: true, participantId: true, acceptedAt: true, offer: true,
+      event: { select: { coordinator: coordinatorForm } },
+    },
   });
 }
 

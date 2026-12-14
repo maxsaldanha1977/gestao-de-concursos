@@ -3,7 +3,7 @@ export const eventNoticeTypes = ["payment", "training", "rsvp", "invitation"] as
 export type EventNoticeType = (typeof eventNoticeTypes)[number];
 
 export const defaultNoticeMessages: Record<EventNoticeType, string> = {
-  invitation: "Você recebeu um convite para participar de {{evento}}. Para consultar e confirmar sua participação, abra este link:",
+  invitation: "Você recebeu um convite para participar de {{evento}}.",
   payment: "Olá, {{nome}}! O pagamento referente ao evento {{evento}} foi efetuado.",
   training: "Olá, {{nome}}! Acesse o treinamento online de {{evento}}.",
   rsvp: "Olá, {{nome}}! Você faz parte da equipe de {{evento}}. Informe se vai comparecer.",

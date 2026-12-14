@@ -20,17 +20,20 @@
           [(ngModel)]="drafts[type]" (ngModelChange)="messagesStatus = ''"></textarea>
       </label>
       @if (type === "registration") {
-        <p class="muted">Este modelo é compartilhado por todos os seus eventos. Copie ou envie o convite em Meu perfil.</p>
+        <p class="muted">Este modelo é compartilhado por todos os seus eventos. Copie ou compartilhe o convite na seção de envio abaixo.</p>
         <p class="muted">{{ registrationPlaceholders }}</p>
       } @else {
         <p class="muted">{{ messagePlaceholders }}</p>
         @if (type === "invitation") {
-          <p class="muted">Envie o convite em Equipe. O sistema inclui o link individual automaticamente. Escolha a função ao convidar. Os dados da oferta que faltarem no texto serão incluídos no final.</p>
+          <p class="muted">O sistema inclui o formulário do Google cadastrado em Meu perfil e um link separado para aceitar o convite. Escolha a função ao convidar. Os dados da oferta que faltarem no texto serão incluídos no final.</p>
         }
       }
       <div class="notice-preview">
         <strong>Prévia</strong>
         <p>{{ preview(drafts, type) }}</p>
+        @if (type === "invitation") {
+          <app-invitation-links [formUrl]="formUrl" />
+        }
       </div>
       <div class="notice-actions">
         <button type="submit" class="secondary-action" [disabled]="savingMessages || !messagesDirty">Salvar modelos</button>
@@ -51,19 +54,34 @@
         Aviso a enviar
         <select name="sendType" required [(ngModel)]="sendType" [disabled]="sending" (ngModelChange)="clearFeedback()">
           <option value="" disabled>Selecione um aviso</option>
+          <option value="invitation">Convite para participar do evento</option>
+          <option value="registration">Convite para pré-cadastro</option>
           <option value="training">Treinamento online</option>
           <option value="rsvp">Confirmar presença</option>
         </select>
       </label>
-      @if (sendType) {
+      @if (sendType && messages[sendType] !== savedMessages[sendType]) {
+        <p class="muted">Salve o modelo antes de enviar.</p>
+      }
+      @if (sendType === "invitation") {
+        <p class="muted">Escolha uma função e convide participantes que ainda não fazem parte da equipe. Cada pessoa recebe um link de aceite válido por 72 horas.</p>
+        <button type="button" class="primary" [disabled]="!modelReady" (click)="inviteParticipant()">Escolher função e participantes</button>
+      } @else if (sendType === "registration") {
+        @if (registrationText) {
+          <div class="notice-preview"><strong>Prévia do convite</strong><p>{{ registrationText }}</p></div>
+          <p class="muted">Escolha os destinatários e confirme o envio no WhatsApp.</p>
+          <div class="notice-actions">
+            <button type="button" class="primary" [disabled]="!modelReady" (click)="shareRegistration()">Abrir WhatsApp</button>
+            <button type="button" class="secondary-action" [disabled]="!modelReady" (click)="copyRegistration()">Copiar mensagem</button>
+          </div>
+        } @else {
+          <p class="muted">Salve o link público do Google Forms em Meu perfil para compartilhar o convite.</p>
+        }
+      } @else if (sendType) {
         <div class="notice-preview" aria-live="polite">
           <strong>Prévia do aviso a enviar</strong>
           <p>{{ preview(savedMessages, sendType, true) }}</p>
         </div>
-        @if (messages[sendType] !== savedMessages[sendType]) {
-          <p class="muted">Salve o modelo antes de enviar.</p>
-        }
-      }
       @if (sendType === "training" && (!onlineTraining || !trainingLink)) {
         <p class="muted">Ative o treinamento online e salve o link na edição do evento.</p>
       }
@@ -90,9 +108,9 @@
       <div class="notice-actions">
         <button type="submit" class="primary" [disabled]="!canSend"> {{ sending ? "Enviando…" : "Enviar aviso" }}</button>
       </div>
+      <p *ngIf="!members.length" class="muted">Este evento ainda não tem equipe.</p>
+      }
     </form>
-
-    <p *ngIf="!members.length" class="muted">Este evento ainda não tem equipe.</p>
     <p *ngIf="error" class="error" role="alert">{{ error }}</p>
     @if (results.length) {
       <p role="status">{{ sentCount }} de {{ results.length }} avisos enviados.</p>

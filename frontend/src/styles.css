@@ -2627,38 +2627,6 @@ mat-list.function-catalog-list {
 .registration-setup-code button {
   justify-self: start;
 }
-.registration-invite {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--color-divider);
-  border-radius: 10px;
-  background: var(--color-surface);
-}
-.registration-invite h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--color-text);
-  font: 700 15px var(--font-heading);
-}
-.registration-invite h4 mat-icon {
-  color: var(--color-action);
-}
-.registration-invite p {
-  margin: 0;
-}
-.registration-invite textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  color: var(--color-text);
-  font: 13px/1.5 var(--font-heading);
-  resize: vertical;
-}
 .registration-setup-guide {
   border: 1px solid var(--color-divider);
   border-radius: 10px;
