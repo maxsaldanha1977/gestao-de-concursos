@@ -53,6 +53,54 @@ export class MasterService {
     }
   }
 
+  async updateBoardMember(actor: SessionUser, id: string, body: CreateBoardAccountDto) {
+    this.ensure(actor);
+    const name = body.name.trim();
+    const email = body.email.trim().toLowerCase();
+    const recipient = whatsappRecipient(body.phone);
+    if (name.length < 2 || !recipient)
+      throw new BadRequestException("Informe nome completo e WhatsApp válido com DDD.");
+    const phone = storedRecipient(recipient);
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const current = await masterRepository.findBoardAccount(tx, id);
+        if (!current) throw new NotFoundException("Responsável da banca não encontrado.");
+        const contactChanged = current.email !== email || whatsappRecipient(current.phone) !== recipient;
+        const updated = await masterRepository.updateBoardAccount(tx, id, {
+          name, email, phone,
+          ...(contactChanged && {
+            coordinatorRecoveryHash: null,
+            coordinatorRecoveryExpiresAt: null,
+            passwordSessionVersion: randomBytes(16).toString("hex"),
+          }),
+        });
+        await masterRepository.logBoardAccountChange(tx, actor.sub, id, "BOARD_MEMBER_UPDATED");
+        return updated;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("Este e-mail já está cadastrado.");
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
+        throw new NotFoundException("Responsável da banca não encontrado.");
+      throw error;
+    }
+  }
+
+  async deleteBoardMember(actor: SessionUser, id: string) {
+    this.ensure(actor);
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const deleted = await masterRepository.deleteBoardAccount(tx, id);
+        await masterRepository.logBoardAccountChange(tx, actor.sub, id, "BOARD_MEMBER_DELETED");
+        return deleted;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
+        throw new NotFoundException("Responsável da banca não encontrado.");
+      throw error;
+    }
+  }
+
   async updateMasterCredentials(actor: SessionUser, d: MasterCredentialUpdateDto) {
     this.ensure(actor);
     const master = await masterRepository.requireUserForUpdateMasterCredentials(this.db, actor.sub);

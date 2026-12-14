@@ -108,6 +108,8 @@
 ["DELETE","privacy/participants/:userId","AuthGuard",false,null],
 ["GET","master/board-members","AuthGuard",false,null],
 ["POST","master/board-members","AuthGuard",false,null],
+["PUT","master/board-members/:id","AuthGuard",false,null],
+["DELETE","master/board-members/:id","AuthGuard",false,null],
 ["PATCH","master/credentials","AuthGuard",false,null],
 ["POST","master/coordinators","AuthGuard",false,null],
 ["GET","master/coordinators","AuthGuard",false,null],

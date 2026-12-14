@@ -22,6 +22,20 @@ export class MasterController {
     return this.service.createBoardMember(r.user, body);
   }
 
+  @masterRoutes.updateBoardMember
+  updateBoardMember(
+    @Req() r: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Body() body: CreateBoardAccountDto,
+  ) {
+    return this.service.updateBoardMember(r.user, id, body);
+  }
+
+  @masterRoutes.deleteBoardMember
+  deleteBoardMember(@Req() r: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.deleteBoardMember(r.user, id);
+  }
+
   @masterRoutes.updateMasterCredentials async updateMasterCredentials(
     @Req() r: AuthenticatedRequest,
     @Body() d: MasterCredentialUpdateDto,

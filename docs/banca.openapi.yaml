@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Gestão de Concursos — Responsáveis da banca
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: /api/v1
 security:
@@ -67,6 +67,62 @@ paths:
           description: Perfil sem acesso à administração
         '409':
           description: E-mail já cadastrado
+  /master/board-members/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      summary: Editar responsável da banca
+      description: O master pode alterar nome, e-mail e WhatsApp sem modificar os vínculos com eventos. Mudanças de e-mail ou WhatsApp invalidam sessões e códigos de recuperação anteriores.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                phone: { type: string, maxLength: 30 }
+      responses:
+        '200':
+          description: Conta atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardAccount'
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Acesso exclusivo do master
+        '404':
+          description: Responsável da banca não encontrado
+        '409':
+          description: E-mail já cadastrado
+    delete:
+      summary: Excluir conta de responsável da banca
+      description: O master exclui a conta e seus vínculos. Os eventos permanecem cadastrados.
+      responses:
+        '200':
+          description: Identificador da conta excluída
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        '401':
+          description: Sessão inválida
+        '403':
+          description: Acesso exclusivo do master
+        '404':
+          description: Responsável da banca não encontrado
   /banca/events:
     get:
       summary: Consultar relatórios dos eventos vinculados

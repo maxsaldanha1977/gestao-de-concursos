@@ -92,6 +92,16 @@
             <span class="cdk-visually-hidden">WhatsApp</span>
             <span>{{ app.formatBrazilianPhone(account.phone) || "Não informado" }}</span>
           </span>
+          <div class="record-actions" role="group" [attr.aria-label]="'Ações de ' + account.name">
+            <button mat-icon-button type="button" class="action-icon-button edit-icon-action"
+              matTooltip="Editar responsável" [attr.aria-label]="'Editar ' + account.name" (click)="editBoardMember(account)">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+            <button mat-icon-button type="button" class="action-icon-button danger-icon"
+              matTooltip="Excluir responsável" [attr.aria-label]="'Excluir ' + account.name" (click)="deleteBoardMember(account)">
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
         </div>
       </mat-list-item>
     }

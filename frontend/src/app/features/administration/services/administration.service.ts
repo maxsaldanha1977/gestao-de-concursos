@@ -16,6 +16,14 @@ export class AdministrationService {
     return this.http.post<BoardAccount>(`${environment.apiUrl}/master/board-members`, body, authenticated());
   }
 
+  updateBoardMember(id: string, data: { name: string; email: string; phone: string }) {
+    return this.http.put<BoardAccount>(`${environment.apiUrl}/master/board-members/${id}`, data, authenticated());
+  }
+
+  deleteBoardMember(id: string) {
+    return this.http.delete<{ id: string }>(`${environment.apiUrl}/master/board-members/${id}`, authenticated());
+  }
+
   loadMasterCoordinators() {
     return this.http.get<any[]>(`${environment.apiUrl}/master/coordinators`, authenticated());
   }
