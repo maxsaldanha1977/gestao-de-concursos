@@ -2874,18 +2874,6 @@ mat-list.function-catalog-list {
   color: var(--color-action);
   font-size: 17px;
 }
-.crud-caption {
-  margin-top: 18px;
-}
-.side-nav button.crud-nav {
-  padding-left: 22px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
-.side-nav button.crud-nav.active {
-  color: var(--color-text);
-  background: var(--color-selected);
-}
 .crud-instruction {
   padding: 10px 0 0;
 }
@@ -3040,9 +3028,6 @@ mat-list.function-catalog-list {
 }
 .event-panel .mat-expansion-panel-body {
   padding: 4px 20px 20px;
-}
-.event-panel.mailbag-panel {
-  background: var(--color-surface-subtle);
 }
 .mailbag-header-action {
   margin-right: 12px;
@@ -3510,7 +3495,10 @@ canvas {
 .hamburger-icon.is-open i:last-child {
   transform: translateY(-6px) rotate(-45deg);
 }
-@media (max-width: 760px) {
+@media (max-width: 1024px) {
+  .app-layout {
+    display: block;
+  }
   .session-user {
     max-width: min(30vw, 180px);
   }
@@ -3521,6 +3509,7 @@ canvas {
     display: none;
   }
   .side-nav.mobile-open {
+    border-right: 0;
     position: relative;
     top: auto;
     display: flex;
@@ -3543,9 +3532,6 @@ canvas {
     width: 100%;
     min-height: 44px;
     white-space: normal;
-  }
-  .side-nav.mobile-open button.crud-nav {
-    padding-left: 22px;
   }
 }
 @media (max-width: 600px) {
@@ -3772,6 +3758,10 @@ canvas {
   color: var(--color-text-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.roster-worked-label.roster-worked-pending {
+  background: var(--color-warning-surface);
+  color: var(--color-warning);
 }
 .roster-worked-label.roster-worked-positive {
   background: var(--color-selected);
@@ -4227,23 +4217,31 @@ canvas {
   padding: 10px 14px;
   flex-wrap: nowrap;
 }
-/* A seta pertence ao controle de expansão, mesmo após as ações da linha. */
-:is(.record-header, .event-header-row):has(> :is(.record-actions, .event-header-tools)) {
+/* Reserva a mesma coluna para a seta, inclusive quando as ações quebram linha. */
+.mat-expansion-panel .mat-expansion-panel-header:has(> .mat-expansion-indicator),
+:is(.record-header, .event-header-row, .phase-header):has(> :is(.record-actions, .event-header-tools, .step-actions)) {
   position: relative;
   padding-inline-end: 40px;
 }
 
-:is(.record-header, .event-header-row):has(> :is(.record-actions, .event-header-tools)) > .mat-expansion-panel-header {
+:is(.record-header, .event-header-row, .phase-header):has(> :is(.record-actions, .event-header-tools, .step-actions)) > .mat-expansion-panel-header:has(> .mat-expansion-indicator) {
   position: static;
+  padding-inline-end: 0;
 }
 
-:is(.record-header, .event-header-row) > .mat-expansion-panel-header:has(+ :is(.record-actions, .event-header-tools)) > .mat-expansion-indicator {
+.mat-expansion-panel-header > .mat-expansion-indicator {
   position: absolute;
   inset-inline-end: 8px;
+  inset-block: 0;
+  margin-block: auto;
   display: grid;
   place-items: center;
   width: 32px;
   height: 40px;
+}
+
+.mat-expansion-panel-header > .mat-expansion-indicator svg {
+  margin: 0;
 }
 
 .record-header .mat-content {

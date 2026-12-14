@@ -27,6 +27,7 @@ export class ParticipantsService {
     );
     return roster.map(({ participant: { participations, ...participant } }) => ({
       ...participant,
+      hasEventWithCoordinator: participations.length > 0,
       workedWithCoordinator: participations.some(({ attendance }) => attendance === "PRESENTE"),
       participations: participations.map(({ attendance, ...participation }) => participation),
     }));
@@ -34,9 +35,10 @@ export class ParticipantsService {
 
   async directory(actor: SessionUser) {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
-    const rows = await participantsRepository.listUserForDirectory(this.db);
-    return rows.map(({ participations, ...person }) => ({
+    const rows = await participantsRepository.listUserForDirectory(this.db, actor.sub);
+    return rows.map(({ participations, _count, ...person }) => ({
       ...person,
+      hasEventWithCoordinator: _count.participations > 0,
       workedWithCoordinator: participations.some(({ event }) => event.coordinatorId === actor.sub),
       contests: participations.map(({ event: { coordinatorId, ...contest } }) => contest),
     }));

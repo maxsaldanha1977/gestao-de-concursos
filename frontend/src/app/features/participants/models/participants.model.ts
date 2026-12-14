@@ -8,5 +8,6 @@ export interface DirectoryParticipant {
   id: string;
   name: string;
   contests: ContestHistoryEntry[];
+  hasEventWithCoordinator: boolean;
   workedWithCoordinator: boolean;
 }

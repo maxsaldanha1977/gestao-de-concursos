@@ -32,12 +32,15 @@ export function listCoordinatorParticipantForList(db: Prisma.TransactionClient, 
   });
 }
 
-export function listUserForDirectory(db: Prisma.TransactionClient) {
+export function listUserForDirectory(db: Prisma.TransactionClient, coordinatorId: string) {
   return db.user.findMany({
     where: { role: "PARTICIPANTE", active: true },
     select: {
       id: true,
       name: true,
+      _count: {
+        select: { participations: { where: { event: { coordinatorId } } } },
+      },
       participations: {
         where: { attendance: "PRESENTE" },
         select: { event: { select: { coordinatorId: true, ...contestHistorySelect } } },

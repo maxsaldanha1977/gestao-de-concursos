@@ -113,11 +113,15 @@
       </span>
     </div>
   </ng-template>
-  <ng-template #rosterParticipantSummary let-count let-worked="worked">
+  <ng-template #rosterParticipantSummary let-count let-person="person">
     <span class="roster-contest-count">{{ count }} {{ count === 1 ? "concurso" : "concursos" }}</span>
-    <span class="roster-worked-label" [class.roster-worked-positive]="worked">
-      {{ worked ? "Já trabalhou com você" : "Ainda não trabalhou com você" }}
-    </span>
+    @if (person.workedWithCoordinator) {
+      <span class="roster-worked-label roster-worked-positive">Já trabalhou com você</span>
+    } @else if (person.hasEventWithCoordinator) {
+      <span class="roster-worked-label roster-worked-pending">Vinculado a evento, sem presença confirmada</span>
+    } @else {
+      <span class="roster-worked-label">Nunca participou de eventos com você</span>
+    }
   </ng-template>
   <h3>Minha lista de participantes</h3>
   <div class="participant-list participant-expansion-list">
@@ -134,7 +138,7 @@
             {{ participant.name }}
           </mat-panel-title>
           <mat-panel-description class="roster-participant-summary">
-            <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, worked: participant.workedWithCoordinator }" />
+            <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.participations?.length || 0, person: participant }" />
           </mat-panel-description>
         </mat-expansion-panel-header>
         <div class="record-actions" role="group" aria-label="Ações do participante">
@@ -270,7 +274,7 @@
       <mat-expansion-panel-header class="participant-panel-header">
         <mat-panel-title class="participant-panel-title">{{ participant.name }}</mat-panel-title>
         <mat-panel-description class="roster-participant-summary">
-          <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.contests.length, worked: participant.workedWithCoordinator }" />
+          <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.contests.length, person: participant }" />
         </mat-panel-description>
       </mat-expansion-panel-header>
       <h3>Concursos realizados</h3>
