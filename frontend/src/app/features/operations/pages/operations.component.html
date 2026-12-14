@@ -147,17 +147,6 @@
     >
   </ng-template>
   <div class="operations-panels">
-  <mat-expansion-panel *ngIf="app.canManageSelectedEvent" class="event-panel" id="crud-coordination"
-    [expanded]="app.expandedPanels.coordination" (expandedChange)="app.expandedPanels.coordination = $event">
-    <mat-expansion-panel-header>
-      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
-    </mat-expansion-panel-header>
-    <ng-template matExpansionPanelContent>
-      <app-coordination (runAction)="runStepAction($event)" [eventId]="app.selected.id"
-        [phases]="app.selected.coordinationPhases || []"
-        [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
-    </ng-template>
-  </mat-expansion-panel>
   <mat-expansion-panel *ngIf="app.user?.role === 'COORDENADOR' && app.selected.coordinatorId === app.user?.id"
     class="event-panel" id="crud-notices" [expanded]="app.expandedPanels.notices"
     (expandedChange)="app.expandedPanels.notices = $event">
@@ -172,6 +161,52 @@
         (leadDaysSaved)="app.selected.rsvpLeadDays = $event" (noticeProcessed)="app.refreshSelectedEvent()" />
     </ng-template>
   </mat-expansion-panel>
+
+  <mat-expansion-panel
+    class="event-panel"
+    id="crud-checklist"
+    [expanded]="app.expandedPanels.checklist"
+    (expandedChange)="app.expandedPanels.checklist = $event"
+    ><div ngProjectAs="mat-expansion-panel-header" class="record-header">
+      <mat-expansion-panel-header>
+        <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist de materiais</mat-panel-title>
+        <mat-panel-description>{{ app.dashboard?.checklist?.checked || 0 }} de
+              {{ app.dashboard?.checklist?.total || 0 }}
+              conferidos</mat-panel-description>
+      </mat-expansion-panel-header>
+      <div class="record-actions" role="group" aria-label="Ações do checklist" *ngIf="app.canManageSelectedEvent">
+        <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar material ao checklist" matTooltip="Adicionar material ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
+      </div>
+    </div>
+    <ng-template matExpansionPanelContent>
+      <ul class="checklist checklist-list">
+        @for (item of app.selected.checklist; track item.id) {
+          <li class="material-list-item checklist-list-item">
+            <ng-container *ngTemplateOutlet="checkItem; context: { $implicit: item }" />
+          </li>
+        } @empty {
+          <li class="empty">Nenhum material cadastrado.</li>
+        }
+      </ul>
+    </ng-template>
+    </mat-expansion-panel
+  >
+
+  <mat-expansion-panel *ngIf="app.canManageSelectedEvent" class="event-panel" id="crud-coordination"
+    [expanded]="app.expandedPanels.coordination" (expandedChange)="app.expandedPanels.coordination = $event">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
+    </mat-expansion-panel-header>
+    <ng-template matExpansionPanelContent>
+      <app-coordination (runAction)="runStepAction($event)" [eventId]="app.selected.id"
+        [phases]="app.selected.coordinationPhases || []"
+        [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
+    </ng-template>
+  </mat-expansion-panel>
+
+  <app-structure />
+
+  <app-team />
 
   <mat-expansion-panel
     class="event-panel mailbag-panel"
@@ -320,37 +355,6 @@
         Finalizar operação após os envios
       </button>
     </mat-card-actions></mat-expansion-panel
-  >
-  <app-team />
-  <app-structure />
-  <mat-expansion-panel
-    class="event-panel"
-    id="crud-checklist"
-    [expanded]="app.expandedPanels.checklist"
-    (expandedChange)="app.expandedPanels.checklist = $event"
-    ><div ngProjectAs="mat-expansion-panel-header" class="record-header">
-      <mat-expansion-panel-header>
-        <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">checklist</mat-icon>Checklist de materiais</mat-panel-title>
-        <mat-panel-description>{{ app.dashboard?.checklist?.checked || 0 }} de
-              {{ app.dashboard?.checklist?.total || 0 }}
-              conferidos</mat-panel-description>
-      </mat-expansion-panel-header>
-      <div class="record-actions" role="group" aria-label="Ações do checklist" *ngIf="app.canManageSelectedEvent">
-        <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar material ao checklist" matTooltip="Adicionar material ao checklist" matTooltipPosition="above" (click)="addItem()"><mat-icon>playlist_add</mat-icon></button>
-      </div>
-    </div>
-    <ng-template matExpansionPanelContent>
-      <ul class="checklist checklist-list">
-        @for (item of app.selected.checklist; track item.id) {
-          <li class="material-list-item checklist-list-item">
-            <ng-container *ngTemplateOutlet="checkItem; context: { $implicit: item }" />
-          </li>
-        } @empty {
-          <li class="empty">Nenhum material cadastrado.</li>
-        }
-      </ul>
-    </ng-template>
-    </mat-expansion-panel
   >
   </div>
 </section>

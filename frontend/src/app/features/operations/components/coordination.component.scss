@@ -1,10 +1,11 @@
 :host { display: block; min-width: 0; }
-.plan-header, .days, .progress-line {
+.plan-header, .plan-actions, .days, .progress-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
+.plan-actions .secondary-action { margin: 0; }
 .plan-header { justify-content: space-between; }
 h3, .plan-header p { margin: 4px 0; }
 h4 { margin: 22px 0 8px; color: var(--color-action); }
@@ -41,5 +42,22 @@ progress { flex: 1; min-width: 100px; height: 8px; accent-color: var(--color-act
   .steps li { flex-wrap: wrap; }
 }
 
-.plan-template { margin-top: 16px; }
-.plan-template summary { cursor: pointer; color: var(--color-action); }
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(44rem, 92vw);
+  max-height: 88dvh;
+  box-sizing: border-box;
+  padding: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+dialog::backdrop { background: rgb(0 0 0 / 45%); }
+dialog .plan-actions { justify-content: flex-end; }
+.preview-content { overflow: auto; line-height: 1.5; }
+.preview-content details { border-bottom: 1px solid var(--color-divider); }
+.preview-content summary { cursor: pointer; padding: 10px 0; }
+.preview-content li { margin-bottom: 8px; }

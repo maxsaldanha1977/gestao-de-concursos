@@ -2366,6 +2366,32 @@ mat-list.function-catalog-list {
   margin: 3px 0 8px !important;
   box-sizing: border-box;
 }
+.swal-clearable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-top: 6px;
+}
+.swal-clearable .swal-form-label {
+  margin: 0;
+}
+.swal-clearable .swal2-input {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.swal-clearable button {
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-danger);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.swal-clearable button:hover {
+  text-decoration: underline;
+}
 .swal-mailbag-form .swal2-file {
   display: block;
   width: 100%;

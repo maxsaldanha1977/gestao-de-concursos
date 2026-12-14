@@ -42,6 +42,10 @@ export class CoordinationComponent {
   }
   readonly templates = computed(() => this.days().map((day, index) => coordinationPlan(day, index, this.phases())));
   readonly template = computed(() => this.templates()[this.selectedDay()] ?? this.templates()[0]);
+  readonly previewPlan = computed(() => {
+    const index = this.days()[this.selectedDay()] ? this.selectedDay() : 0;
+    return coordinationPlan(this.days()[index], index);
+  });
   readonly plan = computed(() => executionPlan(this.template(), this.items()));
   readonly steps = computed(() => this.plan().flatMap(group => group.phases.flatMap(phase => phase.steps)));
   readonly missing = computed(() => {
@@ -77,10 +81,10 @@ export class CoordinationComponent {
     const index = this.days()[this.selectedDay()] ? this.selectedDay() : 0;
     const day = dayPrefix(this.days()[index], index);
     const values = await this.app.formPopup(phase ? "Editar etapa" : "Adicionar etapa", [
-      { name: "title", label: "Nome da etapa", value: phase?.title, maxlength: 150, required: true },
+      { name: "title", clearable: true, label: "Nome da etapa", value: phase?.title, maxlength: 150, required: true },
       { name: "group", label: "Grupo", type: "select", required: true, value: phase?.group,
         options: phaseGroups.map(label => ({ value: label, label })) },
-      { name: "time", label: "Horário ou momento", placeholder: "Ex.: 07:30 ou após a prova",
+      { name: "time", clearable: true, label: "Horário ou momento", placeholder: "Ex.: 07:30 ou após a prova",
         value: phase?.time, maxlength: 80, required: true },
       { name: "position", label: "Ordem no grupo", type: "number", min: 1, step: 1,
         value: phase?.position ?? 1, required: true },
@@ -123,7 +127,7 @@ export class CoordinationComponent {
   private stepFields(item?: CoordinationItem) {
     const hiddenWhen = { field: "action", value: "none" };
     return [
-      { name: "description", label: "Passo a executar", value: item?.description, maxlength: 500, required: true },
+      { name: "description", clearable: true, label: "Passo a executar", value: item?.description, maxlength: 500, required: true },
       {
         name: "action", label: "Ação vinculada (opcional)", type: "select", value: item?.action ?? "none",
         options: Object.entries(stepActions)
@@ -165,7 +169,7 @@ export class CoordinationComponent {
     const steps = this.missing();
     if (!steps.length || this.saving) return;
     const result = await Swal.fire({
-      title: "Usar o modelo SEPLAG/RJ?",
+      title: "Usar o modelo Padrão?",
       text: `Adicionar ${steps.length} passos ao roteiro do dia selecionado? Os passos existentes serão mantidos e os excluídos do modelo serão restaurados.`,
       confirmButtonText: "Adicionar ao roteiro",
       showCancelButton: true,

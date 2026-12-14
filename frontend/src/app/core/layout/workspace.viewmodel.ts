@@ -688,6 +688,23 @@ export abstract class WorkspaceViewModel {
           ?.focus();
         for (const field of fields) {
           const input = document.getElementById(`popup-${field.name}`);
+          if (field.clearable && input instanceof HTMLInputElement) {
+            input.parentElement?.classList.add("swal-clearable");
+            const clear = document.createElement("button");
+            clear.type = "button";
+            clear.textContent = "Limpar";
+            clear.title = `Limpar: ${field.label}`;
+            clear.setAttribute("aria-label", clear.title);
+            const updateClear = () => { clear.hidden = !input.value; };
+            input.addEventListener("input", updateClear);
+            clear.addEventListener("click", () => {
+              input.value = "";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              input.focus();
+            });
+            input.before(clear);
+            updateClear();
+          }
           if (input instanceof HTMLInputElement && (popupMask(field.name) || field.name === "pixKey")) {
             bindPopupMask(input, () => popupMask(field.name));
             if (field.name === "pixKey")

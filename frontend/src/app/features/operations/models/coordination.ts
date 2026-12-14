@@ -234,6 +234,22 @@ export function coordinationPlan(day: CoordinationDay, dayIndex: number, saved: 
       steps: phase.tasks.map((description, index) => ({ key: prefix + index, description })),
     };
   }));
+  // O prefixo identifica a prova original, mesmo quando a etapa passa para outro período.
+  const scheduled = phases.filter(phase => phase.group === "Manhã" || phase.group === "Tarde");
+  let lastTime = "";
+  const timeline = scheduled.map(phase => {
+    // A conferência e o lacre acompanham o último encerramento do turno.
+    lastTime = phase.time.match(/\d{2}:\d{2}/)?.[0] ?? lastTime;
+    return { phase, time: lastTime };
+  });
+  const positions = { Manhã: 0, Tarde: 0 };
+  timeline.sort((a, b) => a.time.localeCompare(b.time));
+  for (const { phase, time } of timeline) {
+    const period = time < "12:00" ? "Manhã" : "Tarde";
+    phase.group = period;
+    phase.position = ++positions[period];
+  }
+
   for (const entry of saved) {
     if (!entry.prefix.startsWith(dayId)) continue;
     const phase = phases.find(candidate => candidate.prefix === entry.prefix);

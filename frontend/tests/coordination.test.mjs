@@ -8,7 +8,8 @@ test("o modelo preserva a sequência do manual e separa as conferências dos doi
   const plan = coordinationPlan({ date: "2026-11-29" }, 0);
   assert.deepEqual(plan.map(group => group.name), ["Preparação", "Manhã", "Tarde", "Devolução"]);
   for (const [index, hours] of [[1, "07:35"], [2, "14:05"]]) {
-    const phases = plan[index].phases;
+    const prefix = index === 1 ? "d2026-11-29-am-" : "d2026-11-29-pm-";
+    const phases = plan.slice(1, 3).flatMap(group => group.phases).filter(p => p.prefix.startsWith(prefix));
     assert.deepEqual(phases.map(phase => phase.key), [
       "ready", "entry", "gates", "open", "start", "monitor", "leave", "booklet", "end", "extra", "review", "pack",
     ]);
@@ -68,4 +69,17 @@ test("remover a ação restaura a conferência manual e oculta o resultado", () 
   assert.deepEqual(stepSettings(values), { description: "Conferir", action: "counts", showResult: true, automatic: true });
   assert.deepEqual(stepSettings({ ...values, action: "none" }),
     { description: "Conferir", action: "none", showResult: false, automatic: false });
+});
+
+test("o modelo separa horários à meia-noite e ao meio-dia sem alterar a chave da prova", () => {
+  const morning = { venueCheck: "00:00", exitWithQuestionBooklet: "11:59",
+    examEndWithoutExtraTime: "12:00", examEndWithExtraTime: "23:59" };
+  const plan = coordinationPlan({ morning }, 0);
+  assert.deepEqual(plan[1].phases.map(p => p.time).filter(t => !t.includes("manual")), ["00:00", "11:59"]);
+  assert.equal(plan[2].name, "Tarde");
+  assert.deepEqual(plan[2].phases.slice(0, 2).map(p => p.time), ["12:00", "23:59"]);
+  const end = plan[2].phases[0];
+  assert.equal(end.prefix, "d0-am-end-");
+  morning.examEndWithoutExtraTime = "11:59";
+  assert.ok(coordinationPlan({ morning }, 0)[1].phases.some(p => p.prefix === end.prefix));
 });

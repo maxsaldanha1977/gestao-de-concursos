@@ -6,7 +6,7 @@ import { MatListModule } from "@angular/material/list";
 import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 
-import type { NoticeType, NoticeMessages, Audience, TeamMember, NoticeResult } from "../models/operations.model";
+import type { NoticeType, NoticeMessages, TeamMember, NoticeResult } from "../models/operations.model";
 import { NoticesService } from "../services/notices.service";
 
 @Component({
@@ -30,8 +30,8 @@ export class EventNoticesComponent implements OnChanges {
   private readonly api = inject(NoticesService);
   readonly messagePlaceholders = "Use {{nome}}, {{evento}} e {{coordenador}} para inserir o nome da pessoa, do evento e do coordenador responsável.";
   type: NoticeType = "payment";
-  audience: Audience = "one";
-  recipient = "";
+  sendType: Exclude<NoticeType, "payment"> | "" = "";
+  sendAll = false;
   selectedIds = new Set<string>();
   leadDays: number | null = 2;
   results: NoticeResult[] = [];
@@ -49,7 +49,8 @@ export class EventNoticesComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes["eventId"]) {
-      this.recipient = "";
+      this.sendType = "";
+      this.sendAll = false;
       this.selectedIds.clear();
       this.clearFeedback();
       this.settingsMessage = "";
@@ -76,7 +77,7 @@ export class EventNoticesComponent implements OnChanges {
       error: () => {
         if (this.eventId !== eventId) return;
         this.loadingMessages = false;
-        void Swal.fire({ icon: "error", title: "Não foi possível carregar as mensagens.", confirmButtonText: "Entendi" });
+        void Swal.fire({ icon: "error", title: "Não foi possível carregar os modelos de avisos.", confirmButtonText: "Entendi" });
       },
     });
   }
@@ -87,17 +88,17 @@ export class EventNoticesComponent implements OnChanges {
     );
   }
 
-  get messagePreview() {
+  preview(messages: NoticeMessages, type: NoticeType) {
     const values = {
       nome: "Nome do participante",
       evento: this.eventName,
       coordenador: this.coordinatorName || "Nome do coordenador",
     };
-    const body = this.messages?.[this.type]?.replace(
+    const body = messages[type].replace(
       /{{(nome|evento|coordenador)}}/g, (_, field: keyof typeof values) => values[field],
     ) ?? "";
-    if (this.type === "training") return `${body}\n\nLink do treinamento: ${this.trainingLink || "[link do evento]"}`;
-    if (this.type === "rsvp") return `${body}\n\nData da prova: [data do evento]\nResponder: [link de confirmação]`;
+    if (type === "training") return `${body}\n\nLink do treinamento: ${this.trainingLink || "[link do evento]"}`;
+    if (type === "rsvp") return `${body}\n\nData da prova: [data do evento]\nResponder: [link de confirmação]`;
     return body;
   }
 
@@ -122,10 +123,10 @@ export class EventNoticesComponent implements OnChanges {
           for (const type of Object.keys(messages) as NoticeType[]) {
             if (draft[type] === submitted[type]) draft[type] = messages[type];
           }
-          this.messagesStatus = "Mensagens salvas.";
+          this.messagesStatus = "Modelos salvos para este evento.";
         },
         error: (error) => {
-          if (this.eventId === eventId) this.messagesError = error.error?.message || "Não foi possível salvar as mensagens.";
+          if (this.eventId === eventId) this.messagesError = error.error?.message || "Não foi possível salvar os modelos de avisos.";
         },
       });
   }
@@ -140,21 +141,31 @@ export class EventNoticesComponent implements OnChanges {
     return this.results.filter((result) => result.sent).length;
   }
 
-  private get recipientIds() {
-    if (this.audience === "all") return [];
-    return this.members.filter((member) => this.audience === "one"
-      ? member.userId === this.recipient : this.selectedIds.has(member.userId)).map((member) => member.userId);
+  get recipientIds() {
+    return this.members.filter(member => this.sendAll || this.selectedIds.has(member.userId))
+      .map(member => member.userId);
+  }
+
+  toggleAll(checked: boolean) {
+    this.sendAll = checked;
+    this.selectedIds.clear();
+    this.clearFeedback();
   }
 
   get canSend() {
-    return this.type !== "payment" && !!this.messages &&
-      this.messages[this.type] === this.savedMessages?.[this.type] &&
+    return !!this.sendType && !!this.messages && !this.savingMessages &&
+      this.messages[this.sendType] === this.savedMessages?.[this.sendType] &&
       !this.sending && this.members.length > 0 &&
-      (this.audience === "all" || this.recipientIds.length > 0) &&
-      (this.type !== "training" || !!(this.onlineTraining && this.trainingLink));
+      this.recipientIds.length > 0 &&
+      (this.sendType !== "training" || !!(this.onlineTraining && this.trainingLink));
   }
 
   toggleRecipient(id: string, checked: boolean) {
+    this.clearFeedback();
+    if (this.sendAll) {
+      this.selectedIds = new Set(this.recipientIds);
+      this.sendAll = false;
+    }
     if (checked) this.selectedIds.add(id);
     else this.selectedIds.delete(id);
   }
@@ -191,22 +202,23 @@ export class EventNoticesComponent implements OnChanges {
   }
 
   async sendNotice() {
-    if (!this.canSend) return;
+    const type = this.sendType;
+    if (!type || !this.canSend) return;
     const eventId = this.eventId;
-    const all = this.audience === "all";
-    const type = this.type;
+    const all = this.sendAll;
     const participantIds = this.recipientIds;
-    if (all) {
+    if (all || participantIds.length > 1) {
       const confirmation = await Swal.fire({
-        icon: "question", title: "Enviar aviso para toda a equipe?",
-        text: "O sistema enviará o aviso aos membros aptos a recebê-lo.",
+        icon: "question",
+        title: all ? "Enviar aviso para toda a equipe?" : `Enviar aviso para ${participantIds.length} pessoas?`,
+        text: type === "training" ? "Aviso de treinamento online" : "Solicitação de confirmação de presença",
         showCancelButton: true, confirmButtonText: "Enviar", cancelButtonText: "Cancelar",
       });
-      if (!confirmation.isConfirmed || this.eventId !== eventId || this.sending) return;
+      if (!confirmation.isConfirmed || this.eventId !== eventId || type !== this.sendType || all !== this.sendAll || !this.canSend) return;
     }
     this.clearFeedback();
     this.sending = true;
-    this.api.send(this.eventId, { type, all, participantIds })
+    this.api.send(this.eventId, { type, all, participantIds: all ? [] : participantIds })
       .pipe(finalize(() => (this.sending = false)))
       .subscribe({
         next: ({ results }) => {

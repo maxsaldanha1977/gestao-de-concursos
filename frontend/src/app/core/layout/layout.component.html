@@ -184,11 +184,6 @@
       </button>
       <ng-container *ngIf="canOpenOperations && !coordinatorAccessRestricted">
         <span class="nav-caption crud-caption">CADASTROS DO EVENTO</span>
-        <button class="crud-nav"
-          [class.active]="activeSection === 'operations' && expandedPanels.coordination"
-          (click)="navigateToCrud('coordination')">
-          <mat-icon aria-hidden="true">assignment</mat-icon> Roteiro da coordenação
-        </button>
         <button class="crud-nav" *ngIf="user?.role === 'COORDENADOR'"
           [class.active]="activeSection === 'operations' && expandedPanels.notices"
           (click)="navigateToCrud('notices')">
@@ -198,21 +193,16 @@
           class="crud-nav"
           [class.active]="
             activeSection === 'operations' &&
-            pendingCrudSection === 'mailbags'
+            pendingCrudSection === 'checklist'
           "
-          (click)="navigateToCrud('mailbags')"
+          (click)="navigateToCrud('checklist')"
         >
-          <mat-icon aria-hidden="true">markunread_mailbox</mat-icon> Malotes
+          <mat-icon aria-hidden="true">checklist</mat-icon> Checklist de materiais
         </button>
-        <button
-          class="crud-nav"
-          [class.active]="
-            activeSection === 'operations' &&
-            pendingCrudSection === 'participants'
-          "
-          (click)="navigateToCrud('participants')"
-        >
-          <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+        <button class="crud-nav"
+          [class.active]="activeSection === 'operations' && expandedPanels.coordination"
+          (click)="navigateToCrud('coordination')">
+          <mat-icon aria-hidden="true">assignment</mat-icon> Roteiro da coordenação
         </button>
         <button
           class="crud-nav"
@@ -228,11 +218,21 @@
           class="crud-nav"
           [class.active]="
             activeSection === 'operations' &&
-            pendingCrudSection === 'checklist'
+            pendingCrudSection === 'participants'
           "
-          (click)="navigateToCrud('checklist')"
+          (click)="navigateToCrud('participants')"
         >
-          <mat-icon aria-hidden="true">checklist</mat-icon> Checklist de materiais
+          <mat-icon aria-hidden="true">groups</mat-icon> Equipe
+        </button>
+        <button
+          class="crud-nav"
+          [class.active]="
+            activeSection === 'operations' &&
+            pendingCrudSection === 'mailbags'
+          "
+          (click)="navigateToCrud('mailbags')"
+        >
+          <mat-icon aria-hidden="true">markunread_mailbox</mat-icon> Malotes
         </button>
       </ng-container>
     </nav>

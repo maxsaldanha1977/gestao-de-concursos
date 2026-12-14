@@ -1,7 +1,52 @@
 <div class="plan-header">
   <h3>Passos da coordenação</h3>
-  <button type="button" class="primary" [disabled]="saving" (click)="phaseForm()">Adicionar etapa</button>
+  <div class="plan-actions">
+    <button type="button" class="secondary-action" aria-haspopup="dialog"
+      (click)="preview.showModal()">Ver modelo padrão</button>
+    @if (missing().length) {
+      <button type="button" class="secondary-action" [disabled]="saving" (click)="apply()">Usar modelo padrão</button>
+    }
+    <button type="button" class="primary" [disabled]="saving" (click)="phaseForm()">Adicionar etapa</button>
+  </div>
 </div>
+<dialog #preview aria-labelledby="preview-title">
+  <div class="plan-header">
+    <h3 id="preview-title">Modelo padrão</h3>
+    <button type="button" mat-icon-button aria-label="Fechar prévia" autofocus (click)="preview.close()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+  <div class="preview-content">
+    @if (days()[selectedDay()]?.date; as day) {
+      <strong>{{ day | date:"dd/MM/yyyy":"+0000" }} · Horário de Brasília</strong>
+    }
+    @for (group of previewPlan(); track group.name) {
+      <h4>{{ group.name }}</h4>
+      @for (phase of group.phases; track phase.prefix) {
+        <details>
+          <summary>{{ phase.time }} — {{ phase.title }}</summary>
+          <ol>
+            @for (step of phase.steps; track step.key) {
+              <li>{{ step.description }}</li>
+            }
+          </ol>
+        </details>
+      }
+    }
+  </div>
+  <div class="plan-actions">
+    @if (!plan().length) {
+      <button type="button" class="secondary-action" [disabled]="saving"
+        (click)="preview.close(); phaseForm()">Criar do zero</button>
+    }
+    @if (missing().length) {
+      <button type="button" class="primary" [disabled]="saving"
+        (click)="preview.close(); apply()">Usar modelo padrão</button>
+    } @else {
+      <p>Todos os passos do modelo já estão no roteiro.</p>
+    }
+  </div>
+</dialog>
 @if (days().length > 1) {
   <div class="days" role="group" aria-label="Dia de aplicação">
     @for (day of days(); track $index) {
@@ -11,11 +56,12 @@
   </div>
 }
 @if (steps().length) {
-  <p class="muted">Horário de Brasília. Horários com “manual” são referências da SEPLAG/RJ de 29/11/2026.</p>
   <div class="progress-line">
     <strong>{{ checked(steps()) }} de {{ steps().length }} passos concluídos</strong>
     <progress aria-label="Progresso do roteiro" [max]="steps().length" [value]="checked(steps())"></progress>
   </div>
+} @else if (!plan().length) {
+  <p class="empty">Confira o modelo padrão ou adicione uma etapa para criar seu roteiro do zero.</p>
 } @else {
   <p class="empty">Para adicionar um passo, use o botão + no cabeçalho da etapa.</p>
 }
@@ -99,11 +145,4 @@
 @if (unscheduled().length) {
   <h4>Passos fora do quadro de horários atual</h4>
   <ng-container *ngTemplateOutlet="stepList; context: { $implicit: unscheduled() }" />
-}
-
-@if (missing().length) {
-  <details class="plan-template">
-    <summary>Modelo SEPLAG/RJ</summary>
-    <button type="button" class="secondary-action" [disabled]="saving" (click)="apply()">Usar modelo SEPLAG/RJ</button>
-  </details>
 }
