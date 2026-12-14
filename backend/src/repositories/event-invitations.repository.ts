@@ -9,6 +9,7 @@ export function findEventParticipantInvitationForPreview(
   return db.eventParticipantInvitation.findUnique({
     where: { tokenHash: createHash("sha256").update(dto.code).digest("hex") },
     select: {
+      offer: true,
       acceptedAt: true,
       expiresAt: true,
       event: { select: { name: true, date: true } },
@@ -28,7 +29,7 @@ export function findFirstEventParticipantInvitationForConfirm(
       expiresAt: { gt: acceptedAt },
       participant: { active: true, role: "PARTICIPANTE" },
     },
-    select: { eventId: true, participantId: true, acceptedAt: true },
+    select: { eventId: true, participantId: true, acceptedAt: true, offer: true },
   });
 }
 
@@ -47,11 +48,12 @@ export function upsertParticipationForConfirm(
   db: Prisma.TransactionClient,
   eventId: string,
   userId: string,
+  invitedFunctionId?: string,
 ) {
   return db.participation.upsert({
     where: { eventId_userId: { eventId, userId } },
-    create: { eventId, userId },
-    update: {},
+    create: { eventId, userId, invitedFunctionId },
+    update: { invitedFunctionId },
   });
 }
 

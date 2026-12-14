@@ -9,7 +9,7 @@ import {
   prepareWhatsAppTextSender,
   whatsappRecipient,
 } from "./whatsapp-invitations.service";
-import { noticeMessages, renderNotice } from "../utils/notices";
+import { noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 
 export async function connectedNoticeSender(coordinatorId: string, phone: string | null) {
   if (!phone) throw new BadRequestException("Configure o WhatsApp de envio em Meu perfil.");
@@ -23,7 +23,9 @@ export async function connectedNoticeSender(coordinatorId: string, phone: string
 export async function deliverPaymentNotice(
   db: Db,
   payment: {
-    event: { coordinatorId: string; name: string; noticeMessages: Prisma.JsonValue | null };
+    invitedFunction: { name: string; payAmount: Prisma.Decimal | null } | null;
+    assignments: { function: { name: string; payAmount: Prisma.Decimal | null } }[];
+    event: { date: Date | null; teamArrival: string | null; scheduleDetails: Prisma.JsonValue; coordinatorId: string; name: string; noticeMessages: Prisma.JsonValue | null };
     user: { phone: string | null; active: boolean; name: string };
   },
   deliveryId: string,
@@ -40,6 +42,7 @@ export async function deliverPaymentNotice(
     await send(
       phone,
       renderNotice(noticeMessages(payment.event.noticeMessages).payment, {
+        ...noticeFields(payment.event, payment.assignments, payment.invitedFunction),
         nome: payment.user.name,
         evento: payment.event.name,
         coordenador: coordinator.name,

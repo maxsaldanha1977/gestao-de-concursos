@@ -1,0 +1,56 @@
+<h2 mat-dialog-title>Convidar por WhatsApp</h2>
+<mat-dialog-content>
+  <strong>{{ data.eventName }}</strong>
+  @if (!sending() && !results().length) {
+    <label>Função no evento
+      <select [(ngModel)]="jobId">
+        <option value="" disabled>Selecione a função</option>
+        @for (item of data.jobs; track item.id) {
+          <option [value]="item.id">{{ item.name }} · {{ offerValue(item) }}</option>
+        }
+      </select>
+    </label>
+    @if (job; as role) {
+      <p>Valor da função: <strong>{{ offerValue(role) }}</strong><br>Chegada da equipe: {{ data.arrival }}</p>
+      <label>Buscar participante
+        <input type="search" [(ngModel)]="query" placeholder="Nome do participante" />
+      </label>
+      <fieldset>
+        <legend>Participantes selecionados: {{ selected.size }}</legend>
+        <div class="people">
+          @for (person of filtered; track person.id) {
+            <label class="person">
+              <input type="checkbox" [checked]="selected.has(person.id)" (change)="toggle(person.id, $any($event.target).checked)" />
+              <span>{{ person.name }}
+                @for (contest of person.contests; track $index) { <small>{{ contest.name }}</small> }
+              </span>
+            </label>
+          } @empty { <p>Nenhum participante encontrado.</p> }
+        </div>
+      </fieldset>
+      @if (selected.size) {
+        <label>Prévia do convite individual
+          <select [(ngModel)]="previewId">
+            @for (person of recipients; track person.id) {
+              <option [value]="person.id">{{ person.name }}</option>
+            }
+          </select>
+        </label>
+        <p class="preview">{{ preview }}</p>
+      }
+    }
+  } @else {
+    <p role="status">{{ sending() ? "Enviando convites" : "Envio concluído" }} · {{ results().length }} de {{ selected.size }} processados</p>
+    @for (result of results(); track $index) {
+      <p [class.error]="result.error">{{ result.name }} — {{ result.error || "Convite enviado" }}</p>
+    }
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" class="secondary-action" [disabled]="sending()" mat-dialog-close>{{ results().length ? "Fechar" : "Cancelar" }}</button>
+  @if (!results().length && !sending()) {
+    <button type="button" class="primary" [disabled]="!job || !selected.size" (click)="send()">
+      {{ selected.size > 1 ? "Enviar " + selected.size + " convites" : "Enviar convite" }}
+    </button>
+  }
+</mat-dialog-actions>

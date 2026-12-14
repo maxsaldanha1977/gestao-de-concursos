@@ -1,3 +1,4 @@
+import { registrationInvite } from "../../../shared/registration-invite";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ProfileService } from "../services/profile.service";
@@ -118,13 +119,7 @@ export class ProfileComponent {
     ).trim();
     if (!formUrl) return "";
     const coordinatorName = String(this.app.profile?.name || "Coordenação").trim();
-    return [
-      `Olá! ${coordinatorName} convida você a fazer seu pré-cadastro como participante. Preencha este formulário:`,
-      formUrl,
-      "",
-      "Confira seus dados antes de enviar.",
-      "Após o envio, sua solicitação será analisada. Se aprovada, as orientações de acesso serão enviadas para o e-mail cadastrado.",
-    ].join("\n");
+    return registrationInvite(this.app.profile.registrationInvite, coordinatorName, formUrl);
   }
 
   shareParticipantRegistrationInvite() {

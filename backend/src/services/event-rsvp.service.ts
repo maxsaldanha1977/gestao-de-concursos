@@ -11,7 +11,7 @@ import {
 import { JwtService } from "@nestjs/jwt";
 import { Prisma } from "@prisma/client";
 import { RsvpToken } from "../models/notices.model";
-import { renderNotice, noticeMessages } from "../utils/notices";
+import { noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 import { rsvpCalendar, rsvpRetryMs, rsvpPurpose } from "../config/reminders.config";
 import {
   whatsappInvitationUrl,
@@ -69,7 +69,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
       const connected = new Map<string, Promise<boolean>>();
       for (let offset = 0; offset < candidates.length; offset += 8) {
         await Promise.all(
-          candidates.slice(offset, offset + 8).map(async ({ id, event, user }) => {
+          candidates.slice(offset, offset + 8).map(async ({ id, event, user, assignments, invitedFunction }) => {
             const recipient = whatsappRecipient(user.phone);
             if (!event.date) return;
             const day = event.date.toISOString().slice(0, 10);
@@ -105,6 +105,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
                   id,
                   day,
                   renderNotice(noticeMessages(event.noticeMessages).rsvp, {
+                    ...noticeFields(event, assignments, invitedFunction),
                     nome: user.name,
                     evento: event.name,
                     coordenador: event.coordinator.name,

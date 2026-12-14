@@ -25,7 +25,7 @@ export class OperationsService {
     return this.http.delete(`${environment.apiUrl}/events/${eventId}/participants/${userId}`, authenticated());
   }
 
-  inviteParticipant(eventId: string, body: unknown) {
+  inviteParticipant(eventId: string, body: { participantId: string; functionId: string }) {
     return this.http.post(`${environment.apiUrl}/events/${eventId}/participant-invitations`, body, authenticated());
   }
 

@@ -1,3 +1,4 @@
+import { noticeAssignments, noticeFunction } from "./notice-assignment";
 import { Prisma } from "@prisma/client";
 
 export function findReminderWindows(db: Prisma.TransactionClient, today: string) {
@@ -36,6 +37,7 @@ export function listParticipationForSendDueReminders(
     },
     select: {
       id: true,
+      invitedFunction: noticeFunction, assignments: noticeAssignments,
       user: { select: { phone: true, name: true } },
       event: {
         select: {
@@ -44,6 +46,8 @@ export function listParticipationForSendDueReminders(
           coordinatorId: true,
           rsvpLeadDays: true,
           noticeMessages: true,
+          scheduleDetails: true,
+          teamArrival: true,
           coordinator: { select: { name: true, whatsappSenderPhone: true } },
         },
       },

@@ -1,0 +1,5 @@
+BEGIN;
+ALTER TABLE "EventParticipantInvitation" ADD COLUMN IF NOT EXISTS "offer" JSONB;
+ALTER TABLE "Participation" ADD COLUMN IF NOT EXISTS "invitedFunctionId" TEXT
+  REFERENCES "JobFunction"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+COMMIT;

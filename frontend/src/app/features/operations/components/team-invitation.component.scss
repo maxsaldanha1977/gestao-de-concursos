@@ -1,0 +1,11 @@
+mat-dialog-content { display: grid; gap: 14px; color: var(--color-text); }
+label { display: grid; gap: 6px; min-width: 0; }
+p { margin: 0; }
+input[type="search"], select { width: 100%; min-width: 0; min-height: 42px; }
+fieldset { min-width: 0; border: 1px solid var(--color-divider); border-radius: 8px; }
+.people { max-height: 22vh; overflow: auto; }
+.person { display: flex; align-items: center; padding: 8px 0; cursor: pointer; }
+.person input { width: 18px; height: 18px; flex: none; }
+small { display: block; color: var(--color-text-muted); }
+.preview { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-surface-subtle); border-radius: 8px; }
+mat-dialog-actions { gap: 8px; }

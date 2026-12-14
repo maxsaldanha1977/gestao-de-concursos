@@ -13,7 +13,7 @@
       </mat-expansion-panel-header>
       <div class="record-actions" role="group" aria-label="Ações da equipe" *ngIf="app.user?.role === 'COORDENADOR'">
         <button type="button" class="secondary-action" [disabled]="app.sendingParticipantInvitation" (click)="inviteParticipant()"
-          matTooltip="Selecione um participante do catálogo para enviar um link de confirmação pelo WhatsApp." matTooltipPosition="above">
+          matTooltip="Escolha uma função e convide um ou mais participantes pelo WhatsApp." matTooltipPosition="above">
           <mat-icon aria-hidden="true">mail_outline</mat-icon> Convidar por WhatsApp
         </button>
         <button mat-icon-button class="action-icon-button add-icon-action" type="button" aria-label="Adicionar membro à equipe" matTooltip="Adicionar membro à equipe" matTooltipPosition="above" (click)="addParticipant()"><mat-icon>person_add</mat-icon></button>
@@ -358,6 +358,7 @@
               (ngModelChange)="onParticipantSpaceChanged()"
               required
             >
+              <option value="" disabled>Selecione o ambiente</option>
               <option
                 *ngFor="let space of assignableSpaces"
                 [value]="space.id"
@@ -447,7 +448,7 @@
             <div class="participant-allocation-copy">
               <span>Alocação</span>
               <strong class="hierarchy-name">{{ app.isAssistant(p) ? app.assistantFloorLabel(assistantFor(p)) : participantAssignmentLabel(p) }}</strong>
-              <small *ngIf="!app.isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || "Não definida" }}</small>
+              <small *ngIf="!app.isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || p.invitedFunction?.name || "Não definida" }}</small>
             </div>
             <div class="participant-allocation-actions" *ngIf="app.canManageSelectedEvent">
               <button

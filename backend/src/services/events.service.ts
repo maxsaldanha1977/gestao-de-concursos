@@ -1,3 +1,4 @@
+import { invitationMessage, noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 import { sendCountReport } from "./count-report.service";
 import { actionResults, presentStep } from "../utils/coordination-actions";
 import * as coordination from "../repositories/coordination.repository";
@@ -140,6 +141,7 @@ export class EventsService {
       const { mailbags, lastNoticeResult, ...event } = e;
       return {
         ...event,
+        teamArrivalLabel: noticeFields(e).chegadaEquipe,
         coordinationSteps: e.coordinationSteps.map(step => presentStep(step, results)),
         assistants: e.assistants.map((a) => {
           const firstFloor = a.floorAssignments[0]?.floor || a.floor;
@@ -710,6 +712,12 @@ export class EventsService {
   async inviteParticipant(actor: SessionUser, eventId: string, dto: InviteEventParticipantDto) {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
     const event = await this.api.scoped(actor, eventId);
+    if (event.coordinatorId !== actor.sub) throw new ForbiddenException();
+    const job = dto.functionId
+      ? await eventFunctionsRepository.findFirstJobFunctionForAssign(this.db, dto, eventId)
+      : null;
+    if (dto.functionId && !job) throw new BadRequestException("Selecione uma função ativa deste evento.");
+    const offer = job ? { functionId: job.id, ...noticeFields(event, [{ function: job }]) } : null;
     const participant = await eventsRepository.findFirstUserForInviteParticipant(this.db, dto);
     if (!participant) throw new NotFoundException("Participante não encontrado.");
 
@@ -758,6 +766,7 @@ export class EventsService {
         now,
         tokenHash,
         expiresAt,
+        offer,
       );
     if (!replaced.count) {
       try {
@@ -766,6 +775,7 @@ export class EventsService {
           key,
           tokenHash,
           expiresAt,
+          offer,
         );
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
@@ -776,7 +786,14 @@ export class EventsService {
       }
     }
     try {
-      await send(recipient, event.name, code);
+      const render = offer ? invitationMessage : renderNotice;
+      const message = render(noticeMessages(event.noticeMessages).invitation, {
+        ...(offer ?? noticeFields(event)),
+        nome: participant.name,
+        evento: event.name,
+        coordenador: account.name,
+      });
+      await send(recipient, message, code);
     } catch (error) {
       await eventsRepository.deleteManyEventParticipantInvitationForInviteParticipant(
         this.db,

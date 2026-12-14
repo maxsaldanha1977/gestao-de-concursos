@@ -62,6 +62,7 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
       },
       participations: {
         include: {
+          invitedFunction: { select: { id: true, name: true, payAmount: true } },
           user: {
             select: {
               id: true,
@@ -214,7 +215,7 @@ export function findFirstUserForInviteParticipant(
 ) {
   return db.user.findFirst({
     where: { id: dto.participantId, role: "PARTICIPANTE", active: true },
-    select: { phone: true },
+    select: { phone: true, name: true },
   });
 }
 
@@ -232,7 +233,7 @@ export function findCoordinatorParticipantForInviteParticipant(
 export function requireUserForInviteParticipant(db: Prisma.TransactionClient, actorId: string) {
   return db.user.findUniqueOrThrow({
     where: { id: actorId },
-    select: { phone: true, whatsappSenderPhone: true },
+    select: { name: true, phone: true, whatsappSenderPhone: true },
   });
 }
 
@@ -249,10 +250,11 @@ export function updateManyEventParticipantInvitationForInviteParticipant(
   now: Date,
   tokenHash: string,
   expiresAt: Date,
+  offer: Prisma.InputJsonObject | null,
 ) {
   return db.eventParticipantInvitation.updateMany({
     where: { ...key, expiresAt: { lte: now } },
-    data: { tokenHash, expiresAt, acceptedAt: null },
+    data: { tokenHash, expiresAt, acceptedAt: null, offer: offer ?? Prisma.DbNull },
   });
 }
 
@@ -261,8 +263,9 @@ export function createEventParticipantInvitationForInviteParticipant(
   key: { eventId: string; participantId: string },
   tokenHash: string,
   expiresAt: Date,
+  offer: Prisma.InputJsonObject | null,
 ) {
-  return db.eventParticipantInvitation.create({ data: { ...key, tokenHash, expiresAt } });
+  return db.eventParticipantInvitation.create({ data: { ...key, tokenHash, expiresAt, offer: offer ?? Prisma.DbNull } });
 }
 
 export function deleteManyEventParticipantInvitationForInviteParticipant(
@@ -478,6 +481,7 @@ export function requireEventForDashboard(db: Prisma.TransactionClient, id: strin
       checklist: true,
       participations: {
         include: {
+          invitedFunction: { select: { id: true, name: true, payAmount: true } },
           user: true,
           assignments: {
             include: {

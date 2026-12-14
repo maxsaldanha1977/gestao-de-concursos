@@ -64,6 +64,7 @@ export class EventInvitationComponent implements OnInit {
         ? "Solicitação de presença inválida ou expirada."
         : "Não foi possível registrar a resposta. Tente novamente.";
     }
+    if (error.status === 409) return "A oferta mudou. Solicite um novo convite à coordenação.";
     return [400, 404].includes(error.status)
       ? "Convite inválido ou expirado."
       : "Não foi possível consultar ou confirmar o convite. Tente novamente.";

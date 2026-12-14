@@ -18,6 +18,11 @@
       @if (details.event.date) {
         <p>{{ details.event.date | date: "dd/MM/yyyy" : "+0000" }}</p>
       }
+      @if (details.offer; as offer) {
+        <p>Função: <strong>{{ offer.funcao }}</strong></p>
+        <p>Valor da função: {{ offer.valorFuncao }}</p>
+        <p>Chegada da equipe: {{ offer.chegadaEquipe }}</p>
+      }
       @if (rsvp()) {
         @if (declined()) {
           <p role="status">Você informou que não comparecerá. Seu vínculo com este evento foi removido.</p>

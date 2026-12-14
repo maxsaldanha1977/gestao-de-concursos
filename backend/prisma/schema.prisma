@@ -58,6 +58,7 @@ model User {
   pixKey                             String?
   pixKeyType                         String?
   participantRegistrationFormUrl     String?
+  registrationInvite                 String?
   participantRegistrationSheetUrl    String?
   participantRegistrationFormEditUrl String?
   participantRegistrationFormId      String?
@@ -305,6 +306,7 @@ model Space {
 }
 
 model JobFunction {
+  invitedMembers            Participation[]
   id                        String               @id @default(uuid())
   eventId                   String
   coordinatorFunctionId     String?
@@ -321,6 +323,7 @@ model JobFunction {
 }
 
 model EventParticipantInvitation {
+  offer       Json?
   eventId     String
   participantId String
   tokenHash   String   @unique
@@ -334,6 +337,8 @@ model EventParticipantInvitation {
 }
 
 model Participation {
+  invitedFunctionId   String?
+  invitedFunction     JobFunction?    @relation(fields: [invitedFunctionId], references: [id], onDelete: SetNull)
   id                  String          @id @default(uuid())
   eventId             String
   userId              String

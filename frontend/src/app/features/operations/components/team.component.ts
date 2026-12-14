@@ -1,3 +1,7 @@
+import { MatDialog } from "@angular/material/dialog";
+import { TeamInvitationComponent } from "./team-invitation.component";
+import { NoticesService } from "../services/notices.service";
+import type { InvitationData } from "../models/team-invitation";
 import { bindPopupMask, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
@@ -51,6 +55,8 @@ export class TeamComponent {
 
   readonly app = inject(WorkspaceViewModel);
   private readonly operationsApi = inject(OperationsService);
+  private readonly dialog = inject(MatDialog);
+  private readonly noticesApi = inject(NoticesService);
   private readonly participantsApi = inject(ParticipantsService);
   private changeDetector = inject(ChangeDetectorRef);
 
@@ -85,7 +91,10 @@ export class TeamComponent {
         (fn: any) => fn.id === this.app.editingParticipantFunctionId,
       )
     ) {
-      this.app.editingParticipantFunctionId = "";
+      const participant = this.app.selected.participations.find((p: any) => p.userId === this.app.editingParticipantId);
+      this.app.editingParticipantFunctionId = compatibleFunctions.find(
+        (fn: any) => fn.id === participant?.invitedFunctionId,
+      )?.id || "";
     }
   }
 
@@ -323,7 +332,15 @@ export class TeamComponent {
     if (!event || this.app.sendingParticipantInvitation) return;
     this.app.sendingParticipantInvitation = true;
     try {
-      const participants = await firstValueFrom(this.participantsApi.loadParticipantDirectory());
+      const jobs = this.sortedTeamFunctions.filter(job => job.active);
+      if (!jobs.length) {
+        await Swal.fire({ icon: "info", title: "Cadastre uma função ativa em Equipe antes de convidar.", confirmButtonText: "Entendi" });
+        return;
+      }
+      const [participants, messages] = await Promise.all([
+        firstValueFrom(this.participantsApi.loadParticipantDirectory()),
+        firstValueFrom(this.noticesApi.messages(event.id)),
+      ]);
       if (this.app.selected?.id !== event.id) return;
       const unavailable = new Set([
         ...this.app.participantRoster.map((participant) => participant.id),
@@ -334,23 +351,18 @@ export class TeamComponent {
         await Swal.fire({ icon: "info", title: "Nenhum participante disponível para convite", confirmButtonText: "Entendi" });
         return;
       }
-      const result = await Swal.fire<string>({
-        title: "Convidar por WhatsApp",
-        text: event.name,
-        input: "select",
-        inputLabel: "Participante",
-        inputPlaceholder: "Selecione pelo nome",
-        inputOptions: new Map(options.map((person) => [
-          person.id, [person.name, ...person.contests.map((contest) => contest.name)].join(" · "),
-        ])),
-        inputValidator: (value) => value ? undefined : "Selecione um participante.",
-        confirmButtonText: "Enviar convite",
-        cancelButtonText: "Cancelar",
-        showCancelButton: true,
-      });
-      if (!result.isConfirmed || !result.value || this.app.selected?.id !== event.id) return;
-      await firstValueFrom(this.operationsApi.inviteParticipant(event.id, { participantId: result.value }));
-      this.app.successAlert("Convite enviado", "Os dados ficarão disponíveis na equipe após a confirmação do participante.");
+      const data: InvitationData = {
+        eventId: event.id,
+        eventName: event.name,
+        coordinator: event.coordinator?.name || this.app.user?.name || "Coordenação",
+        arrival: event.teamArrivalLabel || event.teamArrival || "A definir",
+        template: messages.invitation,
+        jobs,
+        people: options,
+      };
+      await firstValueFrom(this.dialog.open(TeamInvitationComponent, {
+        data, width: "620px", maxWidth: "96vw", maxHeight: "94dvh",
+      }).afterClosed());
     } catch (error) {
       this.app.showError(error, "Não foi possível enviar o convite.");
     } finally {
@@ -438,7 +450,8 @@ export class TeamComponent {
           document.querySelector<HTMLSelectElement>("#roster-function");
         const updateFunctions = () => {
           if (!functionSelect) return;
-          const currentValue = functionSelect.value;
+          const participant = this.app.selected.participations.find((p: any) => p.userId === select?.value);
+          const currentValue = participant?.invitedFunctionId || functionSelect.value;
           const selectedSpace = this.assignableSpaces.find(
             (space: any) => space.id === spaceSelect?.value,
           );
@@ -462,6 +475,10 @@ export class TeamComponent {
             functionSelect.innerHTML =
               '<option value="">Nenhuma função compatível neste evento</option>';
         };
+        select?.addEventListener("change", () => {
+          if (functionSelect) functionSelect.value = "";
+          updateFunctions();
+        });
         spaceSelect?.addEventListener("change", updateFunctions);
         updateFunctions();
         search?.focus();

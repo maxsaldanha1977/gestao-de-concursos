@@ -1,3 +1,4 @@
+import { noticeAssignments, noticeFunction } from "./notice-assignment";
 import { AssistantFloorSelection } from "../models/structure.model";
 import { Prisma, $Enums } from "@prisma/client";
 import { UpdateEventParticipantDto } from "../models/team.dto";
@@ -693,7 +694,7 @@ export function findParticipationForPayment(
 ) {
   return db.participation.findUnique({
     where: { eventId_userId: { eventId: id, userId } },
-    include: { user: true, event: true },
+    include: { user: true, event: true, invitedFunction: noticeFunction, assignments: noticeAssignments },
   });
 }
 
@@ -725,6 +726,6 @@ export function findParticipationForRetryPaymentNotification(
 ) {
   return db.participation.findUnique({
     where: { eventId_userId: { eventId: id, userId } },
-    include: { user: true, event: true },
+    include: { user: true, event: true, invitedFunction: noticeFunction, assignments: noticeAssignments },
   });
 }

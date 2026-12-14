@@ -2,7 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { environment } from "../../../../environments/environment";
 import { authenticated } from "../../../core/interceptors/auth.interceptor";
-import type { NoticeType, NoticeMessages, NoticeResult } from "../models/operations.model";
+import type { ManualNoticeType, NoticeMessages, NoticeResult } from "../models/operations.model";
 
 @Injectable({ providedIn: "root" })
 export class NoticesService {
@@ -16,7 +16,7 @@ export class NoticesService {
     return this.http.get<NoticeMessages>(this.endpoint(eventId) + "/messages", authenticated());
   }
 
-  saveMessages(eventId: string, messages: NoticeMessages) {
+  saveMessages(eventId: string, messages: Omit<NoticeMessages, "registration"> & { registration?: string }) {
     return this.http.put<NoticeMessages>(this.endpoint(eventId) + "/messages", messages, authenticated());
   }
 
@@ -24,7 +24,7 @@ export class NoticesService {
     return this.http.put<{ rsvpLeadDays: number }>(this.endpoint(eventId) + "/reminder", { rsvpLeadDays }, authenticated());
   }
 
-  send(eventId: string, body: { type: NoticeType; all: boolean; participantIds?: string[] }) {
+  send(eventId: string, body: { type: ManualNoticeType; all: boolean; participantIds?: string[] }) {
     return this.http.post<{ results: NoticeResult[] }>(this.endpoint(eventId), body, authenticated());
   }
 }

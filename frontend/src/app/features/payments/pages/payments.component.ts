@@ -57,6 +57,7 @@ export class PaymentsComponent {
   private participantPaymentFunction(event: any, participant: any) {
     const assignment = participant?.assignments?.[0];
     if (assignment?.function) return assignment.function;
+    if (participant?.invitedFunction) return participant.invitedFunction;
     const isAssistant = (event?.assistants || []).some(
       (assistant: any) => assistant.userId === participant?.userId,
     );

@@ -5,8 +5,10 @@
   @if (messages; as drafts) {
     <form (ngSubmit)="saveMessages()">
       <label>
-        Modelo do evento
+        Modelo de aviso
         <select name="noticeType" [(ngModel)]="type">
+          <option value="invitation">Convite para participar do evento</option>
+          <option value="registration">Convite para pré-cadastro</option>
           <option value="payment">Pagamento efetuado</option>
           <option value="training">Treinamento online</option>
           <option value="rsvp">Confirmar presença</option>
@@ -17,7 +19,15 @@
         <textarea name="noticeMessage" rows="4" maxlength="2000" required
           [(ngModel)]="drafts[type]" (ngModelChange)="messagesStatus = ''"></textarea>
       </label>
-      <p class="muted">{{ messagePlaceholders }}</p>
+      @if (type === "registration") {
+        <p class="muted">Este modelo é compartilhado por todos os seus eventos. Copie ou envie o convite em Meu perfil.</p>
+        <p class="muted">{{ registrationPlaceholders }}</p>
+      } @else {
+        <p class="muted">{{ messagePlaceholders }}</p>
+        @if (type === "invitation") {
+          <p class="muted">Envie o convite em Equipe. O sistema inclui o link individual automaticamente. Escolha a função ao convidar. Os dados da oferta que faltarem no texto serão incluídos no final.</p>
+        }
+      }
       <div class="notice-preview">
         <strong>Prévia</strong>
         <p>{{ preview(drafts, type) }}</p>
@@ -48,7 +58,7 @@
       @if (sendType) {
         <div class="notice-preview" aria-live="polite">
           <strong>Prévia do aviso a enviar</strong>
-          <p>{{ preview(savedMessages, sendType) }}</p>
+          <p>{{ preview(savedMessages, sendType, true) }}</p>
         </div>
         @if (messages[sendType] !== savedMessages[sendType]) {
           <p class="muted">Salve o modelo antes de enviar.</p>

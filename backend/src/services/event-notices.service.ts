@@ -1,3 +1,4 @@
+import { defaultRegistrationInvite } from "../models/notices.model";
 import type { SessionUser } from "../models/session.model";
 import * as eventNoticesRepository from "../repositories/event-notices.repository";
 import { Db } from "../repositories/database.repository";
@@ -5,7 +6,7 @@ import { EventRsvpService } from "./event-rsvp.service";
 import { Injectable, ForbiddenException, BadRequestException } from "@nestjs/common";
 import { NoticeMessagesDto, EventReminderSettingsDto, EventNoticeDto } from "../models/notices.dto";
 import { connectedNoticeSender } from "./notice-delivery.service";
-import { noticeMessages, renderNotice } from "../utils/notices";
+import { noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 import { rsvpCalendar } from "../config/reminders.config";
 import { whatsappInvitationUrl, whatsappRecipient } from "./whatsapp-invitations.service";
 
@@ -25,20 +26,25 @@ export class EventNoticesService {
 
   async getMessages(actor: SessionUser, eventId: string) {
     const event = await this.ownedEvent(actor, eventId);
-    return noticeMessages(event.noticeMessages);
+    return {
+      ...noticeMessages(event.noticeMessages),
+      registration: event.coordinator.registrationInvite ?? defaultRegistrationInvite,
+    };
   }
 
   async saveMessages(actor: SessionUser, eventId: string, dto: NoticeMessagesDto) {
-    await this.ownedEvent(actor, eventId);
+    const event = await this.ownedEvent(actor, eventId);
+    const registration = dto.registration?.trim();
     const messages = {
+      invitation: dto.invitation?.trim() ?? noticeMessages(event.noticeMessages).invitation,
       payment: dto.payment.trim(),
       training: dto.training.trim(),
       rsvp: dto.rsvp.trim(),
     };
-    if (Object.values(messages).some((message) => !message))
-      throw new BadRequestException("Preencha o texto dos três avisos.");
-    await eventNoticesRepository.updateEventForSaveMessages(this.db, eventId, messages);
-    return messages;
+    if (registration === "" || Object.values(messages).some((message) => !message))
+      throw new BadRequestException("Preencha o texto de todos os modelos.");
+    await eventNoticesRepository.updateEventForSaveMessages(this.db, eventId, messages, registration);
+    return { ...messages, registration: registration ?? event.coordinator.registrationInvite ?? defaultRegistrationInvite };
   }
 
   async updateReminder(actor: SessionUser, eventId: string, dto: EventReminderSettingsDto) {
@@ -103,6 +109,7 @@ export class EventNoticesService {
               return { ...result, reason: "Presença já confirmada." };
             try {
               const text = renderNotice(messages[dto.type], {
+                ...noticeFields(event, member.assignments, member.invitedFunction),
                 nome: member.user.name,
                 evento: event.name,
                 coordenador: event.coordinator.name,

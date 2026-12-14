@@ -1,3 +1,4 @@
+import { registrationInvite } from "../../../shared/registration-invite";
 import { CommonModule } from "@angular/common";
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -6,7 +7,7 @@ import { MatListModule } from "@angular/material/list";
 import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 
-import type { NoticeType, NoticeMessages, TeamMember, NoticeResult } from "../models/operations.model";
+import type { ManualNoticeType, NoticeType, NoticeMessages, TeamMember, NoticeResult } from "../models/operations.model";
 import { NoticesService } from "../services/notices.service";
 
 @Component({
@@ -25,12 +26,14 @@ export class EventNoticesComponent implements OnChanges {
   @Input() trainingLink?: string;
   @Input() savedLeadDays?: number;
   @Output() leadDaysSaved = new EventEmitter<number>();
+  @Output() registrationSaved = new EventEmitter<string>();
   @Output() noticeProcessed = new EventEmitter<void>();
 
   private readonly api = inject(NoticesService);
-  readonly messagePlaceholders = "Use {{nome}}, {{evento}} e {{coordenador}} para inserir o nome da pessoa, do evento e do coordenador responsável.";
+  readonly messagePlaceholders = "Use {{nome}}, {{evento}}, {{coordenador}}, {{funcao}}, {{valorFuncao}} e {{chegadaEquipe}} para inserir o nome da pessoa, o evento, o coordenador, a função, o valor da função e o horário de chegada da equipe.";
+  readonly registrationPlaceholders = "Use {{coordenador}} para o nome e {{formulario}} para o link. Sem esse marcador, o link será acrescentado ao final.";
   type: NoticeType = "payment";
-  sendType: Exclude<NoticeType, "payment"> | "" = "";
+  sendType: ManualNoticeType | "" = "";
   sendAll = false;
   selectedIds = new Set<string>();
   leadDays: number | null = 2;
@@ -88,15 +91,25 @@ export class EventNoticesComponent implements OnChanges {
     );
   }
 
-  preview(messages: NoticeMessages, type: NoticeType) {
+  preview(messages: NoticeMessages, type: NoticeType, sending = false) {
+    const ids = sending ? this.recipientIds : [];
+    const member = ids.length === 1 ? this.members.find(item => item.userId === ids[0]) : undefined;
+    const job = member?.assignments?.[0]?.function ?? member?.invitedFunction;
+    const fallback = member ? "A definir" : undefined;
     const values = {
-      nome: "Nome do participante",
+      nome: member?.user?.name || "Nome do participante",
+      funcao: job?.name || fallback || "[função]",
+      valorFuncao: job?.payAmount == null ? fallback || "[valor da função]"
+        : Number(job.payAmount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+      chegadaEquipe: "[horário de chegada da equipe]",
       evento: this.eventName,
       coordenador: this.coordinatorName || "Nome do coordenador",
     };
+    if (type === "registration") return registrationInvite(messages.registration, values.coordenador, "[link do formulário]");
     const body = messages[type].replace(
-      /{{(nome|evento|coordenador)}}/g, (_, field: keyof typeof values) => values[field],
+      /{{(nome|evento|coordenador|funcao|valorFuncao|chegadaEquipe)}}/g, (_, field: keyof typeof values) => values[field],
     ) ?? "";
+    if (type === "invitation") return `${body}\n\n[link individual do convite]`;
     if (type === "training") return `${body}\n\nLink do treinamento: ${this.trainingLink || "[link do evento]"}`;
     if (type === "rsvp") return `${body}\n\nData da prova: [data do evento]\nResponder: [link de confirmação]`;
     return body;
@@ -109,12 +122,13 @@ export class EventNoticesComponent implements OnChanges {
     this.messagesError = "";
     this.messagesStatus = "";
     if (Object.values(draft).some((message) => !message.trim())) {
-      this.messagesError = "Preencha o texto dos três avisos.";
+      this.messagesError = "Preencha o texto de todos os modelos.";
       return;
     }
     this.savingMessages = true;
     const submitted = { ...draft };
-    this.api.saveMessages(this.eventId, submitted)
+    const registration = submitted.registration !== this.savedMessages?.registration ? submitted.registration : undefined;
+    this.api.saveMessages(this.eventId, { ...submitted, registration })
       .pipe(finalize(() => (this.savingMessages = false)))
       .subscribe({
         next: (messages) => {
@@ -123,7 +137,8 @@ export class EventNoticesComponent implements OnChanges {
           for (const type of Object.keys(messages) as NoticeType[]) {
             if (draft[type] === submitted[type]) draft[type] = messages[type];
           }
-          this.messagesStatus = "Modelos salvos para este evento.";
+          this.registrationSaved.emit(messages.registration);
+          this.messagesStatus = "Modelos salvos.";
         },
         error: (error) => {
           if (this.eventId === eventId) this.messagesError = error.error?.message || "Não foi possível salvar os modelos de avisos.";

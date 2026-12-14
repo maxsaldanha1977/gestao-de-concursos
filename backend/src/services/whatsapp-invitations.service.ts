@@ -105,10 +105,10 @@ export function prepareWhatsAppInvitation(instanceName: string, publicUrl?: stri
     );
   }
 
-  return async (recipient: string, eventName: string, invitationCode: string) => {
+  return async (recipient: string, message: string, invitationCode: string) => {
     const link = new URL(invitationUrl);
     link.hash = new URLSearchParams({ convite: invitationCode }).toString();
-    const text = `Você recebeu um convite para participar de ${eventName}. Para consultar e confirmar sua participação, abra este link:\n\n${link.href}`;
+    const text = `${message}\n\n${link.href}`;
 
     await send(recipient, text);
   };

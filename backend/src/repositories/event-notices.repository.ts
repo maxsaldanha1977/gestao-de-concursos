@@ -1,4 +1,6 @@
+import { noticeAssignments, noticeFunction } from "./notice-assignment";
 import { EventReminderSettingsDto, EventNoticeDto } from "../models/notices.dto";
+import type { EventNoticeType } from "../models/notices.model";
 import { Prisma } from "@prisma/client";
 
 export function findFirstEventForOwnedEvent(
@@ -16,7 +18,9 @@ export function findFirstEventForOwnedEvent(
       onlineTraining: true,
       trainingLink: true,
       noticeMessages: true,
-      coordinator: { select: { name: true, whatsappSenderPhone: true } },
+      scheduleDetails: true,
+      teamArrival: true,
+      coordinator: { select: { name: true, whatsappSenderPhone: true, registrationInvite: true } },
     },
   });
 }
@@ -24,9 +28,19 @@ export function findFirstEventForOwnedEvent(
 export function updateEventForSaveMessages(
   db: Prisma.TransactionClient,
   eventId: string,
-  messages: { payment: string; training: string; rsvp: string },
+  messages: Record<EventNoticeType, string>,
+  registrationInvite?: string,
 ) {
-  return db.event.update({ where: { id: eventId }, data: { noticeMessages: messages } });
+  return db.event.update({
+    where: { id: eventId },
+    data: {
+      noticeMessages: messages,
+      ...(registrationInvite !== undefined && {
+        coordinator: { update: { registrationInvite } },
+      }),
+    },
+    select: { id: true },
+  });
 }
 
 export function updateEventForUpdateReminder(
@@ -57,6 +71,7 @@ export function listParticipationForSend(
       id: true,
       userId: true,
       rsvpConfirmedFor: true,
+      invitedFunction: noticeFunction, assignments: noticeAssignments,
       user: { select: { name: true, phone: true, active: true } },
     },
   });

@@ -1,3 +1,4 @@
+import { defaultRegistrationInvite } from "../models/notices.model";
 import { participantPixDetails } from "../utils/participant";
 import type { SessionUser } from "../models/session.model";
 import { environment } from "../config/environment";
@@ -34,6 +35,7 @@ export class ProfileService {
       Object.assign(select, { phone: true, pixKey: true, pixKeyType: true });
     if (actor.role === "COORDENADOR")
       Object.assign(select, {
+        registrationInvite: true,
         participantRegistrationFormUrl: true,
         participantRegistrationSheetUrl: true,
         participantRegistrationFormEditUrl: true,
@@ -48,6 +50,7 @@ export class ProfileService {
       delete profile.participantGoogleRefreshToken;
       return {
         ...profile,
+        registrationInvite: profile.registrationInvite ?? defaultRegistrationInvite,
         googleFormsConnected,
         googleFormsOAuthAvailable: Boolean(
           environment.GOOGLE_OAUTH_CLIENT_ID &&

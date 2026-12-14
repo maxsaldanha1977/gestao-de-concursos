@@ -1,7 +1,9 @@
 import * as eventInvitationsRepository from "../repositories/event-invitations.repository";
 import { ConfirmEventInvitationDto } from "../models/team.dto";
+import { findFirstJobFunctionForAssign } from "../repositories/event-functions.repository";
+import { noticeFields } from "../utils/notices";
 import { Db } from "../repositories/database.repository";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash } from "node:crypto";
 
 @Injectable()
@@ -20,7 +22,7 @@ export class EventInvitationsService {
       invitation.expiresAt.getTime() <= Date.now()
     )
       throw new NotFoundException("Convite inválido ou expirado.");
-    return { event: invitation.event, confirmed: !!invitation.acceptedAt };
+    return { event: invitation.event, offer: invitation.offer, confirmed: !!invitation.acceptedAt };
   }
 
   async confirm(dto: ConfirmEventInvitationDto) {
@@ -43,7 +45,14 @@ export class EventInvitationsService {
           );
         if (claimed.count) {
           const { eventId, participantId: userId } = invitation;
-          await eventInvitationsRepository.upsertParticipationForConfirm(tx, eventId, userId);
+          const offer = invitation.offer as { functionId: string; funcao: string; valorFuncao: string } | null;
+          if (offer) {
+            const job = await findFirstJobFunctionForAssign(tx, offer, eventId);
+            if (!job || job.name !== offer.funcao ||
+              noticeFields({ date: null }, [{ function: job }]).valorFuncao !== offer.valorFuncao)
+              throw new ConflictException("A função ou o valor mudou. Solicite um novo convite à coordenação.");
+          }
+          await eventInvitationsRepository.upsertParticipationForConfirm(tx, eventId, userId, offer?.functionId);
         } else {
           const alreadyConfirmed = await eventInvitationsRepository.findAcceptedInvitation(
             tx,

@@ -22,13 +22,15 @@ export class RsvpResponseDto extends RsvpTokenDto {
 }
 
 export class NoticeMessagesDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(2000) invitation?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(2000) registration?: string;
   @IsString() @MinLength(1) @MaxLength(2000) payment!: string;
   @IsString() @MinLength(1) @MaxLength(2000) training!: string;
   @IsString() @MinLength(1) @MaxLength(2000) rsvp!: string;
 }
 
 export class EventNoticeDto {
-  @IsIn(["training", "rsvp"]) type!: Exclude<EventNoticeType, "payment">;
+  @IsIn(["training", "rsvp"]) type!: Extract<EventNoticeType, "training" | "rsvp">;
   @IsBoolean() all!: boolean;
   @IsOptional() @IsArray() @IsUUID("all", { each: true }) participantIds?: string[];
 }

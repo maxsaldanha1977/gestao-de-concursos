@@ -1290,7 +1290,7 @@ export abstract class WorkspaceViewModel {
         })
       .subscribe({
         next: (r) => {
-          this.profile = { ...r, ...registrationLinks };
+          this.profile = { registrationInvite: this.profile?.registrationInvite, ...r, ...registrationLinks };
           this.profileDraft = {
             name: r.name,
             phone: this.phoneDigits(r.phone),
