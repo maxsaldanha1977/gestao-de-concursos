@@ -5,3 +5,11 @@ export interface WhatsAppSettings {
   publicUrlReady: boolean;
   publicUrl?: string;
 }
+
+export interface WhatsAppBackup {
+  id: string;
+  category: string;
+  recipient: string;
+  createdAt: string;
+  confirmed: boolean;
+}

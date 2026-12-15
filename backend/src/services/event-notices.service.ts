@@ -94,7 +94,10 @@ export class EventNoticesService {
       throw new BadRequestException("Um ou mais destinatários não fazem parte da equipe.");
     if (!members.length) throw new BadRequestException("Este evento ainda não tem equipe.");
 
-    const sendText = await connectedNoticeSender(actor.sub, event.coordinator.whatsappSenderPhone);
+    const sendText = await connectedNoticeSender(
+      actor.sub, event.coordinator.whatsappSenderPhone, this.db,
+      dto.type === "training" ? "Treinamento" : "Confirmação de presença",
+    );
     const messages = noticeMessages(event.noticeMessages);
     const results: { userId: string; name: string; sent: boolean; reason?: string }[] = [];
     for (let offset = 0; offset < members.length; offset += 8) {

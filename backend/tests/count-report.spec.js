@@ -39,7 +39,7 @@ test("aguarda a última sala antes de conectar ao WhatsApp", async () => {
 test("inclui sala registrada com zero e envia somente totais de todos os andares uma vez por telefone", async () => {
   const db = database(registeredZero, ["11912345678", "+55 11 91234-5678"]);
   expect(await sendCountReport(db, "event")).toEqual({ status: "sent", sent: 1, total: 1, pdf: expect.stringMatching(/^JVBER/) });
-  expect(connectedNoticeSender).toHaveBeenCalledWith("coord", "5511900000000");
+  expect(connectedNoticeSender).toHaveBeenCalledWith("coord", "5511900000000", db, "Relatório de presença");
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith("5511912345678", header + "Presentes: 30\nAusentes: 5\nTransferências: 1\nInclusões: 2");
 });

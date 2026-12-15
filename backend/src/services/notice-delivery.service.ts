@@ -11,13 +11,18 @@ import {
 } from "./whatsapp-invitations.service";
 import { noticeFields, noticeMessages, renderNotice } from "../utils/notices";
 
-export async function connectedNoticeSender(coordinatorId: string, phone: string | null) {
+export async function connectedNoticeSender(
+  coordinatorId: string,
+  phone: string | null,
+  db: Prisma.TransactionClient,
+  category: "Treinamento" | "Confirmação de presença" | "Pagamento" | "Relatório de presença",
+) {
   if (!phone) throw new BadRequestException("Configure o WhatsApp de envio em Meu perfil.");
   const instanceName = coordinatorInstanceName(coordinatorId);
   const instance = await evolutionInstance(instanceName);
   if (instance?.connectionStatus !== "open" || evolutionOwnerNumber(instance.ownerJid) !== phone)
     throw new ServiceUnavailableException("Conecte o número de envio em Meu perfil → WhatsApp.");
-  return prepareWhatsAppTextSender(instanceName);
+  return prepareWhatsAppTextSender({ db, coordinatorId, category }, instanceName);
 }
 
 export async function deliverPaymentNotice(
@@ -37,6 +42,8 @@ export async function deliverPaymentNotice(
     const send = await connectedNoticeSender(
       payment.event.coordinatorId,
       coordinator.whatsappSenderPhone,
+      db,
+      "Pagamento",
     );
     const snapshot = payment.paymentSnapshot as { name: string | null; payAmount: string | null } | null;
     const job = snapshot && { name: snapshot.name || "A definir",

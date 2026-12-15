@@ -23,6 +23,10 @@ export class AuthService {
     };
   }
 
+  downloadRecovery(code: string) {
+    return this.api.downloadRecovery(code);
+  }
+
   changePassword(actor: SessionUser, d: ChangePasswordDto) {
     if (actor.role === "MASTER" || !actor.mustChangePassword)
       throw new ForbiddenException("Use a configuração inicial de credenciais master");

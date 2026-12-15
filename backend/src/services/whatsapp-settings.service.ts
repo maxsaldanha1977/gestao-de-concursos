@@ -1,9 +1,11 @@
+import { findBackup, listBackups } from "../repositories/whatsapp-backup.repository";
 import type { SessionUser } from "../models/session.model";
 import { environment } from "../config/environment";
 import * as whatsappSettingsRepository from "../repositories/whatsapp-settings.repository";
 import { Db } from "../repositories/database.repository";
 import {
   Injectable,
+  NotFoundException,
   ForbiddenException,
   ServiceUnavailableException,
   BadRequestException,
@@ -37,6 +39,24 @@ export class WhatsAppSettingsService {
         "A instância administrativa do WhatsApp ainda não foi configurada.",
       );
     return name;
+  }
+
+  private backupOwner(actor: SessionUser) {
+    if (actor.role === "MASTER") return null;
+    if (actor.role === "COORDENADOR") return actor.sub;
+    throw new ForbiddenException();
+  }
+
+  async backups(actor: SessionUser, page: number) {
+    if (!Number.isInteger(page) || page < 0 || page > 1000000) throw new BadRequestException();
+    const rows = await listBackups(this.db, this.backupOwner(actor), page);
+    return { items: rows.slice(0, 10), hasMore: rows.length > 10 };
+  }
+
+  async download(actor: SessionUser, id: string) {
+    const receipt = await findBackup(this.db, this.backupOwner(actor), id);
+    if (!receipt) throw new NotFoundException("Comprovante não encontrado.");
+    return receipt.pdf;
   }
 
   async status(actor: SessionUser) {

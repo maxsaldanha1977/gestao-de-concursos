@@ -61,4 +61,35 @@
       <p class="muted">O administrador precisa configurar o endereço público antes do envio de convites.</p>
     }
   }
+  <details #history (toggle)="history.open && loadHistory()">
+    <summary>Histórico de envios e PDFs</summary>
+    <p class="muted">{{ master() ? "Os comprovantes de recuperação ocultam a senha e o código de download." : "Os PDFs ocultam os links individuais de convite e presença." }}</p>
+    @if (historyError()) {
+      <p role="alert" class="error">{{ historyError() }}</p>
+    }
+    @if (historyBusy()) {
+      <p role="status">Carregando envios…</p>
+    } @else {
+      @for (item of receipts(); track item.id) {
+        <div class="receipt">
+          <div>
+            <strong>{{ item.category }} · {{ item.recipient }}</strong>
+            <small>{{ item.createdAt | date:"dd/MM/yyyy HH:mm":"-0300" }} (Brasília)</small>
+            <small>{{ item.confirmed ? "Envio confirmado pela API" : "Sem confirmação de envio" }}</small>
+          </div>
+          <button class="secondary-action" type="button" (click)="download(item.id)"
+            [attr.aria-label]="'Baixar PDF de ' + item.category + ' · ' + item.recipient">Baixar PDF</button>
+        </div>
+      } @empty {
+        @if (!historyError()) { <p>Nenhum envio registrado.</p> }
+      }
+    }
+    <div class="whatsapp-settings-actions">
+      <button class="quiet" type="button" [disabled]="historyBusy()" (click)="loadHistory()">Atualizar</button>
+      @if (page() || hasMore()) {
+        <button class="quiet" type="button" [disabled]="historyBusy() || !page()" (click)="loadHistory(page() - 1)">Anterior</button>
+        <button class="quiet" type="button" [disabled]="historyBusy() || !hasMore()" (click)="loadHistory(page() + 1)">Próxima</button>
+      }
+    </div>
+  </details>
 </section>

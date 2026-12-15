@@ -6,3 +6,15 @@
 .whatsapp-pairing { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .whatsapp-pairing img { max-width: 100%; height: auto; border-radius: 8px; background: white; }
 .whatsapp-pairing p { flex: 1 1 190px; }
+summary { cursor: pointer; font-weight: 600; padding-block: 12px; }
+.receipt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-divider);
+  padding-block: 12px;
+}
+.receipt small { display: block; color: var(--color-text-muted); margin-top: 4px; }
+details .whatsapp-settings-actions { margin-top: 10px; }

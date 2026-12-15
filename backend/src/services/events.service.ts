@@ -769,7 +769,7 @@ export class EventsService {
       throw new ServiceUnavailableException(
         "Conecte o número de envio em Meu perfil → WhatsApp antes de convidar.",
       );
-    const send = prepareWhatsAppInvitation(instanceName, master?.whatsappInvitationUrl);
+    const send = prepareWhatsAppInvitation(this.db, actor.sub, master?.whatsappInvitationUrl);
     const code = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(code).digest("hex");
     const now = new Date();

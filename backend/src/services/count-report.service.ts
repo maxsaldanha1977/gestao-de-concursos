@@ -12,13 +12,13 @@ export async function sendCountReport(db: Prisma.TransactionClient, eventId: str
   try {
     const event = await findCountReportData(db, eventId);
     delivered = { ...(event.countReportState?.delivered as Record<string, string>) };
-    return await deliver(event, delivered);
+    return await deliver(db, event, delivered);
   } finally {
     await releaseReport(db, eventId, lockedAt, delivered);
   }
 }
 
-async function deliver(event: Awaited<ReturnType<typeof findCountReportData>>, delivered: Record<string, string>) {
+async function deliver(db: Prisma.TransactionClient, event: Awaited<ReturnType<typeof findCountReportData>>, delivered: Record<string, string>) {
   const rooms = event.venues.flatMap(v => v.floors.flatMap(f => f.spaces));
   const registered = rooms.filter(hasRoomCounts).length;
   if (!rooms.length || registered < rooms.length)
@@ -64,7 +64,7 @@ async function deliver(event: Awaited<ReturnType<typeof findCountReportData>>, d
       "",
       summary,
     ].join("\n");
-    const send = await connectedNoticeSender(event.coordinatorId, event.coordinator.whatsappSenderPhone).catch(() => null);
+    const send = await connectedNoticeSender(event.coordinatorId, event.coordinator.whatsappSenderPhone, db, "Relatório de presença").catch(() => null);
     if (send) {
       await Promise.allSettled(pending.map(async phone => {
         await send(phone, message);

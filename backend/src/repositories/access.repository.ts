@@ -198,3 +198,13 @@ export function findFirstEventForScoped(db: Prisma.TransactionClient, eventId: s
     },
   });
 }
+
+export function findActiveRecovery(db: Prisma.TransactionClient, id: string, hash: string) {
+  return db.user.findFirst({
+    where: {
+      id, active: true, coordinatorRecoveryHash: hash,
+      coordinatorRecoveryExpiresAt: { gt: new Date() },
+    },
+    select: { email: true, phone: true, coordinatorRecoveryExpiresAt: true },
+  });
+}

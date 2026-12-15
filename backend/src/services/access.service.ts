@@ -1,3 +1,5 @@
+import { RecoveryDownloads } from "./recovery-download";
+import { whatsappPdf } from "../utils/whatsapp-pdf";
 import * as accessRepository from "../repositories/access.repository";
 import * as bcrypt from "bcrypt";
 import { Db } from "../repositories/database.repository";
@@ -19,6 +21,7 @@ export class AccessService {
     private db: Db,
     private jwt: JwtService,
   ) {}
+  private readonly downloads = new RecoveryDownloads();
   private readonly recoveryRequests = new Map<string, { count: number; expiresAt: number }>();
 
   requestCoordinatorRecovery(email: string, ip: string): void {
@@ -58,15 +61,29 @@ export class AccessService {
       hash,
     );
     if (!published.count) return;
+    const code = this.downloads.issue(user.id, hash, password);
     try {
-      const send = prepareWhatsAppTextSender();
+      const send = prepareWhatsAppTextSender({ db: this.db, coordinatorId: null, category: "Senha provisória" });
       await send(
         recipient,
-        `Gestão de Concursos\n\nLogin: ${email}\nSenha provisória: ${password}\n\nUse a senha em até 15 minutos. Ao entrar, defina uma nova senha pessoal. Se você não solicitou a recuperação, ignore a mensagem.`,
+        `Gestão de Concursos\n\nLogin: ${email}\nSenha provisória: ${password}\n\nUse a senha em até 15 minutos. Ao entrar, defina uma nova senha pessoal. Se você não solicitou a recuperação, ignore a mensagem.\n\nPara baixar a senha em PDF, escolha “Baixar PDF da senha” na tela de login e cole este código de uso único antes de entrar. Não compartilhe o código.\n${code}`,
       );
     } catch {
+      this.downloads.take(code);
       await accessRepository.cancelRecovery(this.db, user, hash);
     }
+  }
+
+  async downloadRecovery(code: string) {
+    const entry = this.downloads.take(code);
+    const user = entry && await accessRepository.findActiveRecovery(this.db, entry.id, entry.hash);
+    if (!entry || !user?.coordinatorRecoveryExpiresAt)
+      throw new BadRequestException("Código inválido, expirado ou já utilizado.");
+    const expires = user.coordinatorRecoveryExpiresAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    return whatsappPdf({
+      category: "Senha provisória", createdAt: entry.createdAt,
+      recipient: "Final " + user.phone?.slice(-4), confirmed: true,
+    }, `Login: ${user.email}\nSenha provisória: ${entry.password}\n\nVálida até ${expires} (Brasília) ou até o primeiro uso.\nAo entrar, defina uma nova senha pessoal.`, true);
   }
 
   async login(dto: LoginDto) {

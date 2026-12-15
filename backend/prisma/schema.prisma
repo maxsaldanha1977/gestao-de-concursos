@@ -529,3 +529,15 @@ model CountReportState {
   delivered Json     @default("{}")
   lockedAt  DateTime?
 }
+
+model WhatsAppBackup {
+  id            String   @id @default(uuid())
+  coordinatorId String?
+  createdAt     DateTime @default(now())
+  category      String
+  recipient     String
+  confirmed     Boolean
+  pdf           Bytes
+
+  @@index([coordinatorId, createdAt, id])
+}

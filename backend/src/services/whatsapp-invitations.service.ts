@@ -1,3 +1,4 @@
+import { backupAttempt, BackupContext } from "./whatsapp-backup.service";
 import { environment } from "../config/environment";
 import { ServiceUnavailableException } from "@nestjs/common";
 
@@ -70,29 +71,38 @@ export function whatsappInvitationUrl(value?: string | null): URL | null {
 }
 
 export function prepareWhatsAppTextSender(
+  context: BackupContext,
   instanceName = environment.EVOLUTION_INSTANCE_NAME?.trim(),
 ) {
   if (!instanceName)
     throw new ServiceUnavailableException("O envio pelo WhatsApp ainda não foi configurado.");
   const endpoint = `/message/sendText/${encodeURIComponent(instanceName)}`;
   return async (recipient: string, text: string) => {
-    const response = await evolutionRequest(endpoint, "POST", {
-      number: recipient,
-      text,
-      linkPreview: false,
-    });
-    if (response.ok) {
-      const result = (await response.json()) as { key?: { id?: string } };
-      if (result.key?.id) return;
+    let confirmed = false;
+    try {
+      const response = await evolutionRequest(endpoint, "POST", {
+        number: recipient,
+        text,
+        linkPreview: false,
+      });
+      if (response.ok) {
+        const result = (await response.json()) as { key?: { id?: string } };
+        if (result.key?.id) {
+          confirmed = true;
+          return;
+        }
+      }
+      throw new ServiceUnavailableException(
+        "A Evolution API não confirmou o envio. Verifique se o WhatsApp está conectado e tente novamente.",
+      );
+    } finally {
+      await backupAttempt(context, recipient, text, confirmed);
     }
-    throw new ServiceUnavailableException(
-      "A Evolution API não confirmou o envio. Verifique se o WhatsApp está conectado e tente novamente.",
-    );
   };
 }
 
-export function prepareWhatsAppInvitation(instanceName: string, publicUrl?: string | null) {
-  const send = prepareWhatsAppTextSender(instanceName);
+export function prepareWhatsAppInvitation(db: BackupContext["db"], coordinatorId: string, publicUrl?: string | null) {
+  const send = prepareWhatsAppTextSender({ db, coordinatorId, category: "Convite" }, coordinatorInstanceName(coordinatorId));
   const invitationUrl = whatsappInvitationUrl(publicUrl);
   if (!invitationUrl) {
     throw new ServiceUnavailableException(

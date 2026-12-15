@@ -100,7 +100,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
               }
               if (!(await connected.get(instanceName))) return;
               const assistant = event.assistants.find(entry => entry.userId === userId);
-              await prepareWhatsAppTextSender(instanceName)(
+              await prepareWhatsAppTextSender({ db: this.db, coordinatorId: event.coordinatorId, category: "Confirmação de presença" }, instanceName)(
                 recipient,
                 await this.reminderMessage(
                   publicUrl,

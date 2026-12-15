@@ -7,13 +7,15 @@ import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { firstValueFrom, interval } from "rxjs";
 import Swal from "sweetalert2";
 
-import type { WhatsAppSettings } from "../models/whatsapp.model";
+import { DatePipe } from "@angular/common";
+import { downloadPdf } from "../../../shared/download-pdf";
+import type { WhatsAppBackup, WhatsAppSettings } from "../models/whatsapp.model";
 import { WhatsappService } from "../services/whatsapp.service";
 
 @Component({
   selector: "app-whatsapp-settings",
   standalone: true,
-  imports: [InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
+  imports: [DatePipe, InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
   templateUrl: "./whatsapp-settings.component.html",
   styleUrl: "./whatsapp-settings.component.scss",
 })
@@ -42,6 +44,37 @@ export class WhatsAppSettingsComponent implements OnInit {
   });
   private pairingPhone = "";
   private nextQrAt = 0;
+
+  readonly receipts = signal<WhatsAppBackup[]>([]);
+  readonly page = signal(0);
+  readonly hasMore = signal(false);
+  readonly historyBusy = signal(false);
+  readonly historyError = signal("");
+
+  async loadHistory(page = 0) {
+    if (this.historyBusy()) return;
+    this.historyBusy.set(true);
+    this.historyError.set("");
+    try {
+      const result = await firstValueFrom(this.api.backups(page));
+      this.receipts.set(result.items);
+      this.page.set(page);
+      this.hasMore.set(result.hasMore);
+    } catch {
+      this.historyError.set("Não foi possível carregar o histórico.");
+    } finally {
+      this.historyBusy.set(false);
+    }
+  }
+
+  async download(id: string) {
+    this.historyError.set("");
+    try {
+      downloadPdf(await firstValueFrom(this.api.download(id)), "whatsapp-" + id + ".pdf");
+    } catch {
+      this.historyError.set("Não foi possível baixar o PDF. Atualize o histórico e tente novamente.");
+    }
+  }
 
   ngOnInit(): void {
     void this.refresh();

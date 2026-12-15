@@ -1,6 +1,6 @@
 import type { AuthenticatedRequest } from "../models/session.model";
 import { AuthGuard } from "../middlewares/auth.guard";
-import { Controller, UseGuards, Header, Req, Body } from "@nestjs/common";
+import { Controller, UseGuards, Header, Req, Body, Query, Param, StreamableFile } from "@nestjs/common";
 import { WhatsAppSenderDto, WhatsAppInvitationUrlDto } from "../models/whatsapp.dto";
 import { WhatsAppSettingsService } from "../services/whatsapp-settings.service";
 import { whatsAppSettingsRoutes } from "../routes/whatsapp-settings.routes";
@@ -14,6 +14,19 @@ export class WhatsAppSettingsController {
   @Header("Cache-Control", "no-store")
   async status(@Req() r: AuthenticatedRequest) {
     return this.service.status(r.user);
+  }
+
+  @whatsAppSettingsRoutes.backups
+  @Header("Cache-Control", "no-store")
+  backups(@Req() r: AuthenticatedRequest, @Query("page") page = "0") {
+    return this.service.backups(r.user, Number(page));
+  }
+
+  @whatsAppSettingsRoutes.download
+  @Header("Cache-Control", "no-store")
+  async download(@Req() r: AuthenticatedRequest, @Param("id") id: string) {
+    const pdf = await this.service.download(r.user, id);
+    return new StreamableFile(pdf, { type: "application/pdf", disposition: 'attachment; filename="whatsapp.pdf"' });
   }
 
   @whatsAppSettingsRoutes.pair
