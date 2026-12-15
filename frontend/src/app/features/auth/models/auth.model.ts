@@ -3,6 +3,11 @@ export interface Credentials {
   password: string;
 }
 
+export interface CoordinatorSignup extends Credentials {
+  name: string;
+  phone: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   user: {

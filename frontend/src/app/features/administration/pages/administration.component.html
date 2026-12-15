@@ -1,3 +1,6 @@
+@if (app.user?.role === 'MASTER' && (app.activeSection === 'admin' || app.activeSection === 'master-coordinators')) {
+  <app-coordinator-approvals (approved)="app.loadMasterCoordinators()" />
+}
 <mat-card *ngIf="app.activeSection === 'admin' && app.user?.role === 'MASTER'" class="master-whatsapp-card">
   <mat-card-header>
     <mat-card-title><mat-icon aria-hidden="true">chat</mat-icon> WhatsApp</mat-card-title>

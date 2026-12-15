@@ -6,9 +6,13 @@ import {
   UnauthorizedException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
+  HttpException, HttpStatus,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { LoginDto } from "../models/auth.dto";
+import * as registrations from "../repositories/coordinator-registration.repository";
+import { storedRecipient } from "../utils/phone";
+import { CoordinatorRegistrationDto, LoginDto } from "../models/auth.dto";
 import { randomBytes } from "node:crypto";
 import { recoveryValidityMs, consumedRecoveryPrefix } from "../config/recovery.config";
 import { whatsappRecipient, prepareWhatsAppTextSender } from "./whatsapp-invitations.service";
@@ -19,6 +23,38 @@ export class AccessService {
     private db: Db,
     private jwt: JwtService,
   ) {}
+  private readonly registrationAttempts = new Map<string, { count: number; until: number }>();
+
+  async registerCoordinator(ip: string, d: CoordinatorRegistrationDto) {
+    const name = d.name.trim();
+    const email = d.email.trim().toLowerCase();
+    const phone = whatsappRecipient(d.phone);
+    if (name.length < 2 || !phone)
+      throw new BadRequestException("Informe o nome completo e um WhatsApp válido com DDD.");
+    if (!d.password.trim() || Buffer.byteLength(d.password) > 72)
+      throw new BadRequestException("Use uma senha de pelo menos 8 caracteres e até 72 bytes.");
+    const now = Date.now();
+    for (const [key, entry] of this.registrationAttempts)
+      if (entry.until <= now) this.registrationAttempts.delete(key);
+    const entry = this.registrationAttempts.get(ip);
+    if ((entry && entry.count >= 10) || (!entry && this.registrationAttempts.size >= 10000))
+      throw new HttpException("Muitas solicitações. Tente novamente em alguns minutos.", HttpStatus.TOO_MANY_REQUESTS);
+    if (entry) entry.count++;
+    else this.registrationAttempts.set(ip, { count: 1, until: now + 15 * 60_000 });
+
+    const duplicate = "Já existe uma conta ou solicitação para este e-mail.";
+    if (await registrations.existingAccount(this.db, email)) throw new ConflictException(duplicate);
+    try {
+      await registrations.submit(this.db, {
+        name, email, phone: storedRecipient(phone), passwordHash: await bcrypt.hash(d.password, 12),
+      });
+    } catch (error: any) {
+      if (error?.code === "P2002") throw new ConflictException(duplicate);
+      throw error;
+    }
+    return { message: "Seu cadastro aguarda aprovação do administrador master. Após a aprovação, entre com o e-mail e a senha que você definiu." };
+  }
+
   private readonly recoveryRequests = new Map<string, { count: number; expiresAt: number }>();
 
   requestCoordinatorRecovery(email: string, ip: string): void {

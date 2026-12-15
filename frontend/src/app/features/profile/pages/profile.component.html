@@ -1,3 +1,6 @@
+@if (app.user?.role === 'MASTER' ) {
+  <app-coordinator-approvals (approved)="app.loadMasterCoordinators()" />
+}
 <section
   class="detail profile-panel"
   *ngIf="app.profile"

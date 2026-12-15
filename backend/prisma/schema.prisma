@@ -541,3 +541,12 @@ model WhatsAppBackup {
 
   @@index([coordinatorId, createdAt, id])
 }
+
+model CoordinatorRegistration {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}

@@ -1,4 +1,3 @@
-import { storedRecipient } from "../utils/phone";
 import { Prisma } from "@prisma/client";
 import { UpdateCoordinatorDto } from "../models/master.dto";
 export function requireUserForUpdateMasterCredentials(
@@ -45,25 +44,24 @@ export function createAuditLogForUpdateMasterCredentials(
 
 export function createUserForCreateCoordinator(
   db: Prisma.TransactionClient,
-  email: string,
-  name: string,
-  recipient: string,
-  initialPasswordHash: string,
+  request: { email: string; name: string; phone: string; passwordHash: string },
   vipAccess: boolean,
   fee: number,
 ) {
   return db.user.create({
     data: {
-      email,
-      name,
-      phone: storedRecipient(recipient),
-      passwordHash: initialPasswordHash,
+      email: request.email,
+      name: request.name,
+      phone: request.phone,
+      passwordHash: request.passwordHash,
       role: "COORDENADOR",
-      mustChangePassword: true,
+      mustChangePassword: false,
       monthlyFee: vipAccess ? null : fee,
       vipAccess,
       vipGrantedAt: vipAccess ? new Date() : null,
     },
+    select: { id: true, name: true, email: true, phone: true, active: true, monthlyFee: true,
+      vipAccess: true, vipGrantedAt: true, createdAt: true },
   });
 }
 

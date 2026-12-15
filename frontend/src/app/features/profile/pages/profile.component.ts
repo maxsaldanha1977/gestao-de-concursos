@@ -1,4 +1,5 @@
 
+import { CoordinatorApprovalsComponent } from "../../administration/components/coordinator-approvals.component";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ProfileService } from "../services/profile.service";
@@ -20,6 +21,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   standalone: true,
   imports: [
     InputMaskDirective,
+    CoordinatorApprovalsComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,

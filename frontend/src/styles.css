@@ -574,6 +574,9 @@ input:focus {
   margin-bottom: 0;
 }
 @media (max-width: 760px) {
+  .login:has(app-coordinator-registration) .intro {
+    display: none;
+  }
   .login {
     grid-template-columns: 1fr;
     min-height: calc(100dvh - 76px);

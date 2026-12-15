@@ -5,6 +5,7 @@ import { Controller, Body, HttpCode, Req, UseGuards, SetMetadata } from "@nestjs
 import {
   LoginDto,
   CoordinatorRecoveryDto,
+  CoordinatorRegistrationDto,
   ChangePasswordDto,
   MasterSetupDto,
 } from "../models/auth.dto";
@@ -16,6 +17,12 @@ export class AuthController {
 
   @authRoutes.login login(@Body() d: LoginDto) {
     return this.service.login(d);
+  }
+
+  @authRoutes.registerCoordinator
+  @HttpCode(202)
+  registerCoordinator(@Req() r: { ip: string }, @Body() d: CoordinatorRegistrationDto) {
+    return this.service.registerCoordinator(r.ip, d);
   }
 
   @authRoutes.forgotPassword

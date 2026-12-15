@@ -4,6 +4,7 @@ import { Injectable, ForbiddenException } from "@nestjs/common";
 import {
   LoginDto,
   CoordinatorRecoveryDto,
+  CoordinatorRegistrationDto,
   ChangePasswordDto,
   MasterSetupDto,
 } from "../models/auth.dto";
@@ -14,6 +15,10 @@ export class AuthService {
 
   login(d: LoginDto) {
     return this.api.login(d);
+  }
+
+  registerCoordinator(ip: string, d: CoordinatorRegistrationDto) {
+    return this.api.registerCoordinator(ip, d);
   }
 
   forgotPassword(ip: string, d: CoordinatorRecoveryDto) {

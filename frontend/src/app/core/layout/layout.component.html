@@ -55,6 +55,10 @@
         Acesso reservado para coordenadores, assistentes da coordenação e master.
       </p>
     </div>
+    @if (registeringCoordinator) {
+      <app-coordinator-registration [initialEmail]="email"
+        (back)="email = $event; registeringCoordinator = false" />
+    } @else {
     <form (ngSubmit)="login()">
       <h2>Entrar</h2>
       <label
@@ -74,8 +78,11 @@
           required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
       <button class="primary">Acessar painel</button>
       <button class="text-button recovery-action" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
+      <button class="text-button recovery-action" type="button"
+        (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Cadastrar-me como coordenador</button>
       <p class="error" *ngIf="error" role="alert">{{ error }}</p>
     </form>
+    }
   </section>
 
   <section class="login" *ngIf="token && forcePasswordChange">
@@ -308,18 +315,6 @@
           matTooltipPosition="above"
         >
           <mat-icon>person_add</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          class="action-icon-button add-icon-action"
-          type="button"
-          *ngIf="user?.role === 'MASTER' && activeSection === 'master-coordinators'"
-          (click)="createCoordinator()"
-          aria-label="Cadastrar coordenador"
-          matTooltip="Cadastrar coordenador"
-          matTooltipPosition="above"
-        >
-          <mat-icon aria-hidden="true">person_add</mat-icon>
         </button>
         <button mat-icon-button type="button" class="action-icon-button add-icon-action"
           *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted && activeSection === 'board-members'"

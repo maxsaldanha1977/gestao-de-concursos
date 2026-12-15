@@ -1,3 +1,4 @@
+import { CoordinatorApprovalsComponent } from "../components/coordinator-approvals.component";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
@@ -20,6 +21,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   standalone: true,
   imports: [
     InputMaskDirective,
+    CoordinatorApprovalsComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,

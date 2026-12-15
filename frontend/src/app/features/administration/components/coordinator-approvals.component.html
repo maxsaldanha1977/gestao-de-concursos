@@ -1,0 +1,29 @@
+<section class="detail" aria-label="Solicitações de coordenadores">
+  <div class="heading">
+    <h2>Cadastros pendentes de coordenadores ({{ requests().length }})</h2>
+    <button type="button" class="quiet" (click)="refresh()" [disabled]="busy()">Atualizar</button>
+  </div>
+  @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+  @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+  @if (busy()) { <p role="status">Aguarde…</p> }
+  @for (request of requests(); track request.id) {
+    <article>
+      <div class="person">
+        <strong>{{ request.name }}</strong>
+        <span>{{ request.email }}</span>
+        <span>WhatsApp {{ request.phone }}</span>
+        <small>Solicitado em {{ request.createdAt | date:"dd/MM/yyyy HH:mm" }}</small>
+      </div>
+      <label>Mensalidade em R$ (0 para VIP)
+        <input type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal"
+          [(ngModel)]="fees[request.id]" [disabled]="busy()" placeholder="Informe o valor" />
+      </label>
+      <div class="actions">
+        <button type="button" class="primary" [disabled]="busy()" (click)="decide(request, true)">Aprovar</button>
+        <button type="button" class="cancel-action" [disabled]="busy()" (click)="decide(request, false)">Recusar</button>
+      </div>
+    </article>
+  } @empty {
+    @if (!busy() && !error()) { <p class="muted">Nenhum cadastro aguarda aprovação.</p> }
+  }
+</section>

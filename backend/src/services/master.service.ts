@@ -2,6 +2,7 @@ import { hasFinancialHistory } from "../repositories/event-history.repository";
 import { storedRecipient } from "../utils/phone";
 import type { SessionUser } from "../models/session.model";
 import * as bcrypt from "bcrypt";
+import * as registrations from "../repositories/coordinator-registration.repository";
 import * as masterRepository from "../repositories/master.repository";
 import { CreateCoordinatorDto, UpdateCoordinatorDto } from "../models/master.dto";
 import { Db } from "../repositories/database.repository";
@@ -77,78 +78,52 @@ export class MasterService {
     };
   }
 
+  registrations(actor: SessionUser) {
+    this.ensure(actor);
+    return registrations.pending(this.db);
+  }
+
+  private async claimRegistration(tx: Prisma.TransactionClient, id: string) {
+    try {
+      return await registrations.claim(tx, id);
+    } catch (error: any) {
+      if (error?.code === "P2025") throw new NotFoundException("Solicitação já processada ou inexistente.");
+      throw error;
+    }
+  }
+
+  async rejectRegistration(actor: SessionUser, id: string) {
+    this.ensure(actor);
+    return this.db.$transaction(async tx => {
+      await this.claimRegistration(tx, id);
+      await registrations.logRejection(tx, actor.sub, id);
+      return { rejected: true };
+    });
+  }
+
   async createCoordinator(actor: SessionUser, d: CreateCoordinatorDto) {
     this.ensure(actor);
-    const email = d.email.trim().toLowerCase();
-    const name = d.name.trim();
-    const recipient = whatsappRecipient(d.phone);
-    if (!recipient)
-      throw new BadRequestException("Informe um WhatsApp válido com DDD ou código do país.");
-    const fee = Number(d.monthlyFee);
-    if (name.length < 2) throw new BadRequestException("Informe o nome completo do coordenador");
-    if (
-      !Number.isFinite(fee) ||
-      fee < 0 ||
-      fee > 99999999.99 ||
-      Math.abs(fee * 100 - Math.round(fee * 100)) > 1e-7
-    )
-      throw new BadRequestException(
-        "Informe uma mensalidade válida com até duas casas decimais; use 0 para conceder o plano VIP",
-      );
+    const fee = d.monthlyFee;
     const vipAccess = fee === 0;
-    const initialPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
-    let coordinator: any;
     try {
-      coordinator = await this.db.$transaction(async (tx) => {
-        const user = await masterRepository.createUserForCreateCoordinator(
-          tx,
-          email,
-          name,
-          recipient,
-          initialPasswordHash,
-          vipAccess,
-          fee,
-        );
+      return await this.db.$transaction(async tx => {
+        const request = await this.claimRegistration(tx, d.registrationId);
+        const coordinator = await masterRepository.createUserForCreateCoordinator(tx, request, vipAccess, fee);
         if (!vipAccess) {
           const start = new Date();
           start.setUTCDate(1);
           start.setUTCHours(0, 0, 0, 0);
           const end = new Date(start);
           end.setUTCMonth(end.getUTCMonth() + 1);
-          await masterRepository.createSubscriptionInvoiceForCreateCoordinator(
-            tx,
-            user,
-            start,
-            end,
-            fee,
-          );
+          await masterRepository.createSubscriptionInvoiceForCreateCoordinator(tx, coordinator, start, end, fee);
         }
-        return user;
+        await masterRepository.createAuditLogForCreateCoordinator(tx, actor.sub, coordinator, vipAccess, fee);
+        return { coordinator };
       });
-    } catch (e: any) {
-      if (e?.code === "P2002") throw new ConflictException("Este e-mail já está cadastrado");
-      throw e;
+    } catch (error: any) {
+      if (error?.code === "P2002") throw new ConflictException("Este e-mail já está cadastrado.");
+      throw error;
     }
-    await masterRepository.createAuditLogForCreateCoordinator(
-      this.db,
-      actor.sub,
-      coordinator,
-      vipAccess,
-      fee,
-    );
-    return {
-      coordinator: {
-        id: coordinator.id,
-        name: coordinator.name,
-        email: coordinator.email,
-        phone: coordinator.phone,
-        active: coordinator.active,
-        monthlyFee: coordinator.monthlyFee,
-        vipAccess: coordinator.vipAccess,
-        vipGrantedAt: coordinator.vipGrantedAt,
-        createdAt: coordinator.createdAt,
-      },
-    };
   }
 
   async coordinators(actor: SessionUser) {

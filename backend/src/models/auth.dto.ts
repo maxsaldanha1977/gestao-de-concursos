@@ -1,5 +1,12 @@
 import { IsEmail, MaxLength, MinLength, IsOptional, IsString } from "class-validator";
 
+export class CoordinatorRegistrationDto {
+  @IsString() @MinLength(2) @MaxLength(120) name!: string;
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MaxLength(30) phone!: string;
+  @IsString() @MinLength(8) @MaxLength(72) password!: string;
+}
+
 export class CoordinatorRecoveryDto {
   @IsEmail() @MaxLength(254) email!: string;
 }

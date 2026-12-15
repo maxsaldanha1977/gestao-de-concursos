@@ -1,3 +1,4 @@
+import { CoordinatorRegistrationComponent } from "../../features/auth/components/coordinator-registration.component";
 import { Component, OnInit } from "@angular/core";
 import { RouterOutlet } from "@angular/router";
 import { WorkspaceViewModel } from "./workspace.viewmodel";
@@ -16,6 +17,7 @@ import { EventInvitationComponent } from "../../features/invitations/pages/event
   providers: [{ provide: WorkspaceViewModel, useExisting: LayoutComponent }],
   imports: [
     RouterOutlet,
+    CoordinatorRegistrationComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -30,6 +32,8 @@ import { EventInvitationComponent } from "../../features/invitations/pages/event
   templateUrl: "./layout.component.html",
 })
 export class LayoutComponent extends WorkspaceViewModel implements OnInit {
+  registeringCoordinator = false;
+
   ngOnInit() {
     this.openCurrentPage();
   }

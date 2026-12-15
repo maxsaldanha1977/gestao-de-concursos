@@ -1,5 +1,7 @@
 import {
   IsEmail,
+  IsUUID,
+  Max,
   IsString,
   MaxLength,
   MinLength,
@@ -11,10 +13,8 @@ import {
 import { Type } from "class-transformer";
 
 export class CreateCoordinatorDto {
-  @IsEmail() email!: string;
-  @IsString() @MaxLength(30) phone!: string;
-  @IsString() @MinLength(2) name!: string;
-  @Type(() => Number) @IsNumber() @Min(0) monthlyFee!: number;
+  @IsUUID() registrationId!: string;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99999999.99) monthlyFee!: number;
 }
 
 export class UpdateCoordinatorDto {

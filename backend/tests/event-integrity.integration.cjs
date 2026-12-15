@@ -195,3 +195,47 @@ test("exclusão de dados preserva totais e remove vínculos só do coordenador s
   assert.equal(await auth.findAssistantAccess(db, person.id), null);
   assert.ok(await db.user.findUnique({ where: { id: person.id } }));
 });
+
+test("cadastro de coordenador fica pendente até aprovação e usa a senha original", async () => {
+  const { JwtService } = require("@nestjs/jwt");
+  const signup = new AccessService(db, new JwtService({ secret: randomUUID() }));
+  const master = new MasterService(db, {});
+  const admin = { role: "MASTER", sub: (await user("MASTER")).id };
+  const coordinator = { role: "COORDENADOR", sub: (await user("COORDENADOR")).id };
+  const dto = { name: "Ana Teste", email: randomUUID() + "@example.invalid", phone: "21999998888", password: randomUUID() };
+  await signup.registerCoordinator("local", dto);
+  await assert.rejects(signup.login(dto), /Credenciais/);
+  await assert.rejects(signup.registerCoordinator("local", { ...dto, email: dto.email.toUpperCase() }), /Já existe/);
+  assert.throws(() => master.registrations(coordinator), /master/);
+  const pending = (await master.registrations(admin)).find(row => row.email === dto.email);
+  assert.ok(pending);
+  assert.equal("passwordHash" in pending, false);
+  const approval = { registrationId: pending.id, monthlyFee: 45.50 };
+  await assert.rejects(master.createCoordinator(coordinator, approval), /master/);
+  const decisions = await Promise.allSettled([master.createCoordinator(admin, approval), master.createCoordinator(admin, approval)]);
+  assert.equal(decisions.filter(result => result.status === "fulfilled").length, 1);
+  const approved = decisions.find(result => result.status === "fulfilled").value.coordinator;
+  assert.equal("passwordHash" in approved, false);
+  assert.equal(approved.vipAccess, false);
+  assert.equal(await db.subscriptionInvoice.count({ where: { coordinatorId: approved.id, paidAt: null } }), 1);
+  assert.equal(await db.coordinatorRegistration.count({ where: { email: dto.email } }), 0);
+  const session = await signup.login(dto);
+  assert.equal(session.user.mustChangePassword, false);
+  assert.equal(session.user.role, "COORDENADOR");
+  await assert.rejects(signup.registerCoordinator("local", dto), /Já existe/);
+});
+
+test("recusa libera novo pedido e aprovação VIP não cria cobrança", async () => {
+  const master = new MasterService(db, {});
+  const admin = { role: "MASTER", sub: (await user("MASTER")).id };
+  const dto = { name: "João Teste", email: randomUUID() + "@example.invalid", phone: "21999998888", password: randomUUID() };
+  const pending = async () => (await master.registrations(admin)).find(row => row.email === dto.email);
+  await access.registerCoordinator("local", dto);
+  await master.rejectRegistration(admin, (await pending()).id);
+  assert.equal(await pending(), undefined);
+  assert.equal(await db.user.findUnique({ where: { email: dto.email } }), null);
+  await access.registerCoordinator("local", dto);
+  const result = await master.createCoordinator(admin, { registrationId: (await pending()).id, monthlyFee: 0 });
+  assert.equal(result.coordinator.vipAccess, true);
+  assert.equal(await db.subscriptionInvoice.count({ where: { coordinatorId: result.coordinator.id } }), 0);
+});

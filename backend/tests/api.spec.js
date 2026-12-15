@@ -188,3 +188,16 @@ test("a leitura dos eventos mantém atalhos antigos e recalcula os passos autom�
   expect(event.coordinationSteps[2]).toMatchObject({ action: "checklist", checked: true, result: "1 de 1 materiais conferidos." });
   expect(event.mailbags).toBeUndefined();
 });
+
+test("cadastro recusa senha curta e a fila de aprovação exige sessão master", async () => {
+  const path = origin + "/api/v1/";
+  const response = await fetch(path + "auth/coordinator-registrations", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Teste", email: "teste@example.org", phone: "21999998888", password: "curta" }),
+  });
+  expect(response.status).toBe(400);
+  const pending = path + "master/coordinator-registrations";
+  expect((await fetch(pending)).status).toBe(401);
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  expect((await fetch(pending, { headers: { Authorization: "Bearer " + token } })).status).toBe(403);
+});

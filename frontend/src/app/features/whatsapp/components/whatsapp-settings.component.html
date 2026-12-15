@@ -13,7 +13,7 @@
       <p>WhatsApp pessoal: {{ formatValue(config.personalPhone || "", 'PHONE') || "Não informado" }}</p>
     }
     @if (master()) {
-      <p>Este número envia senhas provisórias a coordenadores e responsáveis da banca.</p>
+      <p>Este número envia senhas provisórias para recuperação de acesso de coordenadores e responsáveis da banca.</p>
     } @else {
       <p>Use um número exclusivo para enviar convites. Seu WhatsApp pessoal permanece como contato da conta.</p>
     }

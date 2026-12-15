@@ -18,6 +18,14 @@ export class MasterController {
     return this.service.updateMasterCredentials(r.user, d);
   }
 
+  @masterRoutes.registrations registrations(@Req() r: AuthenticatedRequest) {
+    return this.service.registrations(r.user);
+  }
+
+  @masterRoutes.rejectRegistration rejectRegistration(@Req() r: AuthenticatedRequest, @Param("id") id: string) {
+    return this.service.rejectRegistration(r.user, id);
+  }
+
   @masterRoutes.createCoordinator async createCoordinator(
     @Req() r: AuthenticatedRequest,
     @Body() d: CreateCoordinatorDto,

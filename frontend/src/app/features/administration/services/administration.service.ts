@@ -1,3 +1,4 @@
+import type { CoordinatorRegistration } from "../models/coordinator-registration";
 import { Injectable, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { environment } from "../../../../environments/environment";
@@ -15,8 +16,16 @@ export class AdministrationService {
     return this.http.get<any[]>(`${environment.apiUrl}/master/logs`, authenticated());
   }
 
-  createCoordinator(body: unknown) {
-    return this.http.post<any>(`${environment.apiUrl}/master/coordinators`, body, authenticated());
+  pendingCoordinators() {
+    return this.http.get<CoordinatorRegistration[]>(`${environment.apiUrl}/master/coordinator-registrations`, authenticated());
+  }
+
+  approveCoordinator(registrationId: string, monthlyFee: number) {
+    return this.http.post(`${environment.apiUrl}/master/coordinators`, { registrationId, monthlyFee }, authenticated());
+  }
+
+  rejectCoordinator(id: string) {
+    return this.http.delete(`${environment.apiUrl}/master/coordinator-registrations/${id}`, authenticated());
   }
 
   editCoordinator(coordinatorId: string, body: unknown) {

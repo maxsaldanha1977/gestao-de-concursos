@@ -1245,22 +1245,6 @@ export abstract class WorkspaceViewModel {
       },
     });
   }
-  async createCoordinator() {
-    const values = await this.formPopup("Cadastrar coordenador", [
-      { name: "name", label: "Nome completo", required: true },
-      { name: "email", label: "E-mail de acesso", type: "email", required: true },
-      { name: "phone", label: "WhatsApp", type: "tel", maxlength: 30, placeholder: "(21) 99999-9999", required: true },
-      { name: "monthlyFee", label: "Mensalidade (R$; informe 0 para plano VIP)", type: "number", min: 0, step: 0.01, required: true },
-    ]);
-    if (!values) return;
-    this.administrationApi.createCoordinator({ ...values, monthlyFee: Number(values.monthlyFee) }).subscribe({
-      next: (result) => {
-        this.loadMasterCoordinators();
-        this.successAlert("Coordenador cadastrado", `Oriente ${result.coordinator.name} a usar “Esqueci minha senha” na tela de login para receber a senha provisória pelo WhatsApp.`);
-      },
-      error: (e) => this.showError(e, "Não foi possível cadastrar o coordenador."),
-    });
-  }
   phoneDigits(value: string | null | undefined): string {
     return String(value || "").replace(/\D/g, "");
   }
