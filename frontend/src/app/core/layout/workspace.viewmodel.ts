@@ -910,6 +910,7 @@ export abstract class WorkspaceViewModel {
   async forgotPassword(): Promise<void> {
     const result = await Swal.fire<{ message: string }>({
       title: "Recuperar acesso",
+      customClass: { popup: "recovery-popup" },
       text: "Informe o e-mail de login. A senha provisória será enviada ao WhatsApp cadastrado.",
       input: "email",
       inputLabel: "E-mail de acesso",

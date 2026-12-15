@@ -2060,6 +2060,46 @@ mat-list.function-catalog-list {
 .mailbag-card + .mailbag-card {
   margin-top: 24px;
 }
+.swal2-popup.recovery-popup {
+  box-sizing: border-box;
+  width: min(30rem, 100%);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(16px, 5vw, 28px);
+}
+.recovery-popup .swal2-title {
+  padding: 0;
+  font-size: clamp(1.25rem, 5vw, 1.625rem);
+}
+.recovery-popup .swal2-html-container {
+  padding: 12px 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.recovery-popup .swal2-input-label {
+  justify-content: flex-start;
+  margin: 16px 0 0;
+}
+.recovery-popup .swal2-input {
+  margin: 6px 0 0;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.recovery-popup .swal2-actions {
+  width: 100%;
+  gap: 10px;
+  margin: 20px 0 0;
+}
+.recovery-popup .swal2-styled {
+  margin: 0;
+  min-height: 44px;
+}
+@media (max-width: 420px) {
+  .recovery-popup .swal2-styled {
+    width: 100%;
+  }
+}
 .swal-form-popup {
   width: min(560px, calc(100vw - 24px)) !important;
   max-width: calc(100vw - 24px) !important;
