@@ -199,7 +199,6 @@ export abstract class WorkspaceViewModel {
   editingBuildingName = "";
   editingFloorId: string | null = null;
   editingFloorName = "";
-  editingFloorCode = "";
   editingSpaceId: string | null = null;
   editingSpaceName = "";
   editingSpaceType = "SALA";

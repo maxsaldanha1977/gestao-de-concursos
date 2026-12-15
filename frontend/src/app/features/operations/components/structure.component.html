@@ -197,7 +197,6 @@
                         <mat-icon aria-hidden="true">layers</mat-icon>
                         <div class="structure-info-copy">
                           <span class="hierarchy-name">{{ floor.name }}</span>
-                          <small *ngIf="floor.code">Código · {{ floor.code }}</small>
                           <small class="structure-allocation-summary">{{ floorAllocationSummary(floor) }}</small>
                         </div>
                       </mat-panel-title>
@@ -266,11 +265,6 @@
                         name="edit-floor-name-{{ floor.id }}"
                         [(ngModel)]="app.editingFloorName"
                         required /></label
-                    ><label
-                      >Código<input
-                        name="edit-floor-code-{{ floor.id }}"
-                        [(ngModel)]="app.editingFloorCode"
-                        placeholder="Ex.: A01" /></label
                     ><mat-card-actions
                       align="end"
                       class="location-form-actions"

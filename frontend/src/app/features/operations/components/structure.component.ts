@@ -515,13 +515,6 @@ export class StructureComponent {
           unique: true,
           existingValues: (building.floors || []).map((floor: any) => floor.name),
         },
-        {
-          name: "code",
-          label: "Código do pavimento",
-          placeholder: "Ex.: A01",
-          unique: true,
-          existingValues: (building.floors || []).map((floor: any) => floor.code),
-        },
       ],
     );
     if (!values) return;
@@ -529,7 +522,7 @@ export class StructureComponent {
       values,
       "andares / pavimentos",
       (row) =>
-        this.operationsApi.addFloor(eventId, building.id, { name: row.name, code: row.code || undefined }),
+        this.operationsApi.addFloor(eventId, building.id, { name: row.name }),
       (floor) => {
         building.floors = [
           ...(building.floors || []),
@@ -547,19 +540,17 @@ export class StructureComponent {
   editFloor(floor: any) {
     this.app.editingFloorId = floor.id;
     this.app.editingFloorName = floor.name;
-    this.app.editingFloorCode = floor.code || "";
   }
 
   cancelEditFloor() {
     this.app.editingFloorId = null;
     this.app.editingFloorName = "";
-    this.app.editingFloorCode = "";
   }
 
   saveFloor(building: any, floor: any) {
     this.operationsApi.saveFloor(this.app.selected.id, building.id, floor.id, {
           name: this.app.editingFloorName.trim(),
-          code: this.app.editingFloorCode.trim() || undefined,
+          code: floor.code,
         })
       .subscribe({
         next: (r) => {
