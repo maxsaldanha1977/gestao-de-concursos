@@ -12,10 +12,6 @@ export class AuthService {
     return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/forgot-password`, body);
   }
 
-  downloadRecovery(code: string) {
-    return this.http.post(`${environment.apiUrl}/auth/recovery-pdf`, { code }, { responseType: "blob" });
-  }
-
   login(body: Credentials) {
     return this.http.post<AuthResponse>(`${environment.apiUrl}/auth/login`, body);
   }

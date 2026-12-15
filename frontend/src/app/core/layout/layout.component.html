@@ -74,7 +74,6 @@
           required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
       <button class="primary">Acessar painel</button>
       <button class="text-button recovery-action" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
-      <button class="text-button recovery-action" type="button" (click)="downloadRecovery()">Baixar PDF da senha</button>
       <p class="error" *ngIf="error" role="alert">{{ error }}</p>
     </form>
   </section>

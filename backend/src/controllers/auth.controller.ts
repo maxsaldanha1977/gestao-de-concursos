@@ -1,10 +1,9 @@
 import type { AuthenticatedRequest } from "../models/session.model";
 import { AuthGuard } from "../middlewares/auth.guard";
 import { AuthService } from "../services/auth.service";
-import { Header, StreamableFile, Controller, Body, HttpCode, Req, UseGuards, SetMetadata } from "@nestjs/common";
+import { Controller, Body, HttpCode, Req, UseGuards, SetMetadata } from "@nestjs/common";
 import {
   LoginDto,
-  RecoveryDownloadDto,
   CoordinatorRecoveryDto,
   ChangePasswordDto,
   MasterSetupDto,
@@ -23,14 +22,6 @@ export class AuthController {
   @HttpCode(202)
   forgotPassword(@Req() r: { ip: string }, @Body() d: CoordinatorRecoveryDto) {
     return this.service.forgotPassword(r.ip, d);
-  }
-
-  @authRoutes.downloadRecovery
-  @HttpCode(200)
-  @Header("Cache-Control", "no-store")
-  async downloadRecovery(@Body() body: RecoveryDownloadDto) {
-    const pdf = await this.service.downloadRecovery(body.code);
-    return new StreamableFile(pdf, { type: "application/pdf", disposition: 'attachment; filename="senha-provisoria.pdf"' });
   }
 
   @authRoutes.changePassword @UseGuards(AuthGuard) @SetMetadata("boardAccess", true) changePassword(

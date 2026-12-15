@@ -71,7 +71,7 @@ export function whatsappInvitationUrl(value?: string | null): URL | null {
 }
 
 export function prepareWhatsAppTextSender(
-  context: BackupContext,
+  context: BackupContext | null,
   instanceName = environment.EVOLUTION_INSTANCE_NAME?.trim(),
 ) {
   if (!instanceName)
@@ -96,7 +96,7 @@ export function prepareWhatsAppTextSender(
         "A Evolution API não confirmou o envio. Verifique se o WhatsApp está conectado e tente novamente.",
       );
     } finally {
-      await backupAttempt(context, recipient, text, confirmed);
+      if (context) await backupAttempt(context, recipient, text, confirmed);
     }
   };
 }

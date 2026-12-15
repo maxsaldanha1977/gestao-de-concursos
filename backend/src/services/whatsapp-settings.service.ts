@@ -42,7 +42,6 @@ export class WhatsAppSettingsService {
   }
 
   private backupOwner(actor: SessionUser) {
-    if (actor.role === "MASTER") return null;
     if (actor.role === "COORDENADOR") return actor.sub;
     throw new ForbiddenException();
   }

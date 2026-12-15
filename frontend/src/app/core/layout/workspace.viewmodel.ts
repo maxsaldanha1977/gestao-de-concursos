@@ -12,7 +12,6 @@ import { BoardAccount, BoardEventReport } from "../../features/board-report/mode
 import { EventsService } from "../../features/events/services/events.service";
 import { OperationsService } from "../../features/operations/services/operations.service";
 import { PaymentsService } from "../../features/payments/services/payments.service";
-import { downloadPdf } from "../../shared/download-pdf";
 import { AuthService } from "../../features/auth/services/auth.service";
 import { DashboardService } from "../../features/dashboard/services/dashboard.service";
 import { ProfileService } from "../../features/profile/services/profile.service";
@@ -908,36 +907,6 @@ export abstract class WorkspaceViewModel {
     this.activeSection = "events";
     this.showCreate = true;
   }
-  async downloadRecovery() {
-    await Swal.fire({
-      title: "Baixar PDF da senha",
-      text: "Cole o código recebido no WhatsApp antes de entrar. Ele permite um único download em até 15 minutos. O arquivo contém a senha provisória. Não o compartilhe.",
-      input: "password",
-      inputLabel: "Código de download",
-      inputAttributes: { autocomplete: "off", maxlength: "60" },
-      confirmButtonText: "Baixar PDF",
-      cancelButtonText: "Cancelar",
-      showCancelButton: true,
-      showLoaderOnConfirm: true,
-      allowOutsideClick: () => !Swal.isLoading(),
-      preConfirm: async (value: string) => {
-        const code = value.trim();
-        if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
-          Swal.showValidationMessage("Cole o código de download completo.");
-          return false;
-        }
-        try {
-          const file = await firstValueFrom(this.authApi.downloadRecovery(code));
-          downloadPdf(file, "senha-provisoria.pdf");
-          return true;
-        } catch {
-          Swal.showValidationMessage("Não foi possível baixar. Verifique a conexão e se o código ainda é válido e não foi utilizado.");
-          return false;
-        }
-      },
-    });
-  }
-
   async forgotPassword(): Promise<void> {
     const result = await Swal.fire<{ message: string }>({
       title: "Recuperar acesso",
@@ -968,7 +937,7 @@ export abstract class WorkspaceViewModel {
     await Swal.fire({
       icon: "info",
       title: "Solicitação registrada",
-      text: result.value.message + " Para obter o PDF, use o código da mensagem em “Baixar PDF da senha” antes de entrar.",
+      text: result.value.message,
       confirmButtonText: "Entendi",
     });
   }
