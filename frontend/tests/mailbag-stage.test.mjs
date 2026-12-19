@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mailbagStage } from "../src/app/features/operations/models/mailbag-stage.ts";
+
+const bag = (labelId, sent) => ({
+  id: labelId, labelId, checks: [
+    ...(sent ? [{ stage: "FECHAMENTO", volumeCode: sent }] : []),
+    { stage: "ABERTURA", volumeCode: labelId },
+  ],
+});
+
+test("cinco recebimentos e quatro envios geram listas independentes por código", () => {
+  const bags = [bag("005/005", "001/004"), bag("002/005"), bag("001/005", "004/004"),
+    bag("003/005", "002/004"), bag("004/005", "003/004")];
+  const receipt = mailbagStage(bags, "ABERTURA");
+  const dispatch = mailbagStage(bags, "FECHAMENTO");
+  assert.equal(receipt.entries.length, 5);
+  assert.equal(receipt.complete, true);
+  assert.deepEqual(dispatch.entries.map(e => e.code), ["001/004", "002/004", "003/004", "004/004"]);
+  assert.equal(dispatch.entries[0].bag.labelId, "005/005");
+  assert.equal(dispatch.complete, true);
+  assert.deepEqual(dispatch.available, []);
+});
+
+test("envio em andamento oferece apenas sacolas disponíveis e separa as correções", () => {
+  const bags = [bag("001/002", "001/002"), bag("002/002")];
+  bags[0].checks.push({ stage: "FECHAMENTO", id: "anterior" });
+  const dispatch = mailbagStage(bags, "FECHAMENTO");
+  assert.deepEqual(dispatch.available, [bags[1]]);
+  assert.equal(dispatch.entries.length, 1);
+  assert.equal(dispatch.entries[0].previous[0].id, "anterior");
+  assert.deepEqual(mailbagStage(bags, "ABERTURA").entries[0].previous, []);
+  assert.equal(mailbagStage([bags[1]], "FECHAMENTO").entries.length, 0);
+});

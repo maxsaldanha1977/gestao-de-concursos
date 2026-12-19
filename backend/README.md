@@ -59,3 +59,7 @@ Após compilar, rode `node --test tests/event-integrity.integration.cjs` com `TE
 Aplique a [migração de volumes](prisma/migrations/20261219010000_mailbag_volumes/migration.sql) antes de atualizar a API. O histórico antigo conserva a foto original e usa o número de malotes cadastrados como total de uma etapa já iniciada.
 
 Nos POSTs de recebimento (`/events/:id/mailbags`) e envio (`/events/:id/mailbags/:bagId/close-check`), envie `labelId` no formato `NNN/TTT` da etapa, com 1 ≤ NNN ≤ TTT ≤ 999, `sealStatus`, `photoData` (etiqueta), `sealPhotoData` (lacre) como imagens distintas em data URL base64 e `visualConfirmed: true`. Informe `observation` quando o estado do lacre divergir. O envio aceita `occurrence` e seu total não pode superar o recebido. O GET mantém a etiqueta de entrada em `labelId` e retorna o código de cada conferência em `checks[].volumeCode`. A correção preserva o código e quaisquer fotos omitidas.
+
+### Reinício de malotes
+
+Aplique a [migração de arquivamento](prisma/migrations/20261219020000_mailbag_restart/migration.sql). O contrato de reinício está em [Malotes](../docs/malotes.md).

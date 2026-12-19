@@ -2068,16 +2068,6 @@ mat-list.function-catalog-list {
     margin-left: 0;
   }
 }
-.mailbag-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-divider);
-  border-radius: 12px;
-  padding: 16px;
-  margin: 12px 0;
-}
-.mailbag-card + .mailbag-card {
-  margin-top: 24px;
-}
 .swal2-popup.recovery-popup {
   box-sizing: border-box;
   width: min(30rem, 100%);
@@ -2381,96 +2371,6 @@ mat-list.function-catalog-list {
     padding: 0 2px 4px;
   }
 }
-.mailbag-card-header,
-.mailbag-process-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.mailbag-card-header {
-  justify-content: space-between;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--color-divider);
-}
-.mailbag-card-header h4,
-.mailbag-process-header h5 {
-  margin: 4px 0;
-}
-.mailbag-link-label,
-.mailbag-step {
-  color: var(--color-text-muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.mailbag-shared-id {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--color-selected);
-  color: var(--color-action);
-  font-size: 12px;
-  font-weight: 700;
-}
-.mailbag-process-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding-top: 14px;
-}
-.mailbag-process {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--color-divider);
-  border-radius: 10px;
-  background: var(--color-surface-subtle);
-}
-.dispatch-process {
-  border-color: var(--color-info-border);
-  background: var(--color-info-surface);
-}
-.mailbag-process-header {
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.mailbag-process-header > div:not(.mailbag-process-actions) {
-  flex: 1 1 140px;
-}
-.mailbag-process-header .mailbag-process-actions {
-  margin-inline-start: auto;
-  max-width: 100%;
-}
-.mailbag-process-header h5 {
-  font-size: 14px;
-}
-.mailbag-process-header p,
-.mailbag-check-detail p {
-  margin: 4px 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-.mailbag-process-status {
-  padding: 5px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.mailbag-process-status.done {
-  background: var(--color-selected);
-  color: var(--color-action);
-}
-.mailbag-process-status.pending {
-  background: var(--color-warning-surface);
-  color: var(--color-warning);
-}
-.mailbag-process-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.mailbag-dispatch-form,
 .mailbag-edit-form {
   padding-top: 12px;
   border-top: 1px solid var(--color-divider);
@@ -2478,15 +2378,6 @@ mat-list.function-catalog-list {
 .mailbag-edit-form h5 {
   grid-column: 1 / -1;
   margin: 0;
-}
-@media (max-width: 760px) {
-  .mailbag-process-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.mailbag-card h4,
-.mailbag-panel h4 {
-  margin: 6px 0 12px;
 }
 .bag-photo {
   display: block;
@@ -3149,16 +3040,6 @@ canvas {
   justify-content: flex-end;
   gap: 8px;
 }
-.mailbag-card-header,
-.mailbag-process-header {
-  height: auto;
-  min-height: 0;
-  padding: 0 0 12px;
-  background: transparent;
-}
-.mailbag-process-header {
-  padding: 0;
-}
 .participant-list,
 .checklist,
 .space-list,
@@ -3195,9 +3076,7 @@ canvas {
   .app-layout .content {
     padding: clamp(20px, 3vw, 32px) clamp(16px, 3vw, 28px);
   }
-  .mailbag-process-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
 }
 
 @media (max-width: 640px) {
@@ -3316,29 +3195,6 @@ canvas {
   }
   .participant-credentials-actions button {
     white-space: normal;
-  }
-  .mailbag-card-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .mailbag-card-header h4 {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .mailbag-shared-id {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  .mailbag-process-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .mailbag-process-status {
-    white-space: normal;
-  }
-  .mailbag-process {
-    padding: 12px;
   }
   .mat-card-actions {
     flex-wrap: wrap;

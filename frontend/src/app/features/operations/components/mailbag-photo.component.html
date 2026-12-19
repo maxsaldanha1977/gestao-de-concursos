@@ -1,0 +1,21 @@
+<fieldset [class.invalid]="required() && !value()" [attr.aria-busy]="reading()">
+  <legend>{{ label() }} @if (required()) { <span aria-hidden="true">*</span> }</legend>
+  @if (value()) {
+    <img [src]="value()" [alt]="label()" />
+  }
+  <div class="actions">
+    <button mat-stroked-button type="button" [disabled]="reading()" (click)="camera.click()">
+      <mat-icon>photo_camera</mat-icon>{{ value() ? 'Refazer foto' : 'Tirar foto' }}
+    </button>
+    <button mat-button type="button" [disabled]="reading()" (click)="gallery.click()">
+      <mat-icon>photo_library</mat-icon>Galeria
+    </button>
+  </div>
+  <input hidden #camera type="file" accept="image/*" capture="environment" (change)="select(camera)" />
+  <input hidden #gallery type="file" accept="image/*" (change)="select(gallery)" />
+  @if (error()) {
+    <small role="alert">{{ error() }}</small>
+  } @else {
+    <small role="status">{{ reading() ? 'Carregando foto…' : value() ? 'Foto anexada' : required() ? 'Obrigatória · Até 7 MB' : 'Opcional · Até 7 MB' }}</small>
+  }
+</fieldset>

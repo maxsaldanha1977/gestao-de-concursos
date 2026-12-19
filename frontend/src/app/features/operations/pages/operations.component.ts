@@ -1,3 +1,7 @@
+import { MatTabsModule } from "@angular/material/tabs";
+import { MatMenuModule } from "@angular/material/menu";
+import { mailbagStage } from "../models/mailbag-stage";
+import { MailbagPhotoComponent } from "../components/mailbag-photo.component";
 import { MatDialog } from "@angular/material/dialog";
 import { MailbagDialogComponent } from "../components/mailbag-dialog.component";
 import type { StepAction } from "../models/coordination";
@@ -5,7 +9,7 @@ import { CoordinationComponent } from "../components/coordination.component";
 import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
-import { AfterViewInit, Component, inject, ViewChild } from "@angular/core";
+import { AfterViewInit, Component, viewChildren, inject, ViewChild } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -22,10 +26,12 @@ import { StructureComponent } from "../components/structure.component";
 @Component({
   selector: "app-operations",
   standalone: true,
-  imports: [
+  imports: [MailbagPhotoComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,
+    MatTabsModule,
+    MatMenuModule,
     MatIconModule,
     MatCardModule,
     MatTooltipModule,
@@ -79,17 +85,11 @@ export class OperationsComponent implements AfterViewInit {
       return;
     }
     if (action === "receipt" || action === "dispatch") {
-      if (action === "receipt" && event.operationStatus === "EM_ANDAMENTO" && event.mailbags && !this.bagProgress("ABERTURA").complete) {
-        this.openMailbagPopup();
-        return;
-      }
+      this.mailbagTab = action === "dispatch" ? 1 : 0;
       this.app.navigateToCrud("mailbags");
-      if (action === "dispatch" && event.operationStatus === "EM_ANDAMENTO") {
-        setTimeout(() => {
-          if (this.app.selected?.id !== event.id) return;
-          document.querySelector("#crud-mailbags .register-dispatch")
-            ?.scrollIntoView({ behavior: "smooth", block: "center" });
-        }, 350);
+      if (action === "receipt" && event.operationStatus === "EM_ANDAMENTO" &&
+          event.mailbags && !mailbagStage(event.mailbags, "ABERTURA").complete) {
+        this.openMailbagPopup();
       }
       return;
     }
@@ -159,18 +159,10 @@ export class OperationsComponent implements AfterViewInit {
       });
   }
 
-  readBagPhoto(event: any, target: any, field = "photoData") {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
-    if (file.size > 7 * 1024 * 1024) {
-      this.app.showError(null, "A foto deve ter no máximo 7 MB.");
-      event.target.value = "";
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => (target[field] = String(reader.result || ""));
-    reader.onerror = () => this.app.showError(null, "Não foi possível ler a foto.");
-    reader.readAsDataURL(file);
+  private readonly photoInputs = viewChildren(MailbagPhotoComponent);
+
+  get readingPhoto() {
+    return this.photoInputs().some(photo => photo.reading());
   }
 
   editMailbagCheck(check: any) {
@@ -232,6 +224,7 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   saveMailbagCheck(bag: any, check: any) {
+    if (this.readingPhoto) return;
     this.operationsApi.saveMailbagCheck(this.app.selected.id, bag.id, check.id, this.app.mailbagCheckDraft)
       .subscribe({
         next: () => {
@@ -247,19 +240,14 @@ export class OperationsComponent implements AfterViewInit {
       });
   }
 
-  bagProgress(stage: string) {
-    const bags: any[] = this.app.selected?.mailbags || [];
-    const checks = bags.map(bag => this.getMailbagCheck(bag, stage)).filter(Boolean);
-    const code = checks.find(check => check.volumeCode)?.volumeCode;
-    const total = code ? Number(code.split("/")[1]) : checks.length ? bags.length : 0;
-    return { checks, total, complete: total > 0 && checks.length === total };
-  }
+  mailbagTab = 0;
+  readonly mailbagStage = mailbagStage;
 
   private readonly dialog = inject(MatDialog);
 
   openMailbagPopup(bag?: { id: string; labelId: string }) {
     const eventId = this.app.selected.id;
-    const stage = this.bagProgress(bag ? "FECHAMENTO" : "ABERTURA");
+    const stage = mailbagStage(this.app.selected.mailbags || [], bag ? "FECHAMENTO" : "ABERTURA");
     if (stage.complete) return;
     const ref = this.dialog.open(MailbagDialogComponent, {
       width: "680px", maxWidth: "calc(100vw - 24px)", maxHeight: "calc(100dvh - 24px)",
@@ -267,14 +255,73 @@ export class OperationsComponent implements AfterViewInit {
         eventId, bagId: bag?.id, receivedCode: bag?.labelId,
         openingStatus: bag ? this.getMailbagCheck(bag, "ABERTURA")?.sealStatus : undefined,
         total: stage.total, max: bag ? this.app.selected.mailbags.length : 999,
-        used: stage.checks.map(check => check.volumeCode),
+        used: stage.entries.map(entry => entry.code),
       },
     });
     ref.afterClosed().subscribe(code => {
       if (!code || this.app.selected?.id !== eventId) return;
+      this.mailbagTab = bag ? 1 : 0;
       this.app.refreshSelectedEvent();
       this.app.successAlert(bag ? "Envio registrado" : "Recebimento registrado", `Sacola ${code} registrada.`);
     });
+  }
+
+  restarting = false;
+  historyLoading = false;
+  historyEventId?: string;
+  archivedBags: any[] = [];
+
+  toggleArchivedBags() {
+    const id = this.app.selected.id;
+    this.archivedBags = [];
+    if (this.historyEventId === id) {
+      this.historyEventId = undefined;
+      return;
+    }
+    this.historyLoading = true;
+    this.operationsApi.loadMailbags(id, true).pipe(finalize(() => this.historyLoading = false))
+      .subscribe({
+        next: bags => {
+          if (this.app.selected?.id !== id) return;
+          this.historyEventId = id;
+          this.archivedBags = bags;
+        },
+        error: e => this.app.showError(e, "Não foi possível consultar o histórico."),
+      });
+  }
+
+  async restartMailbags(stage: "ABERTURA" | "FECHAMENTO") {
+    if (this.restarting) return;
+    const event = this.app.selected;
+    const checkIds = event.mailbags.flatMap((bag: any) => bag.checks
+      .filter((check: any) => check.stage === stage).map((check: any) => check.id));
+    const receipt = stage === "ABERTURA";
+    const name = receipt ? "recebimento" : "envio";
+    const result = await Swal.fire({
+      title: `Reiniciar ${name}?`,
+      text: `Todas as conferências de ${name} e suas fotos ficarão no histórico. ` +
+        (receipt ? "Você poderá informar novamente a quantidade recebida."
+          : "O recebimento será mantido. Você poderá informar novamente a quantidade a devolver."),
+      icon: "warning", showCancelButton: true, focusCancel: true,
+      confirmButtonText: `Reiniciar ${name}`, cancelButtonText: "Cancelar",
+    });
+    if (!result.isConfirmed || this.app.selected?.id !== event.id) return;
+    this.restarting = true;
+    this.operationsApi.restartMailbags(event.id, stage, checkIds)
+      .pipe(finalize(() => this.restarting = false))
+      .subscribe({
+        next: () => {
+          if (this.app.selected?.id !== event.id) return;
+          this.cancelEditMailbagCheck();
+          this.historyEventId = undefined;
+          this.archivedBags = [];
+          this.app.selected.mailbags = undefined;
+          this.app.refreshSelectedEvent();
+          this.app.successAlert(receipt ? "Recebimento reiniciado" : "Envio reiniciado",
+            "As conferências anteriores estão no histórico de reinícios.");
+        },
+        error: e => this.app.showError(e, `Não foi possível reiniciar o ${name}.`),
+      });
   }
 
   finishEventOperation() {

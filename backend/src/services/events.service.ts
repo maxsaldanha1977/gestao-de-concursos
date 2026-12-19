@@ -1491,15 +1491,34 @@ export class EventsService {
     return eventsRepository.updateEventForReopenEvent(this.db, id);
   }
 
-  async getMailbags(actor: SessionUser, id: string) {
+  async getMailbags(actor: SessionUser, id: string, archived = false) {
     await this.api.scoped(actor, id);
-    const bags = await mailbagsRepository.listMailbagForGetMailbags(this.db, id);
+    const bags = await mailbagsRepository.listMailbagForGetMailbags(this.db, id, archived);
     const ids = new Set(bags.flatMap(bag => bag.checks.map(check => check.userId)));
     const authors = await mailbagsRepository.listCheckAuthors(this.db, ids);
     const names = new Map(authors.map(author => [author.id, author.name]));
     return bags.map(bag => ({
       ...bag, checks: bag.checks.map(check => ({ ...check, authorName: names.get(check.userId) })),
     }));
+  }
+
+  async restartMailbags(actor: SessionUser, id: string, stage: string, checkIds: string[]) {
+    await this.api.scoped(actor, id);
+    if (stage !== "ABERTURA" && stage !== "FECHAMENTO")
+      throw new BadRequestException("Etapa de malotes inválida.");
+    return this.db.$transaction(async tx => {
+      const event = await mailbagsRepository.lockOperation(tx, id);
+      if (event.operationStatus !== "EM_ANDAMENTO")
+        throw new BadRequestException("A operação precisa estar em andamento.");
+      const checks = event.mailbags.flatMap(bag => bag.checks);
+      if (stage === "ABERTURA" && checks.some(c => c.stage === "FECHAMENTO"))
+        throw new ConflictException("Reinicie o envio antes de reiniciar o recebimento.");
+      const current = checks.filter(c => c.stage === stage);
+      const expected = new Set(Array.isArray(checkIds) ? checkIds : []);
+      if (!current.length || current.length !== expected.size || current.some(c => !expected.has(c.id)))
+        throw new ConflictException("As conferências mudaram. Atualize a página antes de reiniciar.");
+      return mailbagsRepository.archiveChecks(tx, id, stage, actor.sub);
+    });
   }
 
   async updateMailbagCheck(actor: SessionUser, id: string, bagId: string, checkId: string, b: any) {
@@ -1548,6 +1567,7 @@ export class EventsService {
     const reason = String(b.correctionReason || "").trim();
     if (!reason) throw new BadRequestException("Informe a justificativa da correção.");
     return this.db.$transaction(async tx => {
+      await mailbagsRepository.lockEvent(tx, id);
       const latest = await mailbagsRepository.lockLatestCheck(tx, bag, check);
       if (latest?.id !== check.id) throw new ConflictException("Conferência já corrigida. Atualize o malote.");
       return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(

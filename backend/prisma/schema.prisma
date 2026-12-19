@@ -504,6 +504,8 @@ model Mailbag {
 }
 
 model MailbagCheck {
+  archivedAt      DateTime?
+  archivedBy      String?
   volumeCode      String?
   sealPhotoData   String?
   replacesId String?

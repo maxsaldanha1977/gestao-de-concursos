@@ -38,13 +38,9 @@
           <input matInput [formControl]="occurrence" placeholder="Opcional" />
         </mat-form-field>
       }
-      @for (photo of photos; track photo; let i = $index) {
-        <div class="photo">
-          <label [for]="'bag-photo-' + i">{{ photo.label }} <span aria-hidden="true">*</span></label>
-          <input #file type="file" accept="image/*" required [id]="'bag-photo-' + i"
-            [attr.aria-invalid]="photo.file.invalid" (change)="selectPhoto(i, file)" />
-          @if (photo.error) { <small role="alert">{{ photo.error }}</small> }
-        </div>
+      @for (photo of photos; track photo) {
+        <app-mailbag-photo [label]="photo.label" [required]="true" [value]="photo.data.value"
+          (valueChange)="photo.data.setValue($event); error.set('')" />
       }
       <mat-checkbox class="wide" required [formControl]="confirmed" [class.empty]="confirmed.invalid">
         Confirmei visualmente a etiqueta e o lacre <span aria-hidden="true">*</span>

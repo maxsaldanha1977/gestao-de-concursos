@@ -59,6 +59,7 @@ export const eventsRoutes = {
   openEvent: Post(":id/open"),
   reopenEvent: Post(":id/reopen"),
   getMailbags: Get(":id/mailbags"),
+  restartMailbags: Post(":id/mailbags/restart/:stage"),
   updateMailbagCheck: Put(":id/mailbags/:bagId/checks/:checkId"),
   addMailbag: Post(":id/mailbags"),
   closeMailbagCheck: Post(":id/mailbags/:bagId/close-check"),

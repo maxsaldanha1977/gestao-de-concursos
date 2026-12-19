@@ -44,9 +44,11 @@ No fim do roteiro, **Modelo SEPLAG/RJ → Usar modelo SEPLAG/RJ** importa os pas
 
 Em **Checklist de materiais**, informe a descrição e a quantidade inteira de cada material. O indicador de materiais conferidos é independente do progresso do roteiro. Os quantitativos de candidatos do Mapa do local aparecem no roteiro, na etapa de início da prova.
 
-Em **Malotes**, informe o total recebido ao iniciar a primeira conferência. Selecione o código da etiqueta (por exemplo, `001/005`), selecione o estado do lacre, anexe uma foto da etiqueta e outra do lacre e confirme a verificação visual. Repita para cada sacola, em qualquer ordem. O primeiro registro salvo fixa a quantidade da etapa.
+Em **Malotes**, informe o total recebido ao iniciar a primeira conferência. Selecione o código da etiqueta (por exemplo, `001/005`), selecione o estado do lacre, anexe uma foto da etiqueta e outra do lacre e confirme a verificação visual. Em cada campo de foto, escolha **Tirar foto** para usar a câmera do celular ou **Galeria** para selecionar uma imagem de até 7 MB. Confira a prévia antes de registrar. Use **Refazer foto** se precisar de outra captura. Repita para cada sacola, em qualquer ordem. O primeiro registro salvo fixa a quantidade da etapa.
 
-Após concluir o recebimento, escolha **Registrar envio** na sacola que será devolvida como volume externo. Informe o total de volumes externos e selecione o código de saída. Se das cinco sacolas recebidas uma voltar vazia dentro de outra, registre quatro envios, de `001/004` a `004/004`. A sacola restante aparece como **Sem envio individual**. Uma ocorrência não dispensa as fotos.
+Após concluir o recebimento, abra a aba **Envio**, clique em **Registrar envio** e escolha a sacola que será devolvida como volume externo. Informe o total de volumes externos e selecione o código de saída. Se das cinco sacolas recebidas uma voltar vazia dentro de outra, registre quatro envios, de `001/004` a `004/004`. A aba **Recebimento** mostra as cinco entradas e a aba **Envio** mostra apenas as quatro saídas. Uma ocorrência não dispensa as fotos.
+
+Durante a operação, **Reiniciar envio** arquiva todas as conferências de saída e libera uma nova quantidade a devolver, mantendo o recebimento. **Reiniciar recebimento** arquiva todas as conferências de entrada e permite informar novamente a quantidade recebida. Se já houver envios, reinicie primeiro o envio. Cada ação pede confirmação e vale para o conjunto inteiro. Consulte as fotos e versões anteriores em **Histórico de reinícios**.
 
 Marcar uma tarefa no roteiro não registra lacres, fotos ou ocorrências nem finaliza o evento. Consulte o [contrato de inclusão das etapas](docs/coordenacao.openapi.yaml).
 

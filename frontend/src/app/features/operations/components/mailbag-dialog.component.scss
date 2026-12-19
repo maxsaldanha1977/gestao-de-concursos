@@ -13,24 +13,11 @@ mat-dialog-content { container-type: inline-size; }
   padding-block: 8px;
 }
 .wide { grid-column: 1 / -1; }
-mat-form-field, .photo { min-width: 0; width: 100%; }
+mat-form-field { min-width: 0; width: 100%; }
 mat-form-field input.mat-mdc-input-element { border: 0; padding: 0; }
 span[aria-hidden], [role="alert"] { color: var(--color-danger); font-weight: 700; }
-.photo label { display: block; margin: 0 0 6px; font-weight: 500; }
-.photo input[type="file"] {
-  display: block;
-  padding: 9px;
-  border-radius: 4px;
-  min-height: 48px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.photo input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 mat-checkbox { border: 1px solid transparent; border-radius: 4px; padding: 4px; }
-.photo input[aria-invalid="true"], mat-checkbox.empty { border-color: var(--color-danger); }
+mat-checkbox.empty { border-color: var(--color-danger); }
 mat-dialog-actions { flex-wrap: wrap; gap: 8px; }
 @container (max-width: 490px) {
   .fields { grid-template-columns: minmax(0, 1fr); gap: 16px; }

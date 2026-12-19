@@ -60,6 +60,7 @@
 ["POST","events/:id/open","AuthGuard",false,null],
 ["POST","events/:id/reopen","AuthGuard",false,null],
 ["GET","events/:id/mailbags","AuthGuard",false,null],
+["POST","events/:id/mailbags/restart/:stage","AuthGuard",false,null],
 ["PUT","events/:id/mailbags/:bagId/checks/:checkId","AuthGuard",false,null],
 ["POST","events/:id/mailbags","AuthGuard",false,null],
 ["POST","events/:id/mailbags/:bagId/close-check","AuthGuard",false,null],

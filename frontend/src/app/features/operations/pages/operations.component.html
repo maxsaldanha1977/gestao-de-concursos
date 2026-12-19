@@ -178,8 +178,8 @@
     (expandedChange)="app.expandedPanels.mailbags = $event"
     *ngIf="app.canManageSelectedEvent"
     >
-    @let receipt = bagProgress('ABERTURA');
-    @let dispatch = bagProgress('FECHAMENTO');
+    @let receipt = mailbagStage(app.selected.mailbags || [], 'ABERTURA');
+    @let dispatch = mailbagStage(app.selected.mailbags || [], 'FECHAMENTO');
     <div ngProjectAs="mat-expansion-panel-header" class="record-header">
       <mat-expansion-panel-header>
         <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title>
@@ -223,120 +223,124 @@
         </button>
       </div>
     </div>
-    @if (receipt.total) {
-      <p><strong>Recebimento</strong> {{ receipt.checks.length }} de {{ receipt.total }} ·
-        <strong>Envio</strong> {{ dispatch.total ? dispatch.checks.length + ' de ' + dispatch.total : 'Não iniciado' }}</p>
-      @if (receipt.complete && !dispatch.complete) {
-        <p>Escolha abaixo a sacola que será devolvida como volume externo.</p>
-      }
+    <div class="mailbag-restarts">
+      <button mat-button type="button" (click)="toggleArchivedBags()" [disabled]="historyLoading">
+        <mat-icon>history</mat-icon>
+        {{ historyLoading ? 'Carregando…' : historyEventId === app.selected.id ? 'Ocultar histórico' : 'Histórico de reinícios' }}
+      </button>
+    </div>
+    @if (historyEventId === app.selected.id) {
+      <section aria-label="Histórico de reinícios" class="restart-history">
+        @for (previous of archivedBags; track previous.id) {
+          @for (check of previous.checks; track check.id) {
+            <button type="button" mat-button (click)="viewMailbagCheck(previous, check)">
+              {{ check.stage === 'ABERTURA' ? 'Recebimento' : 'Envio' }} {{ check.volumeCode || previous.labelId }}
+              · Arquivado em {{ formatBrazilianDateTime(check.archivedAt) }}
+              · {{ formatBrazilianDateTime(check.createdAt) }} {{ check.correctionReason ? '(correção)' : '' }}
+            </button>
+          }
+        } @empty { <p>Nenhuma conferência arquivada.</p> }
+      </section>
     }
-    <article class="mailbag-card" *ngFor="let bag of app.selected.mailbags">
-      <header class="mailbag-card-header">
-        <div>
-          <span class="mailbag-link-label">RECEBIMENTO · ETIQUETA {{ bag.labelId }}</span>
-          <h4>Histórico da operação deste malote</h4>
-        </div>
-        <span class="mailbag-shared-id" *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as sent">Envio {{ sent.volumeCode || bag.labelId }}</span>
-      </header>
-      @if (bag.checks.length > (hasClosingCheck(bag) ? 2 : 1)) {
-        <details>
-          <summary>Consultar versões anteriores</summary>
-          @for (version of bag.checks; track version.id) {
-            @if (getMailbagCheck(bag, version.stage)?.id !== version.id) {
-              <button type="button" class="quiet" (click)="viewMailbagCheck(bag, version)">
-                {{ version.stage === 'ABERTURA' ? 'Recebimento' : 'Envio' }} · {{ formatBrazilianDateTime(version.createdAt) }}
+    <mat-tab-group [(selectedIndex)]="mailbagTab" animationDuration="0ms" class="mailbag-tabs">
+      @for (group of [receipt, dispatch]; track group.stage) {
+        @let receiving = group.stage === 'ABERTURA';
+        <mat-tab [label]="receiving ? 'Recebimento' : 'Envio'">
+          <div class="stage-toolbar">
+            <strong>{{ receiving ? 'Recebimentos' : 'Envios' }} · {{ group.entries.length }}{{ group.total ? ' de ' + group.total : '' }}</strong>
+            @if (app.selected.operationStatus === 'EM_ANDAMENTO') {
+              @if (receiving && !receipt.complete) {
+                <button mat-flat-button type="button" [disabled]="!app.selected.mailbags || restarting" (click)="openMailbagPopup()">
+                  <mat-icon>move_to_inbox</mat-icon>Registrar recebimento
+                </button>
+              } @else if (!receiving && receipt.complete && !dispatch.complete) {
+                <button mat-flat-button type="button" [matMenuTriggerFor]="volumes" [disabled]="restarting">
+                  <mat-icon>outbox</mat-icon>Registrar envio
+                </button>
+                <mat-menu #volumes="matMenu">
+                  @for (available of dispatch.available; track available.id) {
+                    <button mat-menu-item (click)="openMailbagPopup(available)">Sacola {{ available.labelId }}</button>
+                  }
+                </mat-menu>
+              }
+              <button mat-stroked-button type="button" (click)="restartMailbags(group.stage)"
+                [disabled]="restarting || !group.total || (receiving && !!dispatch.total)">
+                <mat-icon>restart_alt</mat-icon>Reiniciar {{ receiving ? 'recebimento' : 'envio' }}
               </button>
             }
+          </div>
+          @if (app.selected.operationStatus === 'EM_ANDAMENTO') {
+            @if (receiving && dispatch.total) {
+              <p class="muted">Para reiniciar o recebimento, reinicie primeiro o envio na aba Envio.</p>
+            } @else if (!receiving && !receipt.complete) {
+              <p class="muted">Conclua o recebimento para registrar os envios.</p>
+            } @else if (!receiving && !dispatch.complete) {
+              <p class="muted">Em Registrar envio, escolha a etiqueta da sacola que será devolvida como volume externo.</p>
+            }
           }
-        </details>
+          @for (entry of group.entries; track entry.check.id) {
+            @let bag = entry.bag;
+            @let c = entry.check;
+            <mat-expansion-panel class="stage-record">
+              <mat-expansion-panel-header>
+                <mat-panel-title>Sacola {{ entry.code }}</mat-panel-title>
+                <mat-panel-description>
+                  @if (!receiving) { Recebida como {{ bag.labelId }} · }
+                  {{ c.createdAt | date: "dd/MM/yyyy HH:mm" }}
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              @if (app.editingMailbagCheckId !== c.id) {
+                <div class="stage-actions">
+                  <button mat-button type="button" (click)="viewMailbagCheck(bag, c)">Visualizar {{ receiving ? 'recebimento' : 'envio' }}</button>
+                  @if (!receiving || app.selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)) {
+                    <button mat-button type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
+                  }
+                </div>
+                <p class="mobile-origin">
+                  @if (!receiving) { Recebida como {{ bag.labelId }} · }
+                  {{ formatBrazilianDateTime(c.createdAt) }}
+                </p>
+                <p><strong>Estado do lacre:</strong> {{ c.sealStatus }}</p>
+                @if (c.updatedAt) { <p>Atualizado em {{ formatBrazilianDateTime(c.updatedAt) }}</p> }
+                @if (c.observation) { <p><strong>Observação:</strong> {{ c.observation }}</p> }
+                @if (c.occurrence) { <p><strong>Ocorrência:</strong> {{ c.occurrence }}</p> }
+                <div class="stage-photos">
+                  @if (c.photoData) { <img class="bag-photo" [src]="c.photoData" [alt]="c.volumeCode ? 'Foto da etiqueta' : 'Foto original'" /> }
+                  @if (c.sealPhotoData) { <img class="bag-photo" [src]="c.sealPhotoData" alt="Foto do lacre" /> }
+                </div>
+              }
+              <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
+                <h5>Editar {{ receiving ? 'recebimento' : 'envio' }}</h5>
+                <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
+                <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
+                @if (!receiving) {
+                  <label>Ocorrência<input name="occurrence-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.occurrence" /></label>
+                }
+                <label>Justificativa da correção<input name="reason-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.correctionReason" required /></label>
+                <app-mailbag-photo label="Foto da etiqueta" [(value)]="app.mailbagCheckDraft.photoData" />
+                <app-mailbag-photo *ngIf="c.volumeCode" label="Foto do lacre" [(value)]="app.mailbagCheckDraft.sealPhotoData" />
+                <mat-slide-toggle class="check-label" name="edit-open-visual-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.visualConfirmed">Confirmei visualmente a etiqueta e o lacre</mat-slide-toggle>
+                <button class="primary save-action" type="submit" [disabled]="readingPhoto">Salvar {{ receiving ? 'recebimento' : 'envio' }}</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
+              </form>
+              @if (entry.previous.length) {
+                <details>
+                  <summary>Consultar versões anteriores</summary>
+                  @for (version of entry.previous; track version.id) {
+                    <button mat-button type="button" (click)="viewMailbagCheck(bag, version)">
+                      {{ formatBrazilianDateTime(version.createdAt) }}
+                    </button>
+                  }
+                </details>
+              }
+            </mat-expansion-panel>
+          } @empty {
+            @if (receiving || app.selected.operationStatus !== 'EM_ANDAMENTO') {
+              <p class="muted">{{ receiving ? 'Nenhum recebimento registrado.' : 'Nenhum envio registrado.' }}</p>
+            }
+          }
+        </mat-tab>
       }
-      <div class="mailbag-process-grid">
-        <section class="mailbag-process">
-          <header class="mailbag-process-header">
-            <span class="mailbag-step">ETAPA 1</span>
-            <div>
-              <h5>Recebimento das provas</h5>
-              <p>Chegada do malote ao local da operação</p>
-            </div>
-            <span class="mailbag-process-status done" *ngIf="getMailbagCheck(bag, 'ABERTURA')">Recebido</span>
-            <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
-              <div class="mailbag-process-actions" *ngIf="app.editingMailbagCheckId !== c.id">
-                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar recebimento</button>
-                <button class="secondary-action" type="button" *ngIf="app.selected.operationStatus === 'ENCERRADO' || hasClosingCheck(bag)" (click)="editMailbagCheck(c)">Editar conferência</button>
-              </div>
-            </ng-container>
-          </header>
-          <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
-            <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
-              <p><strong>Lacre:</strong> {{ c.sealStatus }}</p>
-              <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
-              <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
-              <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" [alt]="c.volumeCode ? 'Foto da etiqueta' : 'Foto original'" />
-              <img *ngIf="c.sealPhotoData" class="bag-photo" [src]="c.sealPhotoData" alt="Foto do lacre" />
-            </div>
-            <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
-              <h5>Editar recebimento</h5>
-              <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
-              <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
-              <label>Justificativa da correção<input name="reason-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.correctionReason" required /></label>
-              <label>Substituir foto da etiqueta (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft)" /></label>
-              <label *ngIf="c.volumeCode">Substituir foto do lacre (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft, 'sealPhotoData')" /></label>
-              <img *ngIf="app.mailbagCheckDraft.sealPhotoData" class="bag-photo" [src]="app.mailbagCheckDraft.sealPhotoData" alt="Foto atual do lacre" />
-              <img *ngIf="app.mailbagCheckDraft.photoData" class="bag-photo" [src]="app.mailbagCheckDraft.photoData" alt="Foto atual do recebimento" />
-              <mat-slide-toggle class="check-label" name="edit-open-visual-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.visualConfirmed">Confirmei visualmente a etiqueta e o lacre</mat-slide-toggle>
-              <button class="primary save-action" type="submit">Salvar recebimento</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
-            </form>
-          </ng-container>
-        </section>
-        <section class="mailbag-process dispatch-process">
-          <header class="mailbag-process-header">
-            <span class="mailbag-step">ETAPA 2</span>
-            <div>
-              <h5>Envio do malote ao correio</h5>
-              <p>Recebido como {{ bag.labelId }}</p>
-            </div>
-            <span class="mailbag-process-status done" *ngIf="hasClosingCheck(bag)">Enviado</span>
-            <span class="mailbag-process-status pending" *ngIf="!hasClosingCheck(bag)">{{ dispatch.complete ? "Sem envio individual" : "Pendente" }}</span>
-            <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
-              <div class="mailbag-process-actions" *ngIf="app.editingMailbagCheckId !== c.id">
-                <button class="quiet" type="button" (click)="viewMailbagCheck(bag, c)">Visualizar envio</button>
-                <button class="secondary-action" type="button" (click)="editMailbagCheck(c)">Editar conferência</button>
-              </div>
-            </ng-container>
-          </header>
-          <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
-            <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
-              <p><strong>Lacre na saída:</strong> {{ c.sealStatus }}</p>
-              <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
-              <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
-              <p *ngIf="c.occurrence"><strong>Ocorrência:</strong> {{ c.occurrence }}</p>
-              <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" [alt]="c.volumeCode ? 'Foto da etiqueta' : 'Foto original'" />
-              <img *ngIf="c.sealPhotoData" class="bag-photo" [src]="c.sealPhotoData" alt="Foto do lacre" />
-            </div>
-            <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
-              <h5>Editar envio ao correio</h5>
-              <label>Estado do lacre<select name="edit-close-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
-              <label>Observação / divergência<input name="edit-close-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
-              <label>Ocorrência<input name="edit-close-occurrence-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.occurrence" /></label>
-              <label>Justificativa da correção<input name="reason-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.correctionReason" required /></label>
-              <label>Substituir foto da etiqueta (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft)" /></label>
-              <label *ngIf="c.volumeCode">Substituir foto do lacre (opcional)<input type="file" accept="image/*" (change)="readBagPhoto($event, app.mailbagCheckDraft, 'sealPhotoData')" /></label>
-              <img *ngIf="app.mailbagCheckDraft.sealPhotoData" class="bag-photo" [src]="app.mailbagCheckDraft.sealPhotoData" alt="Foto atual do lacre" />
-              <img *ngIf="app.mailbagCheckDraft.photoData" class="bag-photo" [src]="app.mailbagCheckDraft.photoData" alt="Foto atual do envio" />
-              <mat-slide-toggle class="check-label" name="edit-close-visual-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.visualConfirmed">Confirmei visualmente a etiqueta e o lacre na saída</mat-slide-toggle>
-              <button class="primary save-action" type="submit">Salvar envio</button><button class="quiet cancel-action" type="button" (click)="cancelEditMailbagCheck()">Cancelar</button>
-            </form>
-          </ng-container>
-          <button class="primary register-dispatch" type="button" (click)="openMailbagPopup(bag)"
-            *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO' && receipt.complete && !dispatch.complete && !hasClosingCheck(bag)">
-            Registrar envio
-          </button>
-        </section>
-      </div>
-    </article>
-    <p *ngIf="!app.selected.mailbags?.length" class="muted">
-      Nenhum malote registrado.
-    </p>
+    </mat-tab-group>
     <mat-card-actions align="end" class="mailbag-finish-actions" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'">
       <button class="secondary-action" type="button" [disabled]="!app.selected.mailbags || (receipt.total > 0 && !dispatch.complete)" (click)="finishEventOperation()">
         Finalizar operação após os envios

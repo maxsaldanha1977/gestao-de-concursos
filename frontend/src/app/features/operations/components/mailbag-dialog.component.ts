@@ -1,4 +1,5 @@
-import { Component, inject, signal, viewChild } from "@angular/core";
+import { MailbagPhotoComponent } from "./mailbag-photo.component";
+import { Component, viewChildren, inject, signal, viewChild } from "@angular/core";
 import { FormControl, ReactiveFormsModule, Validators } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatCheckboxModule } from "@angular/material/checkbox";
@@ -22,7 +23,7 @@ interface MailbagDialogData {
 
 @Component({
   selector: "app-mailbag-dialog",
-  imports: [ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule,
+  imports: [MailbagPhotoComponent,ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule,
     MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: "./mailbag-dialog.component.html",
   styleUrl: "./mailbag-dialog.component.scss",
@@ -42,7 +43,7 @@ export class MailbagDialogComponent {
   readonly occurrence = new FormControl("", { nonNullable: true });
   readonly confirmed = new FormControl(false, { nonNullable: true, validators: Validators.requiredTrue });
   readonly photos = ["Foto da etiqueta", "Foto do lacre"].map(label => ({
-    label, file: new FormControl<File | null>(null, Validators.required), error: "",
+    label, data: new FormControl("", { nonNullable: true, validators: Validators.required }),
   }));
   readonly saving = signal(false);
   readonly error = signal("");
@@ -75,28 +76,15 @@ export class MailbagDialogComponent {
     this.observation.updateValueAndValidity();
   }
 
-  selectPhoto(index: number, input: HTMLInputElement) {
-    const photo = this.photos[index];
-    const file = input.files?.[0];
-    photo.error = file && !file.type.startsWith("image/") ? "Selecione uma imagem."
-      : file && file.size > 7 * 1024 * 1024 ? "A foto deve ter até 7 MB." : "";
-    if (photo.error) input.value = "";
-    photo.file.setValue(photo.error ? null : file ?? null);
-    this.error.set("");
-  }
+  private readonly photoInputs = viewChildren(MailbagPhotoComponent);
 
-  private read(file: File) {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("Não foi possível ler a foto."));
-      reader.readAsDataURL(file);
-    });
+  get readingPhoto() {
+    return this.photoInputs().some(photo => photo.reading());
   }
 
   get invalid() {
     return this.code.invalid || this.status.invalid || this.observation.invalid ||
-      this.confirmed.invalid || this.photos.some(photo => photo.file.invalid);
+      this.confirmed.invalid || this.readingPhoto || this.photos.some(photo => photo.data.invalid);
   }
 
   async save() {
@@ -105,7 +93,7 @@ export class MailbagDialogComponent {
     this.dialog.disableClose = true;
     this.error.set("");
     try {
-      const [photoData, sealPhotoData] = await Promise.all(this.photos.map(p => this.read(p.file.value!)));
+      const [photoData, sealPhotoData] = this.photos.map(photo => photo.data.value);
       const draft = { labelId: this.code.value, sealStatus: this.status.value,
         observation: this.observation.value.trim(), occurrence: this.occurrence.value.trim(),
         photoData, sealPhotoData, visualConfirmed: this.confirmed.value };

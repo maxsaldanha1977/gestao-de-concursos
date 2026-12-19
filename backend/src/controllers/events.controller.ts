@@ -471,8 +471,18 @@ export class EventsController {
   @eventsRoutes.getMailbags async getMailbags(
     @Req() r: AuthenticatedRequest,
     @Param("id") id: string,
+    @Query("archived") archived?: string,
   ) {
-    return this.service.getMailbags(r.user, id);
+    return this.service.getMailbags(r.user, id, archived === "true");
+  }
+
+  @eventsRoutes.restartMailbags async restartMailbags(
+    @Req() r: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Param("stage") stage: string,
+    @Body("checkIds") checkIds: string[],
+  ) {
+    return this.service.restartMailbags(r.user, id, stage, checkIds);
   }
 
   @eventsRoutes.updateMailbagCheck async updateMailbagCheck(

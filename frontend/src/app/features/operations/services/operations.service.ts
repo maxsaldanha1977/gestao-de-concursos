@@ -96,8 +96,14 @@ export class OperationsService {
     return this.http.post<any>(`${environment.apiUrl}/events/${eventId}/participants/${userId}/credentials/retry`, body, authenticated());
   }
 
-  loadMailbags(eventId: string) {
-    return this.http.get<any[]>(`${environment.apiUrl}/events/${eventId}/mailbags`, authenticated());
+  restartMailbags(eventId: string, stage: "ABERTURA" | "FECHAMENTO", checkIds: string[]) {
+    return this.http.post<{ count: number }>(
+      `${environment.apiUrl}/events/${eventId}/mailbags/restart/${stage}`, { checkIds }, authenticated(),
+    );
+  }
+
+  loadMailbags(eventId: string, archived = false) {
+    return this.http.get<any[]>(`${environment.apiUrl}/events/${eventId}/mailbags${archived ? "?archived=true" : ""}`, authenticated());
   }
 
   startEventOperation(eventId: string, body: unknown) {

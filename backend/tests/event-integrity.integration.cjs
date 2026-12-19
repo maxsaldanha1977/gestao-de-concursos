@@ -268,3 +268,33 @@ test("malotes: recebe três e devolve dois, com fotos e numeração por etapa", 
   assert.equal(check.sealPhotoData, body.sealPhotoData);
   assert.equal(bags[1].checks.length, 1);
 });
+
+test("reinícios separados preservam as evidências e permitem reutilizar etiquetas", async () => {
+  const { actor, id } = await fixture();
+  await service.openEvent(actor, id);
+  const body = { labelId: "001/001", sealStatus: "INTEGRO", visualConfirmed: true,
+    photoData: "data:image/png;base64,QQ==", sealPhotoData: "data:image/png;base64,Qg==" };
+  const receive = () => service.addMailbag(actor, id, body);
+  const restart = (stage, check) => service.restartMailbags(actor, id, stage, [check.id]);
+  const bag = await receive();
+  const opening = bag.checks[0];
+  const sent = await service.closeMailbagCheck(actor, id, bag.id, body);
+  await assert.rejects(restart("ABERTURA", opening), /Reinicie o envio/);
+  await assert.rejects(restart("FECHAMENTO", opening), /mudaram/);
+  await restart("FECHAMENTO", sent);
+  const [active] = await service.getMailbags(actor, id);
+  assert.deepEqual(active.checks.map(c => c.id), [opening.id]);
+  await assert.rejects(service.closeEvent(actor, id), /Conclua/);
+  await restart("ABERTURA", opening);
+  assert.deepEqual(await service.getMailbags(actor, id), []);
+  const again = await receive();
+  assert.equal(again.checks.length, 1);
+  assert.notEqual(again.checks[0].id, opening.id);
+  const [history] = await service.getMailbags(actor, id, true);
+  assert.equal(history.checks.length, 2);
+  assert.ok(history.checks.every(c => c.archivedBy === actor.sub && c.archivedAt && c.sealPhotoData === body.sealPhotoData));
+  const resent = await service.closeMailbagCheck(actor, id, again.id, body);
+  await assert.rejects(restart("FECHAMENTO", sent), /mudaram/);
+  await service.closeEvent(actor, id);
+  await assert.rejects(restart("FECHAMENTO", resent), /andamento/);
+});
