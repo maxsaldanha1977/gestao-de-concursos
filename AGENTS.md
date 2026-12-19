@@ -8,6 +8,8 @@ Mantenha o repositório da fábrica ao lado deste checkout para que os caminhos 
 
 ## Frontend Angular
 
+Ao criar ou alterar formulários, siga as [regras obrigatórias de formulários da fábrica](../Minha-Fabrica-Software/.agents/skills/padroes-frontend-angular.md#regras-obrigatórias-de-formulários) em páginas, painéis e modais.
+
 Siga a [estrutura MVVM da fábrica](../Minha-Fabrica-Software/.agents/skills/padroes-frontend-angular.md#mvvm). Organize telas, modelos, integrações e rotas em `frontend/src/app/features/<domínio>/`. Use `core/` para infraestrutura e layout e `shared/` para recursos reutilizáveis. Preserve os links públicos de convite e presença e o carregamento sob demanda ao alterar a navegação.
 
 ## Backend NestJS
