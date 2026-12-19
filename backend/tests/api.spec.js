@@ -201,3 +201,40 @@ test("cadastro recusa senha curta e a fila de aprovação exige sessão master",
   const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
   expect((await fetch(pending, { headers: { Authorization: "Bearer " + token } })).status).toBe(403);
 });
+
+test("coordenador confirma a senha atual e recebe uma sessão renovada ao alterar a senha", async () => {
+  const bcrypt = require("bcrypt");
+  const jwt = app.get(JwtService);
+  const user = {
+    id: "coord-1", role: "COORDENADOR", mustChangePassword: false,
+    passwordHash: await bcrypt.hash("senha-antiga", 4),
+  };
+  const read = jest.spyOn(db.user, "findUniqueOrThrow").mockResolvedValue(user);
+  const update = jest.spyOn(db.user, "updateMany").mockImplementation(async ({ data }) => {
+    Object.assign(user, data);
+    return { count: 1 };
+  });
+  const token = jwt.sign({ sub: user.id, role: user.role });
+  const change = (currentPassword, password = "senha-nova") => fetch(origin + "/api/v1/auth/change-password", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ currentPassword, password }),
+  });
+  try {
+    expect((await change()).status).toBe(400);
+    expect((await change("incorreta")).status).toBe(400);
+    expect((await change("senha-antiga", "senha-antiga")).status).toBe(400);
+    expect((await change("senha-antiga", "curta")).status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+    const result = await change("senha-antiga");
+    expect(result.status).toBe(201);
+    expect(update.mock.calls[0][0].where).toMatchObject({ id: user.id, mustChangePassword: false });
+    expect(await bcrypt.compare("senha-nova", user.passwordHash)).toBe(true);
+    expect(user.coordinatorRecoveryHash).toBeNull();
+    expect(user.passwordSessionVersion).toBeTruthy();
+    expect(jwt.verify((await result.json()).accessToken).passwordSessionVersion).toBe(user.passwordSessionVersion);
+  } finally {
+    read.mockRestore();
+    update.mockRestore();
+  }
+});

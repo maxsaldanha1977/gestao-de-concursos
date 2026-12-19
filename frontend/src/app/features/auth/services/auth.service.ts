@@ -20,7 +20,7 @@ export class AuthService {
     return this.http.post<AuthResponse>(`${environment.apiUrl}/auth/login`, body);
   }
 
-  changeTemporaryPassword(body: Pick<Credentials, "password">) {
+  changePassword(body: Pick<Credentials, "password"> & { currentPassword?: string }) {
     return this.http.post<AuthResponse>(`${environment.apiUrl}/auth/change-password`, body, authenticated());
   }
 

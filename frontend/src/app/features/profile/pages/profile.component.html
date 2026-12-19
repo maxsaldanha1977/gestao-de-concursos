@@ -47,6 +47,29 @@
       <button mat-button class="primary save-action" type="submit">Salvar</button>
     </mat-card-actions>
   </form>
+  @if (app.user?.role === 'COORDENADOR') {
+    <section class="master-credentials-panel">
+      <h2>Alterar senha</h2>
+      <p>Ao alterar a senha, você precisará entrar novamente nos outros dispositivos.</p>
+      <form (ngSubmit)="changeCoordinatorPassword()" ngNativeValidate>
+        <input type="hidden" name="username" autocomplete="username" [value]="app.profile.email" />
+        <label>Senha atual
+          <input type="password" name="currentPassword" autocomplete="current-password" [(ngModel)]="currentPassword" required />
+        </label>
+        <label>Nova senha (mínimo de 8 caracteres)
+          <input type="password" name="nextPassword" autocomplete="new-password" [(ngModel)]="nextPassword" required minlength="8" maxlength="72" />
+        </label>
+        <label>Confirme a nova senha
+          <input type="password" name="repeatedPassword" autocomplete="new-password" [(ngModel)]="repeatedPassword" required minlength="8" maxlength="72" />
+        </label>
+        <div class="profile-actions">
+          <button class="primary save-action" type="submit" [disabled]="changingPassword()">
+            {{ changingPassword() ? "Salvando…" : "Alterar senha" }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
   <section *ngIf="app.user?.role === 'MASTER'" class="master-credentials-panel">
     <h2>Credenciais de acesso</h2>
     <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>

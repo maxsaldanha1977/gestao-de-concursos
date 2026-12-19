@@ -87,7 +87,7 @@ test("recusa registra decisão uma vez e mantém comprovante anterior à migraç
 test("malote preserva original e exige justificativa e versão vigente", async () => {
   const { actor, id } = await fixture();
   await service.openEvent(actor, id);
-  const body = { labelId: "1", sealId: "2", sealStatus: "INTEGRO", photoData: "data:image/png;base64,QQ==", visualConfirmed: true };
+  const body = { labelId: "001/001", sealPhotoData: "data:image/png;base64,Qg==", sealId: "2", sealStatus: "INTEGRO", photoData: "data:image/png;base64,QQ==", visualConfirmed: true };
   const bag = await service.addMailbag(actor, id, body);
   await service.closeMailbagCheck(actor, id, bag.id, body);
   await service.closeEvent(actor, id);
@@ -238,4 +238,32 @@ test("recusa libera novo pedido e aprovação VIP não cria cobrança", async ()
   const result = await master.createCoordinator(admin, { registrationId: (await pending()).id, monthlyFee: 0 });
   assert.equal(result.coordinator.vipAccess, true);
   assert.equal(await db.subscriptionInvoice.count({ where: { coordinatorId: result.coordinator.id } }), 0);
+});
+
+test("malotes: recebe três e devolve dois, com fotos e numeração por etapa", async () => {
+  const { actor, id } = await fixture();
+  await service.openEvent(actor, id);
+  const body = { sealId: "123", sealStatus: "INTEGRO", visualConfirmed: true,
+    photoData: "data:image/png;base64,QQ==", sealPhotoData: "data:image/png;base64,Qg==" };
+  const receive = labelId => service.addMailbag(actor, id, { ...body, labelId });
+  const send = (bag, labelId, extra) => service.closeMailbagCheck(actor, id, bag.id, { ...body, labelId, ...extra });
+  const first = await receive("001/003");
+  await assert.rejects(send(first, "001/002"), /recebimento/);
+  await assert.rejects(receive("002/002"), /quantidade/);
+  await assert.rejects(receive("004/003"), /fora/);
+  const attempts = await Promise.allSettled([receive("002/003"), receive("002/003")]);
+  assert.equal(attempts.filter(r => r.status === "fulfilled").length, 1);
+  const last = await receive("003/003");
+  await assert.rejects(send(last, "001/002", { sealPhotoData: null, occurrence: "teste" }), /fotos/);
+  await assert.rejects(send(last, "001/002", { sealPhotoData: body.photoData }), /fotos/);
+  await send(last, "001/002");
+  await assert.rejects(send(first, "001/002"), /registrada/);
+  await assert.rejects(service.closeEvent(actor, id), /Conclua/);
+  await send(first, "002/002");
+  await service.closeEvent(actor, id);
+  const bags = await service.getMailbags(actor, id);
+  const check = bags.find(b => b.id === last.id).checks[0];
+  assert.equal(check.volumeCode, "001/002");
+  assert.equal(check.sealPhotoData, body.sealPhotoData);
+  assert.equal(bags[1].checks.length, 1);
 });

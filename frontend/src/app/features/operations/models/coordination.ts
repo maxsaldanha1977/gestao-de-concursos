@@ -6,8 +6,8 @@ export const stepActions = {
   structure: { label: "Mapa do local", rule: "O evento tem pelo menos uma sala de aplicação." },
   counts: { label: "Registrar Quantitativo", rule: "Todas as salas têm quantitativos registrados. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais." },
   mailbags: { label: "Malotes", rule: "A operação foi encerrada, inclusive quando não houve malotes." },
-  receipt: { label: "Malotes · Registrar recebimento", rule: "Todos os malotes cadastrados têm registro de recebimento." },
-  dispatch: { label: "Malotes · Registrar envio", rule: "Todos os malotes cadastrados têm registro de envio." },
+  receipt: { label: "Malotes · Registrar recebimento", rule: "Todas as sacolas previstas no recebimento foram conferidas." },
+  dispatch: { label: "Malotes · Registrar envio", rule: "Todas as sacolas previstas para devolução foram conferidas." },
   checklist: { label: "Checklist de materiais", rule: "Há materiais cadastrados e todos foram conferidos." },
   notices: { label: "Avisos", rule: "O último envio manual de treinamento ou confirmação de presença foi confirmado para todos os destinatários selecionados. Convites são acompanhados separadamente em Avisos." },
 } as const;
@@ -103,7 +103,7 @@ function preparation(shift: Shift): Phase[] {
     {
       key: "receipt", title: "Registrar o recebimento dos malotes", time: "Na entrega",
       tasks: [
-        "Iniciar a operação em Malotes. Registrar cada etiqueta, lacre, condição e eventual ocorrência no recebimento. Conservar os volumes fechados até a abertura oficial.",
+        "Iniciar a operação em Malotes. Informar o total recebido e fotografar separadamente a etiqueta e o lacre de cada sacola. Conservar os volumes fechados até a abertura oficial.",
       ],
     },
   ];
@@ -223,7 +223,7 @@ export function coordinationPlan(day: CoordinationDay, dayIndex: number, saved: 
     key: "return", title: "Entregar os volumes e finalizar a operação", time: "Ao final do dia",
     tasks: [
       "Conferir o checklist da caixa administrativa, recolher os materiais e equipamentos, separar as baterias conforme o manual e lacrar a caixa.",
-      "Entregar malotes e caixa à logística da FGV. Registrar cada envio em Malotes com o lacre, a conferência e eventuais ocorrências. Finalizar a operação após todos os envios.",
+      "Entregar malotes e caixa à logística da FGV. Informar o total de volumes externos em Malotes e fotografar a etiqueta e o lacre de cada envio. Finalizar a operação após todos os envios.",
     ],
   }] });
   const dayId = dayPrefix(day, dayIndex);

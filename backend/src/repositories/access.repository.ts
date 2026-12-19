@@ -132,10 +132,10 @@ export function updateManyUserForChangePassword(
   db: Prisma.TransactionClient,
   passwordHash: string,
   userId: string,
-  user: Pick<import("@prisma/client").User, "id" | "passwordHash" | "role">,
+  user: Pick<import("@prisma/client").User, "id" | "passwordHash" | "role" | "mustChangePassword">,
 ) {
   return db.user.updateMany({
-    where: { id: userId, passwordHash: user.passwordHash, mustChangePassword: true },
+    where: { id: userId, passwordHash: user.passwordHash, mustChangePassword: user.mustChangePassword },
     data: {
       passwordHash,
       mustChangePassword: false,

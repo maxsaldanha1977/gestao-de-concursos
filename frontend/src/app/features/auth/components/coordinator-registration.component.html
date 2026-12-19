@@ -10,7 +10,7 @@
     <p class="muted">Defina sua senha. O acesso será liberado após a aprovação do administrador master.</p>
     <label>Nome completo<input name="name" [(ngModel)]="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
     <label>E-mail de acesso<input name="email" [(ngModel)]="email" type="email" autocomplete="username" required maxlength="254" /></label>
-    <label>WhatsApp com DDD<input name="phone" [(ngModel)]="phone" type="tel" autocomplete="tel" placeholder="(21) 99999-9999" required maxlength="30" /></label>
+    <label>WhatsApp com DDD<input name="phone" [(ngModel)]="phone" type="tel" appMask="PHONE" autocomplete="tel" placeholder="(21) 99999-9999" required /></label>
     <label>Senha (mínimo de 8 caracteres)<input name="password" [(ngModel)]="password" [type]="visible ? 'text' : 'password'" autocomplete="new-password" required minlength="8" maxlength="72" /></label>
     <label class="password-field">Confirme a senha<input name="repeat" [(ngModel)]="repeat" [type]="visible ? 'text' : 'password'" autocomplete="new-password" required minlength="8" maxlength="72" /></label>
     <label class="show-password"><input type="checkbox" name="visible" [(ngModel)]="visible" /> Mostrar senhas</label>

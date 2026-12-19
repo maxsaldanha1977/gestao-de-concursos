@@ -94,7 +94,7 @@ export class AppModule {}
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.useBodyParser("json", { limit: "10mb" });
+  app.useBodyParser("json", { limit: "20mb" });
   app.setGlobalPrefix("api/v1");
   app
     .getHttpAdapter()

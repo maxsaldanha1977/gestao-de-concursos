@@ -39,14 +39,32 @@ export function formatValue(value: string, mask: string): string {
   if (!country && value.startsWith("+")) return "+" + digits;
   const local = country ? digits.slice(2) : digits;
   if (local.length > 11) return digits;
-  return (country && mask === "TELEFONE" ? "+55 " : "") +
+  return (country ? "+55 " : "") +
     applyPattern(local, local.length === 11 ? "(##) #####-####" : "(##) ####-####");
+}
+
+// O limite considera os dígitos, sem contar espaços, parênteses e hífens.
+function limitPhone(value: string, mask: string): string {
+  const digits = value.replace(/\D/g, "");
+  const international = value.trimStart().startsWith("+");
+  if (international && mask === "PHONE" && !digits.startsWith("55"))
+    return "+" + digits.slice(0, 15);
+  const withCountry = digits.startsWith("55") &&
+    (international || mask === "TELEFONE" || !value.trimStart().startsWith("("));
+  return (international && mask === "PHONE" ? "+" : "") + digits.slice(0, withCountry ? 13 : 11);
+}
+
+export function setDocumentLimit(input: HTMLInputElement, mask: string) {
+  if (mask === "CPF" || mask === "CNPJ") input.maxLength = patterns[mask].length;
+  else if (input.maxLength === patterns.CPF.length || input.maxLength === patterns.CNPJ.length)
+    input.removeAttribute("maxlength");
 }
 
 export function maskInput(input: HTMLInputElement, mask: string): string {
   const before = input.value;
   const cursor = input.selectionStart ?? before.length;
-  const raw = rawValue(before, mask);
+  const raw = mask === "PHONE" || mask === "TELEFONE"
+    ? limitPhone(before, mask) : rawValue(before, mask);
   let next = formatValue(raw, mask);
   if (mask === "MONEY") {
     const [whole, fraction] = raw.split(".");
@@ -79,6 +97,7 @@ export function bindPopupMask(input: HTMLInputElement, mask: () => string) {
       input.value = formatValue(rawValue(input.value, "MONEY"), "MONEY");
     });
   }
+  setDocumentLimit(input, mask());
   input.value = formatValue(input.value, mask());
   input.addEventListener("input", () => maskInput(input, mask()));
 }

@@ -1,3 +1,4 @@
+import { progress, validateVolume, validateEvidence } from "../utils/mailbag-volumes";
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import { paymentSnapshot } from "../utils/payment";
@@ -1523,6 +1524,9 @@ export class EventsService {
     const photoData = b.photoData === undefined ? check.photoData : b.photoData;
     const visualConfirmed =
       b.visualConfirmed === undefined ? check.visualConfirmed : b.visualConfirmed === true;
+    const sealPhotoData = b.sealPhotoData === undefined ? check.sealPhotoData : b.sealPhotoData;
+    if (check.volumeCode || sealPhotoData)
+      validateEvidence(photoData, sealPhotoData, visualConfirmed);
     if (photoData && !String(photoData).startsWith("data:image/"))
       throw new BadRequestException("A foto da conferência é inválida");
     if (check.stage === "ABERTURA" && (!photoData || !visualConfirmed))
@@ -1548,68 +1552,55 @@ export class EventsService {
       const latest = await mailbagsRepository.lockLatestCheck(tx, bag, check);
       if (latest?.id !== check.id) throw new ConflictException("Conferência já corrigida. Atualize o malote.");
       return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(
-        tx, check, actor.sub, reason, sealId, b, observation, occurrence, photoData, visualConfirmed,
+        tx, check, actor.sub, reason, sealId, { ...b, sealPhotoData }, observation, occurrence, photoData, visualConfirmed,
       );
     });
   }
 
   async addMailbag(actor: SessionUser, id: string, b: any) {
     await this.api.scoped(actor, id);
-    const e = await eventsRepository.requireEventForAddMailbag(this.db, id);
-    if (e.operationStatus !== "EM_ANDAMENTO")
-      throw new BadRequestException("Inicie o evento antes de registrar malotes");
-    if (
-      !String(b.labelId || "").trim() ||
-      !String(b.sealId || "").trim() ||
-      !["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus)
-    )
-      throw new BadRequestException("Informe etiqueta, lacre e estado do lacre");
-    if (!String(b.photoData || "").startsWith("data:image/"))
-      throw new BadRequestException("Anexe uma foto do malote");
-    if (b.visualConfirmed !== true)
-      throw new BadRequestException("Confirme a conferência visual da etiqueta e do lacre");
-    return mailbagsRepository.createMailbagForAddMailbag(this.db, id, b, actor.sub);
+    return this.recordVolume(id, actor.sub, b);
   }
 
   async closeMailbagCheck(actor: SessionUser, id: string, bagId: string, b: any) {
     await this.api.scoped(actor, id);
-    const e = await eventsRepository.requireEventForCloseMailbagCheck(this.db, id);
-    if (e.operationStatus !== "EM_ANDAMENTO")
-      throw new BadRequestException("O evento não está em andamento");
-    const bag = await mailbagsRepository.findFirstMailbagForCloseMailbagCheck(this.db, bagId, id);
-    if (!bag) throw new ForbiddenException("Malote não pertence a este evento");
-    const opening = bag.checks[0];
-    const occurrence = String(b.occurrence || "").trim();
-    const mismatch =
-      opening.sealId !== String(b.sealId || "").trim() || opening.sealStatus !== b.sealStatus;
-    if (mismatch && !String(b.observation || "").trim())
-      throw new BadRequestException("Descreva a divergência do lacre");
-    if (
-      !occurrence &&
-      (!String(b.photoData || "").startsWith("data:image/") || b.visualConfirmed !== true)
-    )
-      throw new BadRequestException("Anexe uma foto e confirme a conferência visual");
-    if (!["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
-      throw new BadRequestException("Estado do lacre inválido");
-    return mailbagsRepository.createMailbagCheckForCloseMailbagCheck(
-      this.db,
-      bag,
-      b,
-      occurrence,
-      actor.sub,
-    );
+    return this.recordVolume(id, actor.sub, b, bagId);
+  }
+
+  private recordVolume(id: string, userId: string, b: any, bagId?: string) {
+    if (!String(b.sealId || "").trim() || !["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
+      throw new BadRequestException("Informe o lacre e um estado válido.");
+    validateEvidence(b.photoData, b.sealPhotoData, b.visualConfirmed);
+    return this.db.$transaction(async tx => {
+      const event = await mailbagsRepository.lockOperation(tx, id);
+      if (event.operationStatus !== "EM_ANDAMENTO")
+        throw new BadRequestException("O evento não está em andamento");
+      validateVolume(event.mailbags, bagId ? "FECHAMENTO" : "ABERTURA", b.labelId);
+      if (!bagId) return mailbagsRepository.createMailbagForAddMailbag(tx, id, b, userId);
+      const bag = event.mailbags.find(item => item.id === bagId);
+      if (!bag) throw new ForbiddenException("Malote não pertence a este evento");
+      if (bag.checks.some(c => c.stage === "FECHAMENTO"))
+        throw new ConflictException("Este malote já foi enviado.");
+      const opening = bag.checks.find(c => c.stage === "ABERTURA")!;
+      if ((opening.sealId !== String(b.sealId).trim() || opening.sealStatus !== b.sealStatus)
+          && !String(b.observation || "").trim())
+        throw new BadRequestException("Descreva a divergência do lacre");
+      return mailbagsRepository.createMailbagCheckForCloseMailbagCheck(
+        tx, bag, b, String(b.occurrence || "").trim(), userId,
+      );
+    });
   }
 
   async closeEvent(actor: SessionUser, id: string) {
     await this.api.scoped(actor, id);
-    const e = await eventsRepository.requireEventForCloseEvent(this.db, id);
-    if (e.operationStatus !== "EM_ANDAMENTO")
-      throw new BadRequestException("O evento não está em andamento");
-    const bags = await mailbagsRepository.listMailbagForCloseEvent(this.db, id);
-    if (bags.some((b) => !b.checks[0] || (!b.checks[0].photoData && !b.checks[0].occurrence)))
-      throw new BadRequestException(
-        "Registre a conferência ou ocorrência de todos os malotes antes de encerrar",
-      );
-    return eventsRepository.updateEventForCloseEvent(this.db, id);
+    return this.db.$transaction(async tx => {
+      const event = await mailbagsRepository.lockOperation(tx, id);
+      if (event.operationStatus !== "EM_ANDAMENTO")
+        throw new BadRequestException("O evento não está em andamento");
+      const bags = event.mailbags;
+      if (bags.length && (!progress(bags, "ABERTURA").complete || !progress(bags, "FECHAMENTO").complete))
+        throw new BadRequestException("Conclua o recebimento e o envio de todas as sacolas informadas.");
+      return eventsRepository.updateEventForCloseEvent(tx, id);
+    });
   }
 }

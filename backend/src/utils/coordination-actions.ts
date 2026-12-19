@@ -1,3 +1,4 @@
+import { progress } from "./mailbag-volumes";
 import type { RoomStudentCounts } from "../models/structure.model";
 import { roomCountError } from "./structure";
 import type { CoordinationStep } from "@prisma/client";
@@ -36,9 +37,10 @@ export function actionResults(event: EventData) {
   const needed = staffed.reduce((sum, space) => sum + space.requiredStaff, 0);
   const filled = staffed.reduce((sum, space) => sum + Math.min(space.requiredStaff, assigned.get(space.id) ?? 0), 0);
   const bags = event.mailbags.length;
-  const checkedBags = (stage: string) => event.mailbags.filter(bag => bag.checks.some(check => check.stage === stage)).length;
-  const received = checkedBags("ABERTURA");
-  const dispatched = checkedBags("FECHAMENTO");
+  const receipt = progress(event.mailbags, "ABERTURA");
+  const dispatch = progress(event.mailbags, "FECHAMENTO");
+  const received = receipt.checks.length;
+  const dispatched = dispatch.checks.length;
   const materials = event.checklist.length;
   const checked = event.checklist.filter(item => item.checked).length;
   const notice = event.lastNoticeResult as { sent: number; total: number; type: string; all?: boolean } | null;
@@ -50,8 +52,8 @@ export function actionResults(event: EventData) {
     structure: { done: rooms.length > 0, text: `Salas de aplicação cadastradas: ${rooms.length}.` },
     counts: { done: rooms.length > 0 && registered === rooms.length, text: `${registered} de ${rooms.length} salas com quantitativo registrado.` },
     mailbags: { done: event.operationStatus === "ENCERRADO", text: !bags ? "Sem malotes registrados." : `Malotes recebidos: ${received}. Envios registrados: ${dispatched}.` },
-    receipt: { done: noBags || (bags > 0 && received === bags), text: noBags ? "Não se aplica." : `${received} de ${bags} malotes com recebimento registrado.` },
-    dispatch: { done: noBags || (bags > 0 && dispatched === bags), text: noBags ? "Não se aplica." : `${dispatched} de ${bags} malotes com envio registrado.` },
+    receipt: { done: noBags || receipt.complete, text: noBags ? "Não se aplica." : `${received} de ${receipt.total} malotes com recebimento registrado.` },
+    dispatch: { done: noBags || dispatch.complete, text: noBags ? "Não se aplica." : !dispatched ? "Envio ainda não iniciado." : `${dispatched} de ${dispatch.total} malotes com envio registrado.` },
     checklist: { done: materials > 0 && checked === materials, text: `${checked} de ${materials} materiais conferidos.` },
     notices: {
       done: !!notice && notice.total > 0 && notice.sent === notice.total,

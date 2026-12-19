@@ -1,4 +1,4 @@
-import { bindPopupMask, formatValue, maskInput, rawValue } from "../../shared/input-mask";
+import { bindPopupMask, formatValue, maskInput, rawValue, setDocumentLimit } from "../../shared/input-mask";
 import { Directive, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { catchError, EMPTY, firstValueFrom, from, switchMap, tap } from "rxjs";
@@ -106,7 +106,6 @@ export abstract class WorkspaceViewModel {
   forcePasswordChange = false;
   newPassword = "";
   confirmPassword = "";
-  savingMailbag = false;
   editingMailbagCheckId: string | null = null;
   mailbagCheckDraft: any = {};
   showCreate = false;
@@ -707,8 +706,11 @@ export abstract class WorkspaceViewModel {
           if (input instanceof HTMLInputElement && (popupMask(field.name) || field.name === "pixKey")) {
             bindPopupMask(input, () => popupMask(field.name));
             if (field.name === "pixKey")
-              document.getElementById("popup-pixKeyType")?.addEventListener("change", () =>
-                maskInput(input, popupMask(field.name)));
+              document.getElementById("popup-pixKeyType")?.addEventListener("change", () => {
+                const mask = popupMask(field.name);
+                setDocumentLimit(input, mask);
+                maskInput(input, mask);
+              });
           }
           if (input instanceof HTMLSelectElement && field.options?.some((option: any) => option.hint)) {
             const hint = document.createElement("small");
@@ -973,7 +975,7 @@ export abstract class WorkspaceViewModel {
       this.error = "As senhas não conferem.";
       return;
     }
-    this.authApi.changeTemporaryPassword({ password: this.newPassword })
+    this.authApi.changePassword({ password: this.newPassword })
       .subscribe({
         next: (r) => {
           this.token = r.accessToken;
@@ -1589,23 +1591,11 @@ export abstract class WorkspaceViewModel {
   }
   loadMailbags() {
     if (!this.selected) return;
-    this.operationsApi.loadMailbags(this.selected.id)
+    const eventId = this.selected.id;
+    this.operationsApi.loadMailbags(eventId)
       .subscribe({
         next: (bags) => {
-          this.selected.mailbags = bags.map((b) => {
-            const open = b.checks.find((c: any) => c.stage === "ABERTURA");
-            return {
-              ...b,
-              closeDraft: {
-                sealId: open?.sealId || "",
-                sealStatus: open?.sealStatus || "INTEGRO",
-                observation: "",
-                occurrence: "",
-                photoData: "",
-                visualConfirmed: false,
-              },
-            };
-          });
+          if (this.selected?.id === eventId) this.selected.mailbags = bags;
         },
         error: (e) =>
           this.showError(e, "Não foi possível carregar os malotes."),

@@ -504,6 +504,8 @@ model Mailbag {
 }
 
 model MailbagCheck {
+  volumeCode      String?
+  sealPhotoData   String?
   replacesId String?
   correctionReason String?
   id              String            @id @default(uuid())

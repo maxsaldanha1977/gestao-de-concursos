@@ -3,7 +3,7 @@ import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
 import { AdministrationService } from "../services/administration.service";
-import { Component, inject } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -86,9 +86,49 @@ export class AdministrationComponent {
     this.administrationApi.setInvoicePaid(coordinator.id, invoice.id, { paid }).subscribe({ next: () => this.app.loadMasterCoordinators(), error: (e) => this.app.showError(e, "Não foi possível atualizar o pagamento.") });
   }
 
-  async deleteCoordinator(coordinator: any) {
-    const result = await Swal.fire({ icon: "warning", title: "Excluir coordenador?", text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`, input: "text", inputLabel: `Digite ${coordinator.email} para confirmar`, showCancelButton: true, confirmButtonText: "Excluir coordenador", cancelButtonText: "Cancelar", customClass: { confirmButton: "confirm-danger" }, preConfirm: (value) => value === coordinator.email ? value : (Swal.showValidationMessage("O e-mail informado não confere."), false) });
-    if (!result.isConfirmed) return;
-    this.administrationApi.deleteCoordinator(coordinator.id).subscribe({ next: () => { this.app.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos."); this.app.loadMasterCoordinators(); }, error: (e) => this.app.showError(e, "Não foi possível excluir os dados.") });
+  readonly checkingDeletion = signal(false);
+
+  async deleteCoordinator(id: string) {
+    if (this.checkingDeletion()) return;
+    this.checkingDeletion.set(true);
+    try {
+      const rows = await firstValueFrom(this.administrationApi.loadMasterCoordinators());
+      const coordinator = rows.find(row => row.id === id);
+      if (!coordinator) {
+        this.app.loadMasterCoordinators();
+        this.app.showError(null, "Este coordenador não consta mais na lista.");
+        return;
+      }
+      if (!coordinator.deletionRequestedAt) {
+        await Swal.fire({
+          icon: "info",
+          title: "Aguardando solicitação de exclusão",
+          text: `${coordinator.name} precisa acessar Meu perfil e selecionar “Solicitar exclusão dos dados da conta”. Para apenas bloquear o acesso, use “Inativar acesso” na lista de coordenadores.`,
+          confirmButtonText: "Entendi",
+        });
+        return;
+      }
+      const result = await Swal.fire({
+        icon: "warning",
+        title: "Excluir coordenador?",
+        text: `A conta de ${coordinator.name}, seus eventos e registros serão apagados permanentemente.`,
+        input: "text",
+        inputLabel: `Digite ${coordinator.email} para confirmar`,
+        showCancelButton: true,
+        confirmButtonText: "Excluir coordenador",
+        cancelButtonText: "Cancelar",
+        customClass: { confirmButton: "confirm-danger" },
+        inputValidator: value => value.trim().toLowerCase() === coordinator.email.toLowerCase()
+          ? undefined : "O e-mail informado não confere.",
+      });
+      if (!result.isConfirmed) return;
+      await firstValueFrom(this.administrationApi.deleteCoordinator(id));
+      this.app.successAlert("Dados excluídos", "A conta e os dados vinculados foram removidos.");
+      this.app.loadMasterCoordinators();
+    } catch (error) {
+      this.app.showError(error, "Não foi possível processar a exclusão do coordenador.");
+    } finally {
+      this.checkingDeletion.set(false);
+    }
   }
 }

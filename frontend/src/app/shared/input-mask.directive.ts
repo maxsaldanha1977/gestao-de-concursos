@@ -1,6 +1,6 @@
 import { Directive, ElementRef, forwardRef, inject, Input } from "@angular/core";
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from "@angular/forms";
-import { formatValue, maskInput } from "./input-mask";
+import { formatValue, maskInput, setDocumentLimit } from "./input-mask";
 
 @Directive({
   selector: "input[appMask]",
@@ -24,6 +24,7 @@ export class InputMaskDirective implements ControlValueAccessor {
 
   @Input() set appMask(type: string | null | undefined) {
     this.mask = type || "";
+    setDocumentLimit(this.input, this.mask);
     this.input.inputMode = this.mask === "MONEY" ? "decimal"
       : ["CPF", "CNPJ"].includes(this.mask) ? "numeric"
       : ["PHONE", "TELEFONE"].includes(this.mask) ? "tel"

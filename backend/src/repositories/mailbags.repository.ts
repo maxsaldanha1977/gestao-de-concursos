@@ -47,7 +47,7 @@ export function findOpeningCheck(db: Prisma.TransactionClient, bag: { id: string
 
 export function updateMailbagCheckForUpdateMailbagCheck(
   db: Prisma.TransactionClient,
-  check: { id: string; mailbagId: string; stage: import("@prisma/client").MailbagStage },
+  check: { id: string; volumeCode: string | null; mailbagId: string; stage: import("@prisma/client").MailbagStage },
   userId: string,
   correctionReason: string,
   sealId: string,
@@ -64,6 +64,8 @@ export function updateMailbagCheckForUpdateMailbagCheck(
       sealStatus: b.sealStatus,
       observation: observation || null,
       occurrence: occurrence || null,
+      volumeCode: check.volumeCode,
+      sealPhotoData: b.sealPhotoData,
       photoData: photoData || null,
       visualConfirmed,
     },
@@ -83,6 +85,8 @@ export function createMailbagForAddMailbag(
       checks: {
         create: {
           stage: "ABERTURA",
+          volumeCode: b.labelId,
+          sealPhotoData: b.sealPhotoData,
           sealId: String(b.sealId).trim(),
           sealStatus: b.sealStatus,
           observation: b.observation ? String(b.observation) : undefined,
@@ -93,23 +97,6 @@ export function createMailbagForAddMailbag(
       },
     },
     include: { checks: true },
-  });
-}
-
-export function findFirstMailbagForCloseMailbagCheck(
-  db: Prisma.TransactionClient,
-  bagId: string,
-  id: string,
-) {
-  return db.mailbag.findFirst({
-    where: { id: bagId, eventId: id },
-    include: {
-      checks: {
-        where: { stage: "ABERTURA" },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
   });
 }
 
@@ -124,6 +111,8 @@ export function createMailbagCheckForCloseMailbagCheck(
     data: {
       mailbagId: bag.id,
       stage: "FECHAMENTO",
+      volumeCode: b.labelId,
+      sealPhotoData: b.sealPhotoData,
       sealId: String(b.sealId || "").trim(),
       sealStatus: b.sealStatus,
       observation: b.observation ? String(b.observation) : undefined,
@@ -135,15 +124,15 @@ export function createMailbagCheckForCloseMailbagCheck(
   });
 }
 
-export function listMailbagForCloseEvent(db: Prisma.TransactionClient, id: string) {
-  return db.mailbag.findMany({
-    where: { eventId: id },
-    include: {
-      checks: {
-        where: { stage: "FECHAMENTO" },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
+export async function lockOperation(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${id} FOR UPDATE`;
+  return tx.event.findUniqueOrThrow({
+    where: { id },
+    select: {
+      operationStatus: true,
+      mailbags: { select: { id: true, checks: { select: {
+        stage: true, volumeCode: true, sealId: true, sealStatus: true,
+      }, orderBy: { createdAt: "desc" } } } },
     },
   });
 }

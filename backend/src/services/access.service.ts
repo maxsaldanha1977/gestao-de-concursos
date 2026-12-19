@@ -136,18 +136,24 @@ export class AccessService {
     return this.loginResponse(user);
   }
 
-  async changePassword(userId: string, password: string, sessionVersion?: string | null) {
+  async changePassword(userId: string, password: string, sessionVersion?: string | null, currentPassword?: string) {
     const user = await accessRepository.requireUserForChangePassword(this.db, userId);
     if (
-      !user.mustChangePassword ||
+      (!user.mustChangePassword && user.role !== "COORDENADOR") ||
       (user.passwordSessionVersion && sessionVersion !== user.passwordSessionVersion)
     )
       throw new ForbiddenException("Entre novamente para trocar a senha.");
+    if (!user.mustChangePassword && (!currentPassword || !(await bcrypt.compare(currentPassword, user.passwordHash))))
+      throw new BadRequestException("Senha atual incorreta.");
+    if (!password.trim() || Buffer.byteLength(password) > 72)
+      throw new BadRequestException("Informe uma senha válida de até 72 bytes.");
     const currentHash = user.passwordHash.startsWith(consumedRecoveryPrefix)
       ? user.passwordHash.slice(consumedRecoveryPrefix.length)
       : user.passwordHash;
     if (await bcrypt.compare(password, currentHash))
-      throw new BadRequestException("A nova senha deve ser diferente da senha temporária");
+      throw new BadRequestException(user.mustChangePassword
+        ? "A nova senha deve ser diferente da senha temporária"
+        : "A nova senha deve ser diferente da atual.");
     const updated = await accessRepository.updateManyUserForChangePassword(
       this.db,
       await bcrypt.hash(password, 12),

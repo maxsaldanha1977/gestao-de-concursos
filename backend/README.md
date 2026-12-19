@@ -53,3 +53,9 @@ A [migração de integridade](prisma/migrations/20261214190000_event_integrity/m
 A migração não calcula pagamentos antigos a partir de valores atuais nem atribui funções a assistentes anteriores. O relatório identifica valores ausentes e o coordenador pode definir a função em Equipe. Corrigir um malote exige `correctionReason` e a identificação da versão vigente. A operação cria um novo registro. Novos convites exigem `functionId`. Links antigos válidos continuam sujeitos ao estado do evento.
 
 Após compilar, rode `node --test tests/event-integrity.integration.cjs` com `TEST_DATABASE_URL` apontando para um PostgreSQL local descartável com o schema atualizado. O teste cria contas e eventos fictícios e deixa os registros nessa base. A suíte regular continua disponível por `npm test`.
+
+## Conferência de sacolas
+
+Aplique a [migração de volumes](prisma/migrations/20261219010000_mailbag_volumes/migration.sql) antes de atualizar a API. O histórico antigo conserva a foto original e usa o número de malotes cadastrados como total de uma etapa já iniciada.
+
+Nos POSTs de recebimento (`/events/:id/mailbags`) e envio (`/events/:id/mailbags/:bagId/close-check`), envie `labelId` no formato `NNN/TTT` da etapa, com 1 ≤ NNN ≤ TTT ≤ 999, `sealId`, `sealStatus`, `photoData` (etiqueta), `sealPhotoData` (lacre) como imagens distintas em data URL base64 e `visualConfirmed: true`. Informe `observation` quando o lacre divergir. O envio aceita `occurrence` e seu total não pode superar o recebido. O GET mantém a etiqueta de entrada em `labelId` e retorna o código de cada conferência em `checks[].volumeCode`. A correção preserva o código e quaisquer fotos omitidas.

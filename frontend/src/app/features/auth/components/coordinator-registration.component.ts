@@ -1,3 +1,4 @@
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, inject, input, output, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { firstValueFrom } from "rxjs";
@@ -5,7 +6,7 @@ import { AuthService } from "../services/auth.service";
 
 @Component({
   selector: "app-coordinator-registration",
-  imports: [FormsModule],
+  imports: [FormsModule, InputMaskDirective],
   templateUrl: "./coordinator-registration.component.html",
   styles: [`
     :host { display: block; min-width: 0; }

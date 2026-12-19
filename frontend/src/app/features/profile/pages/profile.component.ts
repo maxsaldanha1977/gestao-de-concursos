@@ -1,10 +1,11 @@
+import { AuthService } from "../../auth/services/auth.service";
 
 import { CoordinatorApprovalsComponent } from "../../administration/components/coordinator-approvals.component";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ProfileService } from "../services/profile.service";
 import { AdministrationService } from "../../administration/services/administration.service";
-import { Component, inject } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -39,6 +40,36 @@ export class ProfileComponent {
   readonly app = inject(WorkspaceViewModel);
   private readonly profileApi = inject(ProfileService);
   private readonly administrationApi = inject(AdministrationService);
+
+  private readonly auth = inject(AuthService);
+  readonly changingPassword = signal(false);
+  currentPassword = "";
+  nextPassword = "";
+  repeatedPassword = "";
+
+  changeCoordinatorPassword() {
+    if (this.changingPassword()) return;
+    if (this.nextPassword !== this.repeatedPassword)
+      return this.app.showError(null, "As novas senhas não conferem.");
+    if (!this.nextPassword.trim() || new TextEncoder().encode(this.nextPassword).length > 72)
+      return this.app.showError(null, "Informe uma senha válida de até 72 bytes.");
+    this.changingPassword.set(true);
+    this.auth.changePassword({ currentPassword: this.currentPassword, password: this.nextPassword })
+      .subscribe({
+        next: ({ accessToken }) => {
+          this.app.token = accessToken;
+          localStorage.setItem("token", accessToken);
+          this.currentPassword = this.nextPassword = this.repeatedPassword = "";
+          this.app.password = "";
+          this.changingPassword.set(false);
+          this.app.successAlert("Senha alterada", "Use a nova senha no próximo acesso.");
+        },
+        error: (error) => {
+          this.changingPassword.set(false);
+          this.app.showError(error, "Não foi possível alterar a senha.");
+        },
+      });
+  }
 
   async requestCoordinatorDeletion() {
     const isCoordinator = this.app.user?.role === "COORDENADOR";

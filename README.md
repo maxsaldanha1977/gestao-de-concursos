@@ -44,7 +44,11 @@ No fim do roteiro, **Modelo SEPLAG/RJ → Usar modelo SEPLAG/RJ** importa os pas
 
 Em **Checklist de materiais**, informe a descrição e a quantidade inteira de cada material. O indicador de materiais conferidos é independente do progresso do roteiro. Os quantitativos de candidatos do Mapa do local aparecem no roteiro, na etapa de início da prova.
 
-Use **Malotes** para registrar o recebimento e o envio dos volumes. Marcar uma tarefa no roteiro não registra lacres, fotos ou ocorrências nem finaliza o evento. Consulte o [contrato de inclusão das etapas](docs/coordenacao.openapi.yaml).
+Em **Malotes**, informe o total recebido ao iniciar a primeira conferência. Selecione o código da etiqueta (por exemplo, `001/005`), informe o lacre, anexe uma foto da etiqueta e outra do lacre e confirme a verificação visual. Repita para cada sacola, em qualquer ordem. O primeiro registro salvo fixa a quantidade da etapa.
+
+Após concluir o recebimento, escolha **Registrar envio** na sacola que será devolvida como volume externo. Informe o total de volumes externos e selecione o código de saída. Se das cinco sacolas recebidas uma voltar vazia dentro de outra, registre quatro envios, de `001/004` a `004/004`. A sacola restante aparece como **Sem envio individual**. Uma ocorrência não dispensa as fotos.
+
+Marcar uma tarefa no roteiro não registra lacres, fotos ou ocorrências nem finaliza o evento. Consulte o [contrato de inclusão das etapas](docs/coordenacao.openapi.yaml).
 
 ### Ações vinculadas aos passos
 
@@ -58,7 +62,7 @@ A conclusão automática acompanha os dados atuais do evento, compartilhados ent
 | Mapa do local | Há ao menos uma sala de aplicação. |
 | Registrar Quantitativo | Em cada sala, presentes + ausentes devem somar o total inicial cadastrado. O total final soma as inclusões e desconta as transferências, sem ficar negativo. Alterar o total inicial exige registrar novamente a sala. Após o registro de todas as salas de todos os andares, a banca recebe os totais pelo WhatsApp. Correções só geram novo envio se alterarem os totais. A cada tentativa, o navegador baixa o PDF com as quatro somas, mesmo se o WhatsApp falhar. O alerta permite baixar outra cópia. |
 | Malotes | A operação está encerrada, inclusive quando não houve malotes. |
-| Registrar recebimento ou envio | Todos os malotes cadastrados têm a respectiva conferência. Sem volumes, os passos são dispensados no encerramento. |
+| Registrar recebimento ou envio | Todas as sacolas previstas para a etapa têm conferência. Sem volumes, os passos são dispensados no encerramento. |
 | Checklist de materiais | Há pelo menos um material e todos estão conferidos. |
 | Avisos | O último envio manual de treinamento ou confirmação de presença teve sucesso para todos os destinatários selecionados. O resultado identifica o público. Acompanhe convites separadamente em Avisos. Somente o coordenador pode enviar. |
 

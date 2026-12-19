@@ -77,9 +77,11 @@
           autocomplete="current-password"
           required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
       <button class="primary">Acessar painel</button>
-      <button class="text-button recovery-action" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
-      <button class="text-button recovery-action" type="button"
-        (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Cadastrar-me como coordenador</button>
+      <div class="login-links">
+        <button class="text-button" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
+        <button class="text-button" type="button"
+          (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Cadastrar-me como coordenador</button>
+      </div>
       <p class="error" *ngIf="error" role="alert">{{ error }}</p>
     </form>
     }

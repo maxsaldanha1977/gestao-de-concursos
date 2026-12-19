@@ -17,6 +17,7 @@ export class LoginDto {
 }
 
 export class ChangePasswordDto {
+  @IsOptional() @IsString() currentPassword?: string;
   @MinLength(8) password!: string;
 }
 

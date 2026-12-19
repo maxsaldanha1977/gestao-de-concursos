@@ -29,9 +29,9 @@ export class AuthService {
   }
 
   changePassword(actor: SessionUser, d: ChangePasswordDto) {
-    if (actor.role === "MASTER" || !actor.mustChangePassword)
+    if (actor.role === "MASTER" || (!actor.mustChangePassword && actor.role !== "COORDENADOR"))
       throw new ForbiddenException("Use a configuração inicial de credenciais master");
-    return this.api.changePassword(actor.sub, d.password, actor.passwordSessionVersion);
+    return this.api.changePassword(actor.sub, d.password, actor.passwordSessionVersion, d.currentPassword);
   }
 
   masterSetup(actor: SessionUser, d: MasterSetupDto) {

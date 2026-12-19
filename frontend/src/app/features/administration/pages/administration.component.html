@@ -31,7 +31,7 @@
             </button>
             <button mat-icon-button class="action-icon-button danger-icon" type="button"
               aria-label="Excluir coordenador" matTooltip="Excluir coordenador"
-              [disabled]="!coordinator.deletionRequestedAt" (click)="deleteCoordinator(coordinator)">
+              [disabled]="checkingDeletion()" (click)="deleteCoordinator(coordinator.id)">
               <mat-icon aria-hidden="true">delete</mat-icon>
             </button>
             <span class="master-coordinator-status" [class.is-active]="coordinator.active">

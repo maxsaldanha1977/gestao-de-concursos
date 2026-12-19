@@ -98,7 +98,7 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
         },
       },
       checklist: true,
-      mailbags: { select: { checks: { select: { stage: true } } } },
+      mailbags: { select: { checks: { select: { stage: true, volumeCode: true } } } },
       coordinationPhases: { orderBy: [{ position: "asc" }, { id: "asc" }] },
       coordinationSteps: { orderBy: [{ createdAt: "asc" }, { key: "asc" }] },
       functions: {
@@ -603,18 +603,6 @@ export function updateEventForReopenEvent(db: Prisma.TransactionClient, id: stri
 }
 
 export function requireEventForUpdateMailbagCheck(db: Prisma.TransactionClient, id: string) {
-  return db.event.findUniqueOrThrow({ where: { id } });
-}
-
-export function requireEventForAddMailbag(db: Prisma.TransactionClient, id: string) {
-  return db.event.findUniqueOrThrow({ where: { id } });
-}
-
-export function requireEventForCloseMailbagCheck(db: Prisma.TransactionClient, id: string) {
-  return db.event.findUniqueOrThrow({ where: { id } });
-}
-
-export function requireEventForCloseEvent(db: Prisma.TransactionClient, id: string) {
   return db.event.findUniqueOrThrow({ where: { id } });
 }
 
