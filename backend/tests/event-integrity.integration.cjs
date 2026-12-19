@@ -87,7 +87,7 @@ test("recusa registra decisão uma vez e mantém comprovante anterior à migraç
 test("malote preserva original e exige justificativa e versão vigente", async () => {
   const { actor, id } = await fixture();
   await service.openEvent(actor, id);
-  const body = { labelId: "001/001", sealPhotoData: "data:image/png;base64,Qg==", sealId: "2", sealStatus: "INTEGRO", photoData: "data:image/png;base64,QQ==", visualConfirmed: true };
+  const body = { labelId: "001/001", sealPhotoData: "data:image/png;base64,Qg==", sealStatus: "INTEGRO", photoData: "data:image/png;base64,QQ==", visualConfirmed: true };
   const bag = await service.addMailbag(actor, id, body);
   await service.closeMailbagCheck(actor, id, bag.id, body);
   await service.closeEvent(actor, id);
@@ -243,7 +243,7 @@ test("recusa libera novo pedido e aprovação VIP não cria cobrança", async ()
 test("malotes: recebe três e devolve dois, com fotos e numeração por etapa", async () => {
   const { actor, id } = await fixture();
   await service.openEvent(actor, id);
-  const body = { sealId: "123", sealStatus: "INTEGRO", visualConfirmed: true,
+  const body = { sealStatus: "INTEGRO", visualConfirmed: true,
     photoData: "data:image/png;base64,QQ==", sealPhotoData: "data:image/png;base64,Qg==" };
   const receive = labelId => service.addMailbag(actor, id, { ...body, labelId });
   const send = (bag, labelId, extra) => service.closeMailbagCheck(actor, id, bag.id, { ...body, labelId, ...extra });
@@ -256,6 +256,7 @@ test("malotes: recebe três e devolve dois, com fotos e numeração por etapa", 
   const last = await receive("003/003");
   await assert.rejects(send(last, "001/002", { sealPhotoData: null, occurrence: "teste" }), /fotos/);
   await assert.rejects(send(last, "001/002", { sealPhotoData: body.photoData }), /fotos/);
+  await assert.rejects(send(last, "001/002", { sealStatus: "VIOLADO" }), /divergência/);
   await send(last, "001/002");
   await assert.rejects(send(first, "001/002"), /registrada/);
   await assert.rejects(service.closeEvent(actor, id), /Conclua/);

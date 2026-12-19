@@ -268,7 +268,7 @@
           </header>
           <ng-container *ngIf="getMailbagCheck(bag, 'ABERTURA') as c">
             <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
-              <p><strong>Lacre:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+              <p><strong>Lacre:</strong> {{ c.sealStatus }}</p>
               <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
               <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
               <img *ngIf="c.photoData" class="bag-photo" [src]="c.photoData" [alt]="c.volumeCode ? 'Foto da etiqueta' : 'Foto original'" />
@@ -276,7 +276,6 @@
             </div>
             <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
               <h5>Editar recebimento</h5>
-              <label>Número do lacre<input name="edit-open-seal-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealId" required /></label>
               <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
               <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
               <label>Justificativa da correção<input name="reason-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.correctionReason" required /></label>
@@ -307,7 +306,7 @@
           </header>
           <ng-container *ngIf="getMailbagCheck(bag, 'FECHAMENTO') as c">
             <div *ngIf="app.editingMailbagCheckId !== c.id" class="mailbag-check-detail">
-              <p><strong>Lacre na saída:</strong> {{ c.sealId }} · {{ c.sealStatus }}</p>
+              <p><strong>Lacre na saída:</strong> {{ c.sealStatus }}</p>
               <p><strong>Data:</strong> {{ (c.updatedAt || c.createdAt) | date: "dd/MM/yyyy 'às' HH'h'mm" }}<small *ngIf="c.updatedAt"> · Atualizado</small></p>
               <p *ngIf="c.observation"><strong>Observação:</strong> {{ c.observation }}</p>
               <p *ngIf="c.occurrence"><strong>Ocorrência:</strong> {{ c.occurrence }}</p>
@@ -316,7 +315,6 @@
             </div>
             <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
               <h5>Editar envio ao correio</h5>
-              <label>Lacre conferido na saída<input name="edit-close-seal-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealId" required /></label>
               <label>Estado do lacre<select name="edit-close-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
               <label>Observação / divergência<input name="edit-close-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
               <label>Ocorrência<input name="edit-close-occurrence-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.occurrence" /></label>

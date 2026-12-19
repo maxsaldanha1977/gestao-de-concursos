@@ -175,7 +175,6 @@ export class OperationsComponent implements AfterViewInit {
     this.app.editingMailbagCheckId = check.id;
     this.app.mailbagCheckDraft = {
       correctionReason: "",
-      sealId: check.sealId || "",
       sealStatus: check.sealStatus || "INTEGRO",
       observation: check.observation || "",
       occurrence: check.occurrence || "",
@@ -197,8 +196,7 @@ export class OperationsComponent implements AfterViewInit {
         : "Envio do malote ao correio";
     const values = [
       `<p><strong>Malote:</strong> ${this.app.escapePopupHtml(check.volumeCode || bag.labelId)}</p>`,
-      `<p><strong>Lacre:</strong> ${this.app.escapePopupHtml(check.sealId)}</p>`,
-      `<p><strong>Estado:</strong> ${this.app.escapePopupHtml(check.sealStatus)}</p>`,
+      `<p><strong>Estado do lacre:</strong> ${this.app.escapePopupHtml(check.sealStatus)}</p>`,
       check.observation
         ? `<p><strong>Observação:</strong> ${this.app.escapePopupHtml(check.observation)}</p>`
         : "",
@@ -293,8 +291,6 @@ export class OperationsComponent implements AfterViewInit {
           ${bag ? `<p>Recebido como ${this.app.escapePopupHtml(bag.labelId)}</p>` : ""}
           <label for="receipt-label">Código da etiqueta de ${bag ? "envio" : "recebimento"}</label>
           <select id="receipt-label" class="swal2-select">${options}</select>
-          <label for="receipt-seal">Número do lacre</label>
-          <input id="receipt-seal" class="swal2-input" placeholder="Número do lacre">
           <label for="receipt-status">Estado do lacre</label>
           <select id="receipt-status" class="swal2-select">
             <option value="INTEGRO">Íntegro</option>
@@ -326,13 +322,12 @@ export class OperationsComponent implements AfterViewInit {
         const value = (selector: string) =>
           popup?.querySelector<HTMLInputElement | HTMLSelectElement>(selector)?.value.trim() || "";
         const labelId = value("#receipt-label");
-        const sealId = value("#receipt-seal");
         const sealStatus = value("#receipt-status");
         const observation = value("#receipt-observation");
         const photo = popup?.querySelector<HTMLInputElement>("#receipt-photo")?.files?.[0];
         const visualConfirmed = !!popup?.querySelector<HTMLInputElement>("#receipt-visual")?.checked;
-        if (!labelId || !sealId) {
-          Swal.showValidationMessage("Informe a etiqueta do malote e o número do lacre.");
+        if (!labelId) {
+          Swal.showValidationMessage("Selecione o código da etiqueta.");
           return false;
         }
         const seal = popup?.querySelector<HTMLInputElement>("#seal-photo")?.files?.[0];
@@ -354,7 +349,7 @@ export class OperationsComponent implements AfterViewInit {
         }
         try {
           const [photoData, sealPhotoData] = await Promise.all([this.readEvidence(photo), this.readEvidence(seal)]);
-          const draft = { labelId, sealId, sealStatus, observation, occurrence: value("#occurrence"),
+          const draft = { labelId, sealStatus, observation, occurrence: value("#occurrence"),
             photoData, sealPhotoData, visualConfirmed };
           await firstValueFrom(bag ? this.operationsApi.saveClosingCheck(eventId, bag.id, draft)
             : this.operationsApi.registerOpeningBag(eventId, draft));

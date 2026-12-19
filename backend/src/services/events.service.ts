@@ -1516,9 +1516,8 @@ export class EventsService {
     const closingCheck = await mailbagsRepository.findClosingCheck(this.db, bag);
     if (event.operationStatus !== "ENCERRADO" && !closingCheck)
       throw new BadRequestException("A edição fica disponível depois do fechamento do malote");
-    const sealId = String(b.sealId || "").trim();
-    if (!sealId || !["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
-      throw new BadRequestException("Informe o lacre e um estado válido");
+    if (!["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
+      throw new BadRequestException("Informe um estado válido para o lacre");
     const observation = String(b.observation || "").trim();
     const occurrence = check.stage === "FECHAMENTO" ? String(b.occurrence || "").trim() : "";
     const photoData = b.photoData === undefined ? check.photoData : b.photoData;
@@ -1541,7 +1540,7 @@ export class EventsService {
       const opening = await mailbagsRepository.findOpeningCheck(this.db, bag);
       if (
         opening &&
-        (opening.sealId !== sealId || opening.sealStatus !== b.sealStatus) &&
+        opening.sealStatus !== b.sealStatus &&
         !observation
       )
         throw new BadRequestException("Descreva a divergência do lacre");
@@ -1552,7 +1551,7 @@ export class EventsService {
       const latest = await mailbagsRepository.lockLatestCheck(tx, bag, check);
       if (latest?.id !== check.id) throw new ConflictException("Conferência já corrigida. Atualize o malote.");
       return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(
-        tx, check, actor.sub, reason, sealId, { ...b, sealPhotoData }, observation, occurrence, photoData, visualConfirmed,
+        tx, check, actor.sub, reason, check.sealId, { ...b, sealPhotoData }, observation, occurrence, photoData, visualConfirmed,
       );
     });
   }
@@ -1568,8 +1567,8 @@ export class EventsService {
   }
 
   private recordVolume(id: string, userId: string, b: any, bagId?: string) {
-    if (!String(b.sealId || "").trim() || !["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
-      throw new BadRequestException("Informe o lacre e um estado válido.");
+    if (!["INTEGRO", "VIOLADO", "AUSENTE"].includes(b.sealStatus))
+      throw new BadRequestException("Informe um estado válido para o lacre.");
     validateEvidence(b.photoData, b.sealPhotoData, b.visualConfirmed);
     return this.db.$transaction(async tx => {
       const event = await mailbagsRepository.lockOperation(tx, id);
@@ -1582,7 +1581,7 @@ export class EventsService {
       if (bag.checks.some(c => c.stage === "FECHAMENTO"))
         throw new ConflictException("Este malote já foi enviado.");
       const opening = bag.checks.find(c => c.stage === "ABERTURA")!;
-      if ((opening.sealId !== String(b.sealId).trim() || opening.sealStatus !== b.sealStatus)
+      if (opening.sealStatus !== b.sealStatus
           && !String(b.observation || "").trim())
         throw new BadRequestException("Descreva a divergência do lacre");
       return mailbagsRepository.createMailbagCheckForCloseMailbagCheck(

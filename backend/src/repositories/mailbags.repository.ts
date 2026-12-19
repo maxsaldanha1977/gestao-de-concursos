@@ -87,7 +87,7 @@ export function createMailbagForAddMailbag(
           stage: "ABERTURA",
           volumeCode: b.labelId,
           sealPhotoData: b.sealPhotoData,
-          sealId: String(b.sealId).trim(),
+          sealId: String(b.sealId || "").trim(),
           sealStatus: b.sealStatus,
           observation: b.observation ? String(b.observation) : undefined,
           photoData: b.photoData,
@@ -131,7 +131,7 @@ export async function lockOperation(tx: Prisma.TransactionClient, id: string) {
     select: {
       operationStatus: true,
       mailbags: { select: { id: true, checks: { select: {
-        stage: true, volumeCode: true, sealId: true, sealStatus: true,
+        stage: true, volumeCode: true, sealStatus: true,
       }, orderBy: { createdAt: "desc" } } } },
     },
   });
