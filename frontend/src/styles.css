@@ -2750,18 +2750,29 @@ mat-list.function-catalog-list {
   .scale-export p {
     margin: 5px 0;
   }
-  .scale-venue,
-  .scale-venue,
-  .scale-building {
-    break-inside: auto;
-  }
   .scale-table {
     width: 100%;
     margin: 0 0 18px;
     border-collapse: collapse;
-    table-layout: auto;
+    table-layout: fixed;
     font-size: 12px;
+    line-height: 1.4;
   }
+  .scale-table caption {
+    break-after: avoid;
+    text-align: left;
+    padding: 8px 10px;
+    background: #e9f1eb;
+    color: #18201d;
+    font-size: 14px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    border: 1px solid #aeb9b1;
+    border-bottom: 0;
+  }
+  .scale-table .scale-building { width: 19%; }
+  .scale-table .scale-floor { width: 15%; }
+  .scale-table .scale-space { width: 24%; }
   .scale-table thead {
     display: table-header-group;
   }
@@ -2777,15 +2788,16 @@ mat-list.function-catalog-list {
     vertical-align: top;
     overflow-wrap: anywhere;
   }
-  .scale-table .scale-group-row th {
-    background: #e9f1eb;
-    color: #18201d;
-    font-size: 13px;
-  }
-  .scale-table .scale-column-row th {
+  .scale-table thead th {
     background: #f4f6f4;
   }
-  .scale-table .scale-empty-row td {
+  .scale-table tbody + tbody tr:first-child > * {
+    border-top: 2px solid #75887c;
+  }
+  .scale-table tbody th {
+    vertical-align: middle;
+  }
+  .scale-table .scale-empty {
     color: #59665e;
     font-style: italic;
   }

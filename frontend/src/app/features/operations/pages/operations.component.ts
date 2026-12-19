@@ -1,3 +1,4 @@
+import { scaleRows } from "../models/scale-rows";
 import { MatTabsModule } from "@angular/material/tabs";
 import { MatMenuModule } from "@angular/material/menu";
 import { mailbagStage } from "../models/mailbag-stage";
@@ -112,31 +113,33 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   get scaleVenues() {
-    return (this.app.selected?.venues || []).map((venue: any) => ({
-      ...venue,
-      buildings: this.app.sortedBuildings(venue).map((building: any) => ({
-        ...building,
-        floors: this.app.sortedFloors(building).map((floor: any) => ({
-          ...floor,
-          spaces: this.app.floorSpaces(floor).map((space: any) => ({
-            ...space,
-            participants: (this.app.selected?.participations || [])
-              .filter((p: any) =>
-                (p.assignments || []).some(
-                  (a: any) =>
-                    a.spaceId === space.id || a.space?.id === space.id,
-                ),
-              )
-              .map((p: any) => p.user?.name || "Membro da equipe"),
+    const event = this.app.selected;
+    const members = new Map<string, string[]>();
+    for (const participation of event?.participations || []) {
+      const spaces = new Set<string>();
+      for (const assignment of participation.assignments || []) {
+        const id = assignment.spaceId || assignment.space?.id;
+        if (id) spaces.add(id);
+      }
+      for (const id of spaces) {
+        const names = members.get(id) || [];
+        names.push(participation.user?.name || "Membro da equipe");
+        members.set(id, names);
+      }
+    }
+    return (event?.venues || []).map((venue: any) => ({
+      name: venue.name,
+      buildings: this.app.sortedBuildings(venue).map(building => ({
+        name: building.name,
+        rows: scaleRows(this.app.sortedFloors(building).map(floor => ({
+          name: floor.name,
+          spaces: this.app.floorSpaces(floor).map(space => ({
+            name: String(space.name || "").trim().toLocaleUpperCase("pt-BR") || "AMBIENTE",
+            participants: members.get(space.id) || [],
           })),
-        })),
+        }))),
       })),
     }));
-  }
-
-  scaleSpaceLabel(space: any) {
-    const name = String(space?.name || "").trim();
-    return name ? name.toLocaleUpperCase("pt-BR") : "AMBIENTE";
   }
 
   hasClosingCheck(bag: any) {

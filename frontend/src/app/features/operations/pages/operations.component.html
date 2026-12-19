@@ -373,39 +373,56 @@
     {{ app.coordinatorRoomLabel() }}
   </p>
   <h2>Escala da equipe</h2>
-  <section class="scale-venue" *ngFor="let venue of scaleVenues">
-    <div class="scale-building" *ngFor="let building of venue.buildings">
-      <table class="scale-table">
-        <thead>
-          <tr class="scale-group-row">
-            <th colspan="3">Unidade: <span class="hierarchy-name">{{ venue.name }}</span></th>
-          </tr>
-          <tr class="scale-group-row">
-            <th colspan="3">Prédio: <span class="hierarchy-name">{{ building.name }}</span></th>
-          </tr>
-          <tr class="scale-column-row">
-            <th scope="col">Andar</th>
-            <th scope="col">Ambiente</th>
-            <th scope="col">Membro da equipe</th>
-          </tr>
-        </thead>
+  @for (venue of scaleVenues; track $index) {
+    <table class="scale-table">
+      <caption>Unidade: <span class="hierarchy-name">{{ venue.name }}</span></caption>
+      <colgroup>
+        <col class="scale-building" />
+        <col class="scale-floor" />
+        <col class="scale-space" />
+        <col />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">Prédio</th>
+          <th scope="col">Andar</th>
+          <th scope="col">Ambiente</th>
+          <th scope="col">Membro da equipe</th>
+        </tr>
+      </thead>
+      @for (building of venue.buildings; track $index) {
         <tbody>
-          <ng-container *ngFor="let floor of building.floors">
-            <tr *ngFor="let space of floor.spaces">
-              <td class="hierarchy-name">{{ floor.name }}</td>
-              <td class="hierarchy-name">{{ scaleSpaceLabel(space) }}</td>
-              <td>{{ space.participants.length ? space.participants.join(" | ") : "Sem membro da equipe alocado" }}</td>
+          @for (row of building.rows; track $index) {
+            <tr>
+              @if ($first) {
+                <th scope="rowgroup" class="hierarchy-name" [attr.rowspan]="building.rows.length">{{ building.name }}</th>
+              }
+              @if (row.floorSpan) {
+                <th class="hierarchy-name" [attr.rowspan]="row.floorSpan">{{ row.floor }}</th>
+              }
+              @if (row.space; as space) {
+                <td>{{ space.name }}</td>
+                <td>
+                  @for (name of space.participants; track $index) {
+                    <div>{{ name }}</div>
+                  } @empty {
+                    <span class="scale-empty">Sem membro da equipe alocado</span>
+                  }
+                </td>
+              } @else {
+                <td colspan="2" class="scale-empty">Nenhum ambiente cadastrado neste andar.</td>
+              }
             </tr>
-            <tr *ngIf="!floor.spaces.length" class="scale-empty-row">
-              <td>{{ floor.name }}</td>
-              <td colspan="2">Nenhum ambiente cadastrado neste andar.</td>
+          } @empty {
+            <tr>
+              <th scope="rowgroup" class="hierarchy-name">{{ building.name }}</th>
+              <td colspan="3" class="scale-empty">Nenhum andar cadastrado neste prédio.</td>
             </tr>
-          </ng-container>
-          <tr *ngIf="!building.floors.length" class="scale-empty-row">
-            <td colspan="3">Nenhum andar cadastrado neste prédio.</td>
-          </tr>
+          }
         </tbody>
-      </table>
-    </div>
-  </section>
+      } @empty {
+        <tbody><tr><td colspan="4" class="scale-empty">Nenhum prédio cadastrado nesta unidade.</td></tr></tbody>
+      }
+    </table>
+  }
 </section>
