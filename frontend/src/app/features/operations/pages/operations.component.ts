@@ -1,6 +1,8 @@
+import { MatDialog } from "@angular/material/dialog";
+import { MailbagDialogComponent } from "../components/mailbag-dialog.component";
 import type { StepAction } from "../models/coordination";
 import { CoordinationComponent } from "../components/coordination.component";
-import { finalize, firstValueFrom } from "rxjs";
+import { finalize } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
 import { AfterViewInit, Component, inject, ViewChild } from "@angular/core";
@@ -78,7 +80,7 @@ export class OperationsComponent implements AfterViewInit {
     }
     if (action === "receipt" || action === "dispatch") {
       if (action === "receipt" && event.operationStatus === "EM_ANDAMENTO" && event.mailbags && !this.bagProgress("ABERTURA").complete) {
-        await this.openMailbagPopup();
+        this.openMailbagPopup();
         return;
       }
       this.app.navigateToCrud("mailbags");
@@ -253,116 +255,26 @@ export class OperationsComponent implements AfterViewInit {
     return { checks, total, complete: total > 0 && checks.length === total };
   }
 
-  private readEvidence(file: File) {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("Não foi possível ler a foto."));
-      reader.readAsDataURL(file);
-    });
-  }
+  private readonly dialog = inject(MatDialog);
 
-  async openMailbagPopup(bag?: any) {
+  openMailbagPopup(bag?: { id: string; labelId: string }) {
     const eventId = this.app.selected.id;
     const stage = this.bagProgress(bag ? "FECHAMENTO" : "ABERTURA");
     if (stage.complete) return;
-    let total = stage.total;
-    if (!total) {
-      const max = bag ? this.app.selected.mailbags.length : 999;
-      const result = await Swal.fire({
-        title: bag ? "Quantas sacolas serão devolvidas?" : "Quantas sacolas foram recebidas?",
-        text: bag ? "Conte apenas os volumes externos. Sacolas vazias dentro de outras não entram no total." : "Informe o total indicado nas etiquetas.",
-        input: "number", inputAttributes: { min: "1", max: String(max), step: "1" },
-        inputValidator: value => Number.isInteger(+value) && +value >= 1 && +value <= max
-          ? null : `Informe um número inteiro de 1 a ${max}.`,
-        showCancelButton: true, confirmButtonText: "Continuar", cancelButtonText: "Cancelar",
-      });
-      if (!result.isConfirmed) return;
-      total = Number(result.value);
-    }
-    const pad = (n: number) => String(n).padStart(3, "0");
-    const used = new Set(stage.checks.map(c => c.volumeCode));
-    const options = Array.from({ length: total }, (_, i) => `${pad(i + 1)}/${pad(total)}`)
-      .filter(code => !used.has(code)).map(code => `<option>${code}</option>`).join("");
-    const result = await Swal.fire({
-      title: bag ? "Envio de malote" : "Recebimento de malote",
-      html: `
-        <div class="swal-mailbag-form">
-          ${bag ? `<p>Recebido como ${this.app.escapePopupHtml(bag.labelId)}</p>` : ""}
-          <label for="receipt-label">Código da etiqueta de ${bag ? "envio" : "recebimento"}</label>
-          <select id="receipt-label" class="swal2-select">${options}</select>
-          <label for="receipt-status">Estado do lacre</label>
-          <select id="receipt-status" class="swal2-select">
-            <option value="INTEGRO">Íntegro</option>
-            <option value="VIOLADO">Violado</option>
-            <option value="AUSENTE">Ausente</option>
-          </select>
-          <label for="receipt-observation">Observações / divergência de lacre</label>
-          <input id="receipt-observation" class="swal2-input" placeholder="Opcional">
-          ${bag ? '<label for="occurrence">Ocorrência</label><input id="occurrence" class="swal2-input">' : ""}
-          <label for="receipt-photo">1. Foto da etiqueta</label>
-          <input id="receipt-photo" class="swal2-file" type="file" accept="image/*">
-          <label for="seal-photo">2. Foto do lacre</label>
-          <input id="seal-photo" class="swal2-file" type="file" accept="image/*">
-          <label class="swal-mailbag-confirm" for="receipt-visual">
-            <input id="receipt-visual" type="checkbox">
-            Confirmei visualmente a etiqueta e o lacre
-          </label>
-        </div>`,
-      customClass: { popup: "swal-form-popup" },
-      showCancelButton: true,
-      confirmButtonText: bag ? "Registrar envio" : "Registrar recebimento",
-      showLoaderOnConfirm: true,
-      allowOutsideClick: () => !Swal.isLoading(),
-      allowEscapeKey: () => !Swal.isLoading(),
-      cancelButtonText: "Cancelar",
-      focusConfirm: false,
-      preConfirm: async () => {
-        const popup = Swal.getPopup();
-        const value = (selector: string) =>
-          popup?.querySelector<HTMLInputElement | HTMLSelectElement>(selector)?.value.trim() || "";
-        const labelId = value("#receipt-label");
-        const sealStatus = value("#receipt-status");
-        const observation = value("#receipt-observation");
-        const photo = popup?.querySelector<HTMLInputElement>("#receipt-photo")?.files?.[0];
-        const visualConfirmed = !!popup?.querySelector<HTMLInputElement>("#receipt-visual")?.checked;
-        if (!labelId) {
-          Swal.showValidationMessage("Selecione o código da etiqueta.");
-          return false;
-        }
-        const seal = popup?.querySelector<HTMLInputElement>("#seal-photo")?.files?.[0];
-        if (!photo || !seal) {
-          Swal.showValidationMessage("Anexe as duas fotos, da etiqueta e do lacre.");
-          return false;
-        }
-        if (![photo, seal].every(file => file.type.startsWith("image/"))) {
-          Swal.showValidationMessage("Selecione um arquivo de imagem válido.");
-          return false;
-        }
-        if (Math.max(photo.size, seal.size) > 7 * 1024 * 1024) {
-          Swal.showValidationMessage("A foto deve ter no máximo 7 MB.");
-          return false;
-        }
-        if (!visualConfirmed) {
-          Swal.showValidationMessage("Confirme visualmente a etiqueta e o lacre.");
-          return false;
-        }
-        try {
-          const [photoData, sealPhotoData] = await Promise.all([this.readEvidence(photo), this.readEvidence(seal)]);
-          const draft = { labelId, sealStatus, observation, occurrence: value("#occurrence"),
-            photoData, sealPhotoData, visualConfirmed };
-          await firstValueFrom(bag ? this.operationsApi.saveClosingCheck(eventId, bag.id, draft)
-            : this.operationsApi.registerOpeningBag(eventId, draft));
-          return labelId;
-        } catch (error: any) {
-          Swal.showValidationMessage(this.app.escapePopupHtml(error.error?.message || "Não foi possível salvar a conferência. Confira as fotos e tente novamente."));
-          return false;
-        }
+    const ref = this.dialog.open(MailbagDialogComponent, {
+      width: "680px", maxWidth: "calc(100vw - 24px)", maxHeight: "calc(100dvh - 24px)",
+      data: {
+        eventId, bagId: bag?.id, receivedCode: bag?.labelId,
+        openingStatus: bag ? this.getMailbagCheck(bag, "ABERTURA")?.sealStatus : undefined,
+        total: stage.total, max: bag ? this.app.selected.mailbags.length : 999,
+        used: stage.checks.map(check => check.volumeCode),
       },
     });
-    if (!result.isConfirmed) return;
-    this.app.refreshSelectedEvent();
-    this.app.successAlert(bag ? "Envio registrado" : "Recebimento registrado", `Sacola ${result.value} registrada.`);
+    ref.afterClosed().subscribe(code => {
+      if (!code || this.app.selected?.id !== eventId) return;
+      this.app.refreshSelectedEvent();
+      this.app.successAlert(bag ? "Envio registrado" : "Recebimento registrado", `Sacola ${code} registrada.`);
+    });
   }
 
   finishEventOperation() {

@@ -2300,8 +2300,7 @@ mat-list.function-catalog-list {
   align-items: center;
   gap: 4px;
 }
-.swal-form-fields,
-.swal-mailbag-form {
+.swal-form-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -2309,8 +2308,7 @@ mat-list.function-catalog-list {
   min-width: 0;
   text-align: left;
 }
-.swal-form-label,
-.swal-mailbag-form label {
+.swal-form-label {
   display: block;
   width: 100%;
   margin: 9px 0 3px;
@@ -2320,9 +2318,7 @@ mat-list.function-catalog-list {
   overflow-wrap: anywhere;
 }
 .swal-form-fields .swal2-input,
-.swal-form-fields .swal2-select,
-.swal-mailbag-form .swal2-input,
-.swal-mailbag-form .swal2-select {
+.swal-form-fields .swal2-select {
   display: block;
   width: 100% !important;
   max-width: 100% !important;
@@ -2355,25 +2351,6 @@ mat-list.function-catalog-list {
 }
 .swal-clearable button:hover {
   text-decoration: underline;
-}
-.swal-mailbag-form .swal2-file {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  margin: 4px 0 8px;
-  font-size: 13px;
-  box-sizing: border-box;
-}
-.swal-mailbag-form .swal-mailbag-confirm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.swal-mailbag-confirm input {
-  width: 16px;
-  height: 16px;
 }
 @media (max-width: 540px) {
   .swal-form-popup {

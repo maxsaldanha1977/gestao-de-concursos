@@ -1,0 +1,65 @@
+<h2 mat-dialog-title>{{ data.bagId ? 'Envio de malote' : 'Recebimento de malote' }}</h2>
+<mat-dialog-content>
+  @if (!codes.length) {
+    <p>{{ data.bagId ? 'Conte apenas as sacolas externas que serão devolvidas.' : 'Informe o total indicado nas etiquetas.' }}</p>
+    <mat-form-field appearance="outline" hideRequiredMarker floatLabel="always">
+      <mat-label>Quantidade de sacolas <span aria-hidden="true">*</span></mat-label>
+      <input matInput type="number" inputmode="numeric" min="1" [max]="data.max" step="1"
+        required [formControl]="count" [errorStateMatcher]="immediate" (keydown.enter)="continue()" />
+      <mat-error>Informe um número inteiro de 1 a {{ data.max }}.</mat-error>
+    </mat-form-field>
+  } @else {
+    @if (data.receivedCode) { <p>Recebido como <strong>{{ data.receivedCode }}</strong></p> }
+    <div class="fields" [attr.inert]="saving() ? '' : null">
+      <mat-form-field appearance="outline" hideRequiredMarker floatLabel="always" subscriptSizing="dynamic">
+        <mat-label>Código da etiqueta <span aria-hidden="true">*</span></mat-label>
+        <mat-select [formControl]="code" required [errorStateMatcher]="immediate">
+          @for (item of codes; track item) { <mat-option [value]="item">{{ item }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" hideRequiredMarker floatLabel="always" subscriptSizing="dynamic">
+        <mat-label>Estado do lacre <span aria-hidden="true">*</span></mat-label>
+        <mat-select [formControl]="status" required placeholder="Selecione" [errorStateMatcher]="immediate"
+          #sealState>
+          <mat-option value="INTEGRO">Íntegro</mat-option>
+          <mat-option value="VIOLADO">Violado</mat-option>
+          <mat-option value="AUSENTE">Ausente</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field class="wide" appearance="outline" hideRequiredMarker floatLabel="always" subscriptSizing="dynamic">
+        <mat-label>Observações @if (mismatch) { <span aria-hidden="true">*</span> }</mat-label>
+        <input matInput [formControl]="observation" [required]="mismatch" [errorStateMatcher]="immediate"
+          [placeholder]="mismatch ? 'Descreva a divergência' : 'Opcional'" />
+        <mat-error>Explique a mudança no estado do lacre.</mat-error>
+      </mat-form-field>
+      @if (data.bagId) {
+        <mat-form-field class="wide" appearance="outline" floatLabel="always" subscriptSizing="dynamic">
+          <mat-label>Ocorrência</mat-label>
+          <input matInput [formControl]="occurrence" placeholder="Opcional" />
+        </mat-form-field>
+      }
+      @for (photo of photos; track photo; let i = $index) {
+        <div class="photo">
+          <label [for]="'bag-photo-' + i">{{ photo.label }} <span aria-hidden="true">*</span></label>
+          <input #file type="file" accept="image/*" required [id]="'bag-photo-' + i"
+            [attr.aria-invalid]="photo.file.invalid" (change)="selectPhoto(i, file)" />
+          @if (photo.error) { <small role="alert">{{ photo.error }}</small> }
+        </div>
+      }
+      <mat-checkbox class="wide" required [formControl]="confirmed" [class.empty]="confirmed.invalid">
+        Confirmei visualmente a etiqueta e o lacre <span aria-hidden="true">*</span>
+      </mat-checkbox>
+    </div>
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="saving()">Cancelar</button>
+  @if (!codes.length) {
+    <button mat-flat-button type="button" [disabled]="count.invalid" (click)="continue()">Continuar</button>
+  } @else {
+    <button mat-flat-button type="button" [disabled]="invalid || saving()" (click)="save()">
+      {{ saving() ? 'Salvando…' : data.bagId ? 'Registrar envio' : 'Registrar recebimento' }}
+    </button>
+  }
+</mat-dialog-actions>
