@@ -41,7 +41,10 @@ export class PhoneEditor {
     let digits = text.replace(/\D/g, "");
     let country = this.picker.country() ?? brazil;
     let removed = 0;
-    if (text.trimStart().startsWith("+") || (country === brazil && digits.length > 11 && !text.startsWith("("))) {
+    if (country === brazil && !text.trimStart().startsWith("+") && /^0[1-9]/.test(digits)) {
+      digits = digits.slice(1);
+      removed = 1;
+    } else if (text.trimStart().startsWith("+") || (country === brazil && digits.length > 11 && !text.startsWith("("))) {
       const parts = splitPhone(text);
       if (!parts.country) {
         this.picker.country.set(undefined);

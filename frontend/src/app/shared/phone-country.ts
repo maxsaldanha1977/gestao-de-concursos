@@ -14,7 +14,7 @@ for (const iso of ["US", "GB", "RU", "FR", "FI", "IT", "AU", "NO", "NZ", "SH", "
   const country = byIso.get(iso)!;
   byCode.set(country.code, country);
 }
-countries.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+countries.sort((a, b) => Number(b === brazil) - Number(a === brazil) || a.name.localeCompare(b.name, "pt-BR"));
 
 export function findCountries(query: string) {
   const clean = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -25,7 +25,12 @@ export function findCountries(query: string) {
 // O contrato atual trata números sem + de 10 ou 11 dígitos como locais.
 export function splitPhone(value: string) {
   const digits = value.replace(/\D/g, "");
-  const international = value.trimStart().startsWith("+") || digits.length > 11;
+  const hasPrefix = value.trimStart().startsWith("+");
+  // Cadastros antigos podem conter o zero de ligação nacional antes do DDD.
+  if (!hasPrefix && /^0[1-9]\d{9,10}$/.test(digits)) {
+    return { country: brazil, national: digits.slice(1), international: false };
+  }
+  const international = hasPrefix || digits.length > 11;
   if (!international) return { country: brazil, national: digits, international: false };
   const parsed = parsePhoneNumberFromString("+" + digits);
   const country = (parsed?.country && byIso.get(parsed.country)) ||

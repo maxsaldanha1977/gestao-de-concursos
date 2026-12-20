@@ -39,3 +39,14 @@ test("WhatsApp recebe dígitos internacionais e chave Pix por telefone continua 
   assert.equal(phoneValue(splitPhone("+351").country, "912345678", true, true), "351912345678");
   assert.equal(phoneValue(splitPhone("+351").country, "", false, true), "");
 });
+
+test("Brasil é o padrão para campos vazios e números nacionais antigos", () => {
+  assert.equal(findCountries("")[0].iso, "BR");
+  for (const value of ["", "011 3456-7890", "011 91234-5678", "(55) 91234-5678"]) {
+    const { country } = splitPhone(value);
+    assert.equal(country.iso, "BR");
+    assert.equal(country.code, "55");
+  }
+  assert.equal(whatsappDigits("011 91234-5678"), "5511912345678");
+  assert.equal(whatsappDigits("5511912345678"), "5511912345678");
+});
