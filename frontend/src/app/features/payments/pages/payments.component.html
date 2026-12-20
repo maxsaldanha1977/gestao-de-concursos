@@ -26,7 +26,7 @@
     </article>
   </div>
   <div class="section-title">
-    <h2 id="payment-settings-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Eventos</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Eventos</h2>
   </div>
   <div class="payment-event-list" *ngIf="app.paymentEvents.length; else noPaymentEvents">
     <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let paymentEvent of app.paymentEvents">
@@ -124,15 +124,17 @@
             <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
             <span><small>Valor pago</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
           </div>
-          <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
-            {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
-          </span>
-          @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
-            <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
-          }
-          @if (participant.paymentReceipt?.data) {
-            <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
-          }
+          <div class="payment-receipt">
+            <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
+              {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
+            </span>
+            @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
+              <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
+            }
+            @if (participant.paymentReceipt?.data) {
+              <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
+            }
+          </div>
           <div class="payment-participant-actions">
             <button
               class="payment-rpa-button"
@@ -213,13 +215,13 @@
       </label>
       <label>
         Assinatura da primeira parte
-        <input
-          type="text"
+        <textarea
+          rows="2"
           name="rpa-template-first-signature"
           maxlength="200"
           required
           [(ngModel)]="app.rpaTemplate.firstSignature"
-        />
+        ></textarea>
       </label>
       <label>
         Descrição da segunda parte do pagamento
@@ -233,13 +235,13 @@
       </label>
       <label>
         Assinatura da segunda parte
-        <input
-          type="text"
+        <textarea
+          rows="2"
           name="rpa-template-second-signature"
           maxlength="200"
           required
           [(ngModel)]="app.rpaTemplate.secondSignature"
-        />
+        ></textarea>
       </label>
       <p class="muted rpa-template-tokens">
           Campos disponíveis: <code>{{ '{{nome}}' }}</code>,
