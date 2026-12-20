@@ -14,9 +14,3 @@ export class RpaTemplateDto {
   @IsString() @MaxLength(2000) secondStatement!: string;
   @IsString() @MaxLength(200) secondSignature!: string;
 }
-
-export class ParticipantRegistrationLinksDto {
-  @IsString() @MinLength(12) participantRegistrationFormUrl!: string;
-  @IsString() @MinLength(12) participantRegistrationSheetUrl!: string;
-  @IsString() @MinLength(12) participantRegistrationFormEditUrl!: string;
-}

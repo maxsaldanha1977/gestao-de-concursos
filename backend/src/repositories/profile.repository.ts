@@ -1,7 +1,6 @@
 import { normalizeWhatsApp } from "../utils/phone";
 import { Prisma } from "@prisma/client";
-import { ProfileDto, ParticipantRegistrationLinksDto } from "../models/profile.dto";
-import { validateGoogleResourceUrl } from "../utils/google-forms";
+import { ProfileDto } from "../models/profile.dto";
 
 export function requireUserForRead(db: Prisma.TransactionClient, actorId: string, select: any) {
   return db.user.findUniqueOrThrow({
@@ -81,61 +80,5 @@ export function updateUserForUpdate(
             role: true,
             deletionRequestedAt: true,
           },
-  });
-}
-
-export function requireUserForUpdateParticipantRegistrationLinks(
-  db: Prisma.TransactionClient,
-  actorId: string,
-) {
-  return db.user.findUniqueOrThrow({
-    where: { id: actorId },
-    select: {
-      participantRegistrationFormId: true,
-      participantGoogleRefreshToken: true,
-    },
-  });
-}
-
-export function updateUserForUpdateParticipantRegistrationLinks(
-  db: Prisma.TransactionClient,
-  actorId: string,
-  d: ParticipantRegistrationLinksDto,
-  formDetails: { url: string; id: string },
-  formChanged: boolean,
-) {
-  return db.user.update({
-    where: { id: actorId },
-    data: {
-      participantRegistrationFormUrl: validateGoogleResourceUrl(
-        d.participantRegistrationFormUrl,
-        "form",
-      ),
-      participantRegistrationSheetUrl: validateGoogleResourceUrl(
-        d.participantRegistrationSheetUrl,
-        "sheet",
-      ),
-      participantRegistrationFormEditUrl: formDetails.url,
-      participantRegistrationFormId: formDetails.id,
-      ...(formChanged
-        ? {
-            participantGoogleRefreshToken: null,
-            participantGoogleLastSyncAt: null,
-            participantGoogleSyncError: null,
-          }
-        : {}),
-    },
-    select: {
-      participantRegistrationFormUrl: true,
-      participantRegistrationSheetUrl: true,
-      participantRegistrationFormEditUrl: true,
-    },
-  });
-}
-
-export function requireUserForConnectGoogleForms(db: Prisma.TransactionClient, actorId: string) {
-  return db.user.findUniqueOrThrow({
-    where: { id: actorId },
-    select: { participantRegistrationFormId: true },
   });
 }

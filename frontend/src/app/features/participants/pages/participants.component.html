@@ -32,9 +32,6 @@
             CPF {{ app.formatBrazilianCpf(request.cpf) }} · WhatsApp
             {{ request.phone ? app.formatBrazilianPhone(request.phone) : "não informado" }}
           </small>
-          <small *ngIf="request.status === 'APPROVED'">
-            Cadastro aprovado; houve falha ao enviar as credenciais.
-          </small>
           <small
             class="registration-request-warning"
             *ngIf="request.coordinatorNotificationError"
@@ -193,7 +190,7 @@
         /></label>
         <label
           >WhatsApp<input
-            name="edit-roster-participant-phone-{{ participant.id }}"
+            [readonly]="!!participant.phone" title="O titular pode alterar o WhatsApp em Meu perfil." name="edit-roster-participant-phone-{{ participant.id }}"
             type="tel" appMask="PHONE"
             [(ngModel)]="app.editingRosterParticipantPhone"
         /></label>

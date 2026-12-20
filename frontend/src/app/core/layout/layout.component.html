@@ -52,10 +52,13 @@
         lugar.
       </p>
       <p class="muted">
-        Acesso reservado para coordenadores, assistentes da coordenação e master.
+        Participantes podem solicitar cadastro e atualizar seus dados e a chave Pix após a aprovação.
       </p>
     </div>
-    @if (registeringCoordinator) {
+    @if (registeringParticipant) {
+      <app-participant-registration [initialEmail]="email" [coordinatorId]="coordinatorId"
+        (back)="closeRegistration($event)" />
+    } @else if (registeringCoordinator) {
       <app-coordinator-registration [initialEmail]="email"
         (back)="email = $event; registeringCoordinator = false" />
     } @else {
@@ -78,6 +81,8 @@
           required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
       <button class="primary">Acessar painel</button>
       <div class="login-links">
+        <button type="button" class="text-button"
+          (click)="password = ''; error = ''; showLoginPassword = false; registeringParticipant = true">Cadastrar-me como participante</button>
         <button class="text-button" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
         <button class="text-button" type="button"
           (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Cadastrar-me como coordenador</button>
@@ -141,7 +146,7 @@
         <mat-icon aria-hidden="true">assessment</mat-icon> Relatório de presença
       </button>
       <button
-        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
+        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted && !user?.profileOnly"
         [class.active]="activeSection === 'dashboard'" [attr.aria-current]="activeSection === 'dashboard' ? 'page' : null"
         (click)="navigate('dashboard')"
       >
@@ -154,7 +159,7 @@
       ><mat-icon aria-hidden="true">person</mat-icon> Meu perfil
       </button>
       <button
-        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted"
+        *ngIf="user?.role !== 'MASTER' && user?.role !== 'RESPONSAVEL_BANCA' && !coordinatorAccessRestricted && !user?.profileOnly"
         [class.active]="activeSection === 'events' || activeSection === 'operations'"
         [attr.aria-current]="activeSection === 'events' ? 'page' : activeSection === 'operations' ? 'location' : null"
         (click)="navigate('events')"

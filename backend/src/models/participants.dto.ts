@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
+import { MaxLength, IsEmail, IsString, MinLength, IsOptional } from "class-validator";
 
 export class CoordinatorParticipantDto {
   @IsEmail() email!: string;
@@ -9,13 +9,11 @@ export class CoordinatorParticipantDto {
   @IsOptional() @IsString() pixKeyType?: string;
 }
 
-export class ParticipantFormSubmissionDto {
-  @IsEmail() coordinatorEmail!: string;
-  @IsString() @MinLength(2) name!: string;
-  @IsEmail() email!: string;
-  @IsString() cpf!: string;
-  @IsString() phone!: string;
-  @IsOptional() @IsString() pixKey?: string;
-  @IsOptional() @IsString() pixKeyType?: string;
-  @IsOptional() @IsString() responseId?: string;
+export class ParticipantSignupDto {
+  @IsString() @MinLength(8) @MaxLength(72) password!: string;
+  @IsString() @MaxLength(254) coordinator!: string;
+  @IsString() @MinLength(2) @MaxLength(120) name!: string;
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MaxLength(18) cpf!: string;
+  @IsString() @MaxLength(30) phone!: string;
 }

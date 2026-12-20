@@ -2,21 +2,11 @@ import { Prisma } from "@prisma/client";
 
 export function findFirstUserForAcceptForCoordinator(
   db: Prisma.TransactionClient,
-  coordinatorId: string,
+  coordinator: string,
 ) {
   return db.user.findFirst({
-    where: { id: coordinatorId, role: "COORDENADOR", active: true },
+    where: { ...(coordinator.includes("@") ? { email: coordinator } : { id: coordinator }), role: "COORDENADOR", active: true },
     select: { id: true, name: true, email: true },
-  });
-}
-
-export function findParticipantRegistrationRequestForAcceptForCoordinator(
-  db: Prisma.TransactionClient,
-  sourceResponseId: string,
-) {
-  return db.participantRegistrationRequest.findUnique({
-    where: { sourceResponseId },
-    select: { id: true, coordinatorId: true, status: true },
   });
 }
 
@@ -55,29 +45,36 @@ export function findFirstParticipantRegistrationRequestForAcceptForCoordinator(
       email,
       status: "PENDING",
     },
-    select: { id: true },
+    select: { id: true, participantId: true },
+  });
+}
+
+export function confirmPendingAccount(db: Prisma.TransactionClient, id: string, participantId: string) {
+  return db.participantRegistrationRequest.updateMany({
+    where: { id, status: "PENDING", participantId: null },
+    data: { participantId, passwordHash: null },
   });
 }
 
 export function createParticipantRegistrationRequestForAcceptForCoordinator(
   db: Prisma.TransactionClient,
   coordinator: { id: string; name: string; email: string },
-  sourceResponseId: string | null,
   name: string,
   email: string,
   cpf: string,
   phone: string,
-  pix: { pixKey: string | null; pixKeyType: string | null },
+  participantId: string | undefined,
+  passwordHash: string | null,
 ) {
   return db.participantRegistrationRequest.create({
     data: {
       coordinatorId: coordinator.id,
-      sourceResponseId,
+      participantId,
+      passwordHash,
       name,
       email,
       cpf,
       phone,
-      ...pix,
     },
   });
 }

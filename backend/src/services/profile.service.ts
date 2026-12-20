@@ -1,26 +1,20 @@
 import { defaultRegistrationInvite } from "../models/notices.model";
 import { participantPixDetails } from "../utils/participant";
 import type { SessionUser } from "../models/session.model";
-import { environment } from "../config/environment";
 import * as profileRepository from "../repositories/profile.repository";
 import { Db } from "../repositories/database.repository";
 import {
   Injectable,
   ForbiddenException,
   BadRequestException,
-  ServiceUnavailableException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
-import { RpaTemplateDto, ProfileDto, ParticipantRegistrationLinksDto } from "../models/profile.dto";
-import { getGoogleFormEditDetails } from "../utils/google-forms";
-import { getGoogleOAuthRedirectUrl } from "../config/google-forms.config";
+import { RpaTemplateDto, ProfileDto } from "../models/profile.dto";
 import { whatsappRecipient } from "./whatsapp-invitations.service";
 
 @Injectable()
 export class ProfileService {
   constructor(
     private db: Db,
-    private jwt: JwtService,
   ) {}
 
   async read(actor: SessionUser) {
@@ -34,31 +28,10 @@ export class ProfileService {
     if (actor.role !== "MASTER")
       Object.assign(select, { phone: true, pixKey: true, pixKeyType: true });
     if (actor.role === "COORDENADOR")
-      Object.assign(select, {
-        registrationInvite: true,
-        participantRegistrationFormUrl: true,
-        participantRegistrationSheetUrl: true,
-        participantRegistrationFormEditUrl: true,
-        participantRegistrationFormId: true,
-        participantGoogleRefreshToken: true,
-        participantGoogleLastSyncAt: true,
-        participantGoogleSyncError: true,
-      });
+      select.registrationInvite = true;
     const profile = await profileRepository.requireUserForRead(this.db, actor.sub, select);
-    if (actor.role === "COORDENADOR") {
-      const googleFormsConnected = Boolean(profile.participantGoogleRefreshToken);
-      delete profile.participantGoogleRefreshToken;
-      return {
-        ...profile,
-        registrationInvite: profile.registrationInvite ?? defaultRegistrationInvite,
-        googleFormsConnected,
-        googleFormsOAuthAvailable: Boolean(
-          environment.GOOGLE_OAUTH_CLIENT_ID &&
-          environment.GOOGLE_OAUTH_CLIENT_SECRET &&
-          getGoogleOAuthRedirectUrl(),
-        ),
-      };
-    }
+    if (actor.role === "COORDENADOR")
+      return { ...profile, registrationInvite: profile.registrationInvite ?? defaultRegistrationInvite };
     return profile;
   }
 
@@ -99,11 +72,13 @@ export class ProfileService {
   async update(actor: SessionUser, d: ProfileDto) {
     if (actor.role === "MASTER" && (d.pixKey !== undefined || d.pixKeyType !== undefined))
       throw new ForbiddenException("O perfil master não utiliza chave Pix");
+    if (!d.name.trim()) throw new BadRequestException("Informe o nome completo.");
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     let recoveryDestinationChanged = false;
-    if (actor.role === "COORDENADOR") {
+    if (actor.role === "COORDENADOR" || actor.role === "PARTICIPANTE") {
       const account = await profileRepository.requireUserForUpdate(this.db, actor.sub);
       const recipient = whatsappRecipient(d.phone ?? null);
+      if (!recipient) throw new BadRequestException("Informe o WhatsApp para recuperar o acesso.");
       if (account.whatsappSenderPhone && recipient === account.whatsappSenderPhone)
         throw new BadRequestException(
           "O WhatsApp pessoal precisa ser diferente do número de envio.",
@@ -119,63 +94,5 @@ export class ProfileService {
       pix.pixKeyType ?? "",
       recoveryDestinationChanged,
     );
-  }
-
-  async updateParticipantRegistrationLinks(actor: SessionUser, d: ParticipantRegistrationLinksDto) {
-    if (actor.role !== "COORDENADOR") throw new ForbiddenException();
-    const formDetails = getGoogleFormEditDetails(d.participantRegistrationFormEditUrl);
-    const previous = await profileRepository.requireUserForUpdateParticipantRegistrationLinks(
-      this.db,
-      actor.sub,
-    );
-    const formChanged = previous.participantRegistrationFormId !== formDetails.id;
-    const links = await profileRepository.updateUserForUpdateParticipantRegistrationLinks(
-      this.db,
-      actor.sub,
-      d,
-      formDetails,
-      formChanged,
-    );
-    return {
-      ...links,
-      googleFormsConnected: formChanged ? false : Boolean(previous.participantGoogleRefreshToken),
-    };
-  }
-
-  async connectGoogleForms(actor: SessionUser) {
-    if (actor.role !== "COORDENADOR") throw new ForbiddenException();
-    const clientId = environment.GOOGLE_OAUTH_CLIENT_ID || "";
-    const redirectUrl = getGoogleOAuthRedirectUrl();
-    if (!clientId || !environment.GOOGLE_OAUTH_CLIENT_SECRET || !redirectUrl)
-      throw new ServiceUnavailableException(
-        "A conexão Google ainda não foi configurada pelo administrador.",
-      );
-    const coordinator = await profileRepository.requireUserForConnectGoogleForms(
-      this.db,
-      actor.sub,
-    );
-    if (!coordinator.participantRegistrationFormId)
-      throw new BadRequestException("Salve primeiro o link de edição do Google Forms no perfil.");
-    const state = await this.jwt.signAsync(
-      { sub: actor.sub, purpose: "GOOGLE_FORMS_CONNECT" },
-      { expiresIn: "10m" },
-    );
-    const authorizationUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authorizationUrl.search = new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: redirectUrl,
-      response_type: "code",
-      scope: [
-        "openid",
-        "email",
-        "https://www.googleapis.com/auth/forms.body.readonly",
-        "https://www.googleapis.com/auth/forms.responses.readonly",
-      ].join(" "),
-      access_type: "offline",
-      prompt: "consent",
-      include_granted_scopes: "true",
-      state,
-    }).toString();
-    return { authorizationUrl: authorizationUrl.toString() };
   }
 }

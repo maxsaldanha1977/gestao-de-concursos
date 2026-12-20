@@ -160,7 +160,7 @@ test("cada destinatário recebe seu próprio código e a oferta é salva junto c
       const [, text, code] = send.mock.calls[index];
       expect(text).toContain("Olá, " + name + "!");
       expect(text).toContain(offer.valorFuncao);
-      expect(text).toContain("Pré-cadastro no Google Forms\nhttps://forms.gle/abc");
+      expect(text).not.toContain("forms.gle");
       const { data } = db.eventParticipantInvitation.create.mock.calls[index][0];
       expect(data.offer).toEqual(offer);
       expect(data.tokenHash).toBe(require("node:crypto").createHash("sha256").update(code).digest("hex"));
@@ -170,14 +170,8 @@ test("cada destinatário recebe seu próprio código e a oferta é salva junto c
   }
 });
 
-test.each([
-  ["https://forms.gle/abc", true],
-  ["https://docs.google.com/forms/d/e/abc/viewform", true],
-  ["https://docs.google.com/forms/d/abc/edit", false],
-  ["https://example.org/form", false],
-  [null, false],
-])("o link público de pré-cadastro é liberado após o aceite (%s)", async (url, allowed) => {
-  const event = { name: "Prova", date: null, coordinator: { participantRegistrationFormUrl: url } };
+test("o aceite confirma a participação sem redirecionar a formulários externos", async () => {
+  const event = { name: "Prova", date: null };
   const invitation = {
     event, expiresAt: new Date(Date.now() + 60000), participant: { active: true, role: "PARTICIPANTE" },
     eventId: "e", participantId: "p", acceptedAt: null,
@@ -196,11 +190,11 @@ test.each([
   const dto = { code: "exemplo" };
   const before = await api.preview(dto);
   expect(before.event).toEqual({ name: "Prova", date: null });
-  expect(before.hasRegistrationForm).toBe(allowed);
+  expect(before.hasRegistrationForm).toBeUndefined();
   expect(before.registrationUrl).toBeUndefined();
   const result = await api.confirm(dto);
   expect(result.confirmed).toBe(true);
-  expect(result.registrationUrl).toBe(allowed ? url : undefined);
+  expect(result.registrationUrl).toBeUndefined();
   invitation.acceptedAt = new Date();
   expect((await api.preview(dto)).registrationUrl).toBe(result.registrationUrl);
 });

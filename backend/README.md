@@ -18,7 +18,7 @@ npm run prisma:generate
 npm run start:dev
 ```
 
-As variáveis das integrações com Google Forms, SMTP e Evolution API estão em `.env.example`. Preencha as correspondentes às funcionalidades usadas. Mantenha os segredos no ambiente local.
+As variáveis das integrações com SMTP e Evolution API estão em `.env.example`. Preencha as correspondentes às funcionalidades usadas. Mantenha os segredos no ambiente local.
 
 ## Compilar e testar
 
@@ -63,3 +63,9 @@ Nos POSTs de recebimento (`/events/:id/mailbags`) e envio (`/events/:id/mailbags
 ### Reinício de malotes
 
 Aplique a [migração de arquivamento](prisma/migrations/20261219020000_mailbag_restart/migration.sql). O contrato de reinício está em [Malotes](../docs/malotes.md).
+
+## Cadastro de participantes
+
+O endpoint público `POST /api/v1/auth/participant-registrations` recebe `name`, `email`, `cpf`, `phone`, `password` e `coordinator` (e-mail do coordenador ou identificador do link de cadastro). Responde 202 para uma solicitação pendente, inclusive se o mesmo coordenador já tiver recebido o pedido daquele e-mail. Para contas existentes, a API verifica a senha atual e preserva os dados da conta. Para novas contas, o pedido armazena apenas o hash bcrypt da senha. Na aprovação, a API copia esse hash para a conta. Tanto a aprovação quanto a rejeição removem o hash do pedido. Pedidos antigos sem senha exigem recuperação por WhatsApp após a aprovação.
+
+Participantes sem designação de assistente têm acesso limitado ao próprio perfil, troca de senha e solicitação de exclusão. O cadastro e a atualização da chave Pix usam `PATCH /api/v1/users/me`. A recuperação envia uma senha de uso único pelo WhatsApp do titular, válida por 15 minutos. O login com ela exige a troca de senha antes de acessar o perfil. As configurações antigas de formulários externos não são mais consultadas.

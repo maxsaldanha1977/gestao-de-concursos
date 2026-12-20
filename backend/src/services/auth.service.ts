@@ -1,3 +1,5 @@
+import { ParticipantSignupDto } from "../models/participants.dto";
+import { ParticipantRegistrationService } from "./participant-registration.service";
 import type { SessionUser } from "../models/session.model";
 import { AccessService } from "./access.service";
 import { Injectable, ForbiddenException } from "@nestjs/common";
@@ -11,7 +13,7 @@ import {
 
 @Injectable()
 export class AuthService {
-  constructor(private api: AccessService) {}
+  constructor(private api: AccessService, private participants: ParticipantRegistrationService) {}
 
   login(d: LoginDto) {
     return this.api.login(d);
@@ -19,6 +21,12 @@ export class AuthService {
 
   registerCoordinator(ip: string, d: CoordinatorRegistrationDto) {
     return this.api.registerCoordinator(ip, d);
+  }
+
+  async registerParticipant(ip: string, d: ParticipantSignupDto) {
+    this.api.limitRegistrations(ip);
+    await this.participants.submit(d);
+    return { message: "A solicitação aguarda aprovação do coordenador. Após a aprovação, entre com a senha informada no cadastro." };
   }
 
   forgotPassword(ip: string, d: CoordinatorRecoveryDto) {
@@ -29,7 +37,7 @@ export class AuthService {
   }
 
   changePassword(actor: SessionUser, d: ChangePasswordDto) {
-    if (actor.role === "MASTER" || (!actor.mustChangePassword && actor.role !== "COORDENADOR"))
+    if (actor.role === "MASTER" || (!actor.mustChangePassword && !["COORDENADOR", "PARTICIPANTE"].includes(actor.role)))
       throw new ForbiddenException("Use a configuração inicial de credenciais master");
     return this.api.changePassword(actor.sub, d.password, actor.passwordSessionVersion, d.currentPassword);
   }

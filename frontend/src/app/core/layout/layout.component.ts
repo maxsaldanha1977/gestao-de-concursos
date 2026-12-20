@@ -1,3 +1,4 @@
+import { ParticipantRegistrationComponent } from "../../features/auth/components/participant-registration.component";
 import { CoordinatorRegistrationComponent } from "../../features/auth/components/coordinator-registration.component";
 import { Component, OnInit } from "@angular/core";
 import { RouterOutlet } from "@angular/router";
@@ -18,6 +19,7 @@ import { EventInvitationComponent } from "../../features/invitations/pages/event
   imports: [
     RouterOutlet,
     CoordinatorRegistrationComponent,
+    ParticipantRegistrationComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,
@@ -33,6 +35,14 @@ import { EventInvitationComponent } from "../../features/invitations/pages/event
 })
 export class LayoutComponent extends WorkspaceViewModel implements OnInit {
   registeringCoordinator = false;
+  readonly coordinatorId = new URLSearchParams(window.location.search).get("cadastro") || "";
+  registeringParticipant = !this.token && !!this.coordinatorId;
+
+  closeRegistration(email: string) {
+    this.email = email;
+    this.registeringParticipant = false;
+    if (this.coordinatorId) history.replaceState(history.state, "", window.location.pathname);
+  }
 
   ngOnInit() {
     this.openCurrentPage();

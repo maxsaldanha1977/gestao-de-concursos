@@ -32,18 +32,17 @@ export class AuthGuard implements CanActivate {
         throw new UnauthorizedException("Conta inativa ou sessão inválida");
       if (
         account.role === "PARTICIPANTE" &&
+        !this.reflector.get<boolean>("participantAccess", ctx.getHandler()) &&
         !(await authRepository.findAssistantAccess(this.db, req.user.sub))
       )
-        throw new UnauthorizedException("Conta sem acesso ao sistema");
+        throw new ForbiddenException("Seu acesso está limitado ao próprio perfil.");
       req.user.mustChangePassword = account.mustChangePassword;
       const path = String(req.originalUrl || "");
-      const changePath =
-        account.role === "MASTER"
-          ? path.endsWith("/auth/master-setup")
-          : path.endsWith("/auth/change-password");
+      const changePath = this.reflector.get<string>("passwordSetup", ctx.getHandler()) ===
+        (account.role === "MASTER" ? "master" : "personal");
       if (account.mustChangePassword && !changePath)
         throw new ForbiddenException(
-          "Defina o e-mail de acesso e uma nova senha antes de continuar",
+          "Defina uma nova senha antes de continuar",
         );
       if (
         account.role === "RESPONSAVEL_BANCA" &&

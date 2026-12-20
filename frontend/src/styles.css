@@ -109,6 +109,11 @@ input {
   border-radius: 18px;
   padding: 26px;
 }
+@media (min-width: 901px) {
+  .login:has(app-participant-registration) {
+    grid-template-columns: minmax(0, 1fr) minmax(480px, 600px);
+  }
+}
 .login form h2 {
   margin: 0 0 22px;
   font: 700 22px var(--font-heading);
@@ -210,6 +215,7 @@ input:focus {
 }
 .login-links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   margin-top: 8px;
@@ -589,7 +595,7 @@ input:focus {
   margin-bottom: 0;
 }
 @media (max-width: 760px) {
-  .login:has(app-coordinator-registration) .intro {
+  .login:has(app-coordinator-registration, app-participant-registration) .intro {
     display: none;
   }
   .login {

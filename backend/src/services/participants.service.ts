@@ -199,6 +199,10 @@ export class ParticipantsService {
       );
       if (existing && existing.role !== "PARTICIPANTE")
         throw new ConflictException("O e-mail informado pertence a uma conta de coordenador.");
+      if (existing && (request.participantId !== existing.id || !existing.active))
+        throw new ConflictException("Peça ao participante para confirmar o vínculo na tela de cadastro com sua senha atual.");
+      if (request.participantId && !existing)
+        throw new ConflictException("A conta mudou desde a solicitação. Solicite um novo cadastro.");
       if (existing?.cpf && existing.cpf !== cpf)
         throw new ConflictException("O CPF enviado não corresponde à conta já existente.");
       const duplicateCpf = await participantsRepository.findUserByCpfForApproveRegistrationRequest(
@@ -208,22 +212,13 @@ export class ParticipantsService {
       if (duplicateCpf && duplicateCpf.id !== existing?.id)
         throw new ConflictException("Este CPF já está cadastrado.");
       const createdAccount = !existing;
-      const temporaryPassword = createdAccount ? randomBytes(18).toString("base64url") : null;
       const pix = participantPixDetails(request.pixKey, request.pixKeyType);
-      if (existing) await protectSharedParticipant(tx, actor.sub, existing.id,
-        { name, email, cpf, phone: request.phone, ...pix });
+      // Uma solicitação pública nunca substitui os dados de uma conta existente.
       const user = existing
-        ? await participantsRepository.updateUserForApproveRegistrationRequest(
-            tx,
-            existing,
-            name,
-            cpf,
-            request,
-            pix,
-          )
+        ? existing
         : await participantsRepository.createUserForApproveRegistrationRequest(
             tx,
-            await bcrypt.hash(temporaryPassword!, 12),
+            request.passwordHash ?? await bcrypt.hash(randomBytes(32).toString("hex"), 12),
             name,
             email,
             cpf,
@@ -241,10 +236,16 @@ export class ParticipantsService {
         user,
         createdAccount,
       );
-      return { user, createdAccount };
+      return { user, createdAccount, needsRecovery: createdAccount && !request.passwordHash };
     });
 
-    await participantsRepository.updateApprovalDelivery(this.db, requestId);
+    if (approval.createdAccount) {
+      const instructions = approval.needsRecovery
+        ? "Use Esqueci minha senha para receber uma senha provisória pelo WhatsApp."
+        : "Entre com a senha que você definiu no cadastro.";
+      await sendEmail(approval.user.email, "Cadastro aprovado na Gestão de Concursos",
+        `Olá, ${approval.user.name}. Seu cadastro foi aprovado. ${instructions}`).catch(() => undefined);
+    }
     await participantsRepository.createAuditLogForApproveRegistrationRequest(
       this.db,
       actor.sub,
@@ -255,6 +256,8 @@ export class ParticipantsService {
       requestId,
       participantId: approval.user.id,
       createdAccount: approval.createdAccount,
+      credentialsSent: false,
+      needsRecovery: approval.needsRecovery,
     };
   }
 
@@ -288,7 +291,7 @@ export class ParticipantsService {
       await sendEmail(
         request.coordinator.email,
         "Nova solicitação de cadastro de participante",
-        `Olá, ${request.coordinator.name}.\n\n${request.name || "Um participante"} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO acesso ao sistema é reservado aos coordenadores, assistentes da coordenação e master.`,
+        `Olá, ${request.coordinator.name}.\n\n${request.name || "Um participante"} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.`,
       );
       await participantsRepository.updateParticipantRegistrationRequestForRetryRegistrationNotification(
         this.db,
@@ -315,44 +318,6 @@ export class ParticipantsService {
       );
     if (!request?.participant)
       throw new NotFoundException("Não há credenciais pendentes de reenvio para esta solicitação.");
-    const assistant =
-      await participantsRepository.findFirstEventAssistantForRetryRegistrationCredentials(
-        this.db,
-        request.participant.id,
-      );
-    if (!assistant)
-      throw new ForbiddenException(
-        "Somente assistentes da coordenação podem receber credenciais de acesso",
-      );
-    const password = randomBytes(18).toString("base64url");
-    try {
-      await sendEmail(
-        request.participant.email,
-        "Acesso à Gestão de Concursos",
-        `Olá, ${request.participant.name}.\n\nSeu login é ${request.participant.email} e sua nova senha provisória é ${password}. No próximo acesso, crie uma nova senha pessoal.`,
-      );
-      await participantsRepository.updateUserForRetryRegistrationCredentials(
-        this.db,
-        await bcrypt.hash(password, 12),
-        request.participant.id,
-      );
-      await participantsRepository.updateParticipantRegistrationRequestForRetryRegistrationCredentials(
-        this.db,
-        requestId,
-      );
-      await participantsRepository.createAuditLogForRetryRegistrationCredentials(
-        this.db,
-        actor.sub,
-        requestId,
-      );
-      return { sent: true };
-    } catch (e: any) {
-      await participantsRepository.markCredentialsRetryFailed(this.db, requestId, e);
-      return {
-        sent: false,
-        message:
-          "Não foi possível enviar a senha provisória. A senha atual continua válida; verifique o serviço de e-mail e tente novamente.",
-      };
-    }
+    return { sent: false, message: "O titular deve usar Esqueci minha senha na tela de login para receber uma senha provisória pelo WhatsApp." };
   }
 }

@@ -43,7 +43,7 @@
     <label
       >Tipo de chave<select
         name="onboardingPixType"
-        [(ngModel)]="app.profileDraft.pixKeyType"
+        [formControl]="app.profileForm.controls.pixKeyType"
       >
         <option value="">Selecione</option>
         <option value="CPF">CPF</option>
@@ -55,10 +55,10 @@
     ><label
       >Chave Pix<input
         name="onboardingPixKey"
-        [appMask]="app.profileDraft.pixKeyType" [(ngModel)]="app.profileDraft.pixKey"
+        [appMask]="app.profileForm.controls.pixKeyType.value" [formControl]="app.profileForm.controls.pixKey"
     /></label>
   </div>
-  <button class="primary save-action" (click)="app.saveProfile(true)">
+  <button class="primary save-action" [disabled]="!app.profileForm.controls.pixKeyType.value || app.profileForm.invalid || app.savingProfile" (click)="app.saveProfile()">
     Salvar chave
   </button>
   <button class="quiet" (click)="app.showPixOnboarding = false">

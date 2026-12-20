@@ -105,6 +105,7 @@ model CoordinatorParticipant {
 }
 
 model ParticipantRegistrationRequest {
+  passwordHash                 String?
   id                           String                        @id @default(uuid())
   coordinatorId                String
   participantId                String?

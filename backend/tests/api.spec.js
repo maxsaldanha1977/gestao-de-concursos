@@ -4,7 +4,6 @@ const { RequestMethod, Logger } = require("@nestjs/common");
 const { JwtService } = require("@nestjs/jwt");
 const { AppModule, createApp } = require("../dist/app");
 const { Db } = require("../dist/repositories/database.repository");
-const { GoogleFormsSyncService } = require("../dist/services/google-forms-sync.service");
 const { EventRsvpService } = require("../dist/services/event-rsvp.service");
 const routes = require("./routes.json");
 
@@ -12,7 +11,7 @@ let app, origin, db;
 
 beforeAll(async () => {
   Logger.overrideLogger(false);
-  for (const provider of [Db, GoogleFormsSyncService, EventRsvpService]) {
+  for (const provider of [Db, EventRsvpService]) {
     jest.spyOn(provider.prototype, "onModuleInit").mockImplementation(() => undefined);
   }
   app = await createApp();
@@ -261,5 +260,74 @@ test("o coordenador define o uso de malotes separadamente por evento", async () 
     });
   } finally {
     for (const spy of [jobs, create, find, update]) spy.mockRestore();
+  }
+});
+
+test("participante sem função de assistente pode editar apenas o próprio perfil e Pix", async () => {
+  const token = app.get(JwtService).sign({ sub: "p1", role: "PARTICIPANTE" });
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const account = jest.spyOn(db.user, "findUniqueOrThrow").mockResolvedValue({ phone: "5521999999999" });
+  const assistant = jest.spyOn(db.eventAssistant, "findFirst").mockResolvedValue(null);
+  const update = jest.spyOn(db.user, "update").mockResolvedValue({ name: "Ana", pixKey: "ana@example.org" });
+  db.user.findUnique.mockResolvedValue({ active: true, role: "PARTICIPANTE", mustChangePassword: false });
+  try {
+    const request = (body) => fetch(origin + "/api/v1/users/me", {
+      method: "PATCH", headers, body: JSON.stringify(body),
+    });
+    expect((await request({ name: "Ana", pixKeyType: "EMAIL", pixKey: "invalida" })).status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+    const result = await request({ id: "outro", name: "Ana", phone: "21999998888", pixKeyType: "EMAIL", pixKey: "ana@example.org" });
+    expect(result.status).toBe(200);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "p1" }, data: expect.objectContaining({ coordinatorRecoveryHash: null, coordinatorRecoveryExpiresAt: null, pixKey: "ana@example.org", phone: "5521999998888" }),
+    }));
+    expect((await fetch(origin + "/api/v1/events", { headers })).status).toBe(403);
+  } finally {
+    account.mockRestore();
+    assistant.mockRestore();
+    update.mockRestore();
+    db.user.findUnique.mockResolvedValue({ active: true, role: "COORDENADOR", vipAccess: true });
+  }
+});
+
+test("cadastro pelo login gera apenas um pedido pendente para o coordenador indicado", async () => {
+  const mail = jest.spyOn(require("../dist/config/mail.config"), "sendEmail").mockResolvedValue();
+  const coordinator = jest.spyOn(db.user, "findFirst").mockResolvedValue({ id: "c1", name: "Coordenação", email: "c@example.org" });
+  const pending = jest.spyOn(db.participantRegistrationRequest, "findFirst").mockResolvedValueOnce(null).mockResolvedValue({ id: "p1" });
+  const create = jest.spyOn(db.participantRegistrationRequest, "create").mockResolvedValue({ id: "p1", status: "PENDING" });
+  db.user.findUnique.mockResolvedValue(null);
+  try {
+    const submit = (coordinator, cpf) => fetch(origin + "/api/v1/auth/participant-registrations", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ coordinator, password: "minha-senha", name: "Ana", cpf, phone: "21999998888", email: "ana@example.org", status: "APPROVED" }),
+    });
+    expect((await submit("c@example.org", "00000000000")).status).toBe(400);
+    expect((await submit("c@example.org", "52998224725")).status).toBe(202);
+    expect((await submit("c1", "52998224725")).status).toBe(202);
+    expect(coordinator.mock.calls[1][0].where).toEqual({ email: "c@example.org", role: "COORDENADOR", active: true });
+    expect(coordinator.mock.calls[2][0].where.id).toBe("c1");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0].data).toEqual({
+      passwordHash: expect.any(String), coordinatorId: "c1", name: "Ana", cpf: "52998224725", phone: "5521999998888", email: "ana@example.org",
+    });
+    expect(await require("bcrypt").compare("minha-senha", create.mock.calls[0][0].data.passwordHash)).toBe(true);
+    expect(mail).toHaveBeenCalledTimes(1);
+  } finally {
+    for (const spy of [coordinator, pending, create, mail]) spy.mockRestore();
+    db.user.findUnique.mockResolvedValue({ active: true, role: "COORDENADOR", vipAccess: true });
+  }
+});
+
+test("sessão com senha provisória exige troca antes de acessar o perfil", async () => {
+  const token = app.get(JwtService).sign({ sub: "p1", role: "PARTICIPANTE" });
+  const headers = { Authorization: "Bearer " + token };
+  db.user.findUnique.mockResolvedValue({ active: true, role: "PARTICIPANTE", mustChangePassword: true });
+  try {
+    for (const suffix of ["", "?next=/auth/change-password"]) {
+      const result = await fetch(origin + "/api/v1/users/me" + suffix, { headers });
+      expect(result.status).toBe(403);
+    }
+  } finally {
+    db.user.findUnique.mockResolvedValue({ active: true, role: "COORDENADOR", vipAccess: true });
   }
 });

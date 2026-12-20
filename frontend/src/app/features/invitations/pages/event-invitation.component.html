@@ -37,16 +37,9 @@
         }
       } @else if (details.confirmed) {
         <p role="status">Convite aceito. Sua participação está confirmada.</p>
-        @if (details.registrationUrl) {
-          <a class="primary" [href]="details.registrationUrl" target="_blank" rel="noopener noreferrer">Pré-cadastro no Google Forms</a>
-        } @else {
-          <p>O formulário de pré-cadastro está indisponível. Entre em contato com a coordenação.</p>
-        }
+        <a class="primary" href="/">Entrar para atualizar meus dados e Pix</a>
       } @else {
         <p>Ao aceitar, você disponibiliza ao coordenador deste evento o nome, CPF, e-mail, telefone e chave Pix que constam no seu cadastro.</p>
-        @if (details.hasRegistrationForm) {
-          <p>Após aceitar, você será direcionado ao formulário de pré-cadastro.</p>
-        }
         <button type="button" class="primary" [disabled]="confirming()" (click)="confirm()">
           {{ confirming() ? "Confirmando…" : "Aceitar" }}
         </button>

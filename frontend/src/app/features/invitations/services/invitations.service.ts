@@ -14,6 +14,6 @@ export class InvitationsService {
 
   confirm(code: string, rsvp: boolean, confirmed: boolean) {
     const path = rsvp ? "event-rsvps/respond" : "event-invitations/confirm";
-    return this.http.post<{ registrationUrl?: string }>(`${environment.apiUrl}/${path}`, rsvp ? { code, confirmed } : { code });
+    return this.http.post<{ confirmed: boolean }>(`${environment.apiUrl}/${path}`, rsvp ? { code, confirmed } : { code });
   }
 }

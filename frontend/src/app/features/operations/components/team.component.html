@@ -319,7 +319,7 @@
               required /></label
           ><label
             >WhatsApp<input
-              name="edit-participant-phone-{{ p.userId }}"
+              [readonly]="!!p.user?.phone" title="O titular pode alterar o WhatsApp em Meu perfil." name="edit-participant-phone-{{ p.userId }}"
               type="tel" appMask="PHONE"
               [(ngModel)]="app.editingParticipantPhone" /></label
           ><label
@@ -534,21 +534,6 @@
             </div>
           </div>
         </div>
-        <mat-card-actions
-          align="end"
-          class="participant-credentials-actions"
-          *ngIf="app.user?.role === 'COORDENADOR'"
-        >
-          <button
-            mat-button
-            type="button"
-            *ngIf="app.isAssistant(p)"
-            (click)="retryCredentials(p)"
-          >
-            <mat-icon aria-hidden="true">lock_reset</mat-icon>
-            Redefinir senha
-          </button>
-        </mat-card-actions>
       </mat-expansion-panel>
       <p *ngIf="!app.selected.participations?.length" class="muted">
         Nenhum membro da equipe neste evento.

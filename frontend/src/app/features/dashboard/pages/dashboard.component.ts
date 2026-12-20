@@ -2,7 +2,7 @@ import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
-import { FormsModule } from "@angular/forms";
+import { ReactiveFormsModule } from "@angular/forms";
 import { MatIconModule } from "@angular/material/icon";
 
 @Component({
@@ -11,7 +11,7 @@ import { MatIconModule } from "@angular/material/icon";
   imports: [
     InputMaskDirective,
     CommonModule,
-    FormsModule,
+    ReactiveFormsModule,
     MatIconModule,
   ],
   styleUrl: "./dashboard.component.scss",

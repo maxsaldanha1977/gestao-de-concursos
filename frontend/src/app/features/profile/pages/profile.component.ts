@@ -8,14 +8,17 @@ import { AdministrationService } from "../../administration/services/administrat
 import { Component, inject, signal } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
-import { FormsModule } from "@angular/forms";
+import { ErrorStateMatcher } from "@angular/material/core";
+import { MatFormFieldModule } from "@angular/material/form-field";
+import { MatInputModule } from "@angular/material/input";
+import { MatSelectModule } from "@angular/material/select";
+import { FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { WhatsAppSettingsComponent } from "../../whatsapp/components/whatsapp-settings.component";
 import { MatExpansionModule } from "@angular/material/expansion";
-import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.component";
 
 @Component({
   selector: "app-profile",
@@ -24,20 +27,20 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
     InputMaskDirective,
     CoordinatorApprovalsComponent,
     CommonModule,
-    FormsModule,
+    FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatButtonModule,
     MatIconModule,
     MatCardModule,
     MatTooltipModule,
     MatExpansionModule,
     WhatsAppSettingsComponent,
-    WhatsappIconComponent,
   ],
   styleUrl: "./profile.component.scss",
   templateUrl: "./profile.component.html",
 })
 export class ProfileComponent {
   readonly app = inject(WorkspaceViewModel);
+  readonly immediate: ErrorStateMatcher = { isErrorState: control => !!control?.invalid };
   private readonly profileApi = inject(ProfileService);
   private readonly administrationApi = inject(AdministrationService);
 
@@ -78,72 +81,13 @@ export class ProfileComponent {
     this.profileApi.requestCoordinatorDeletion({}).subscribe({ next: (response) => { if (this.app.profile) this.app.profile.deletionRequestedAt = response.requestedAt; this.app.successAlert("Solicitação enviada", isCoordinator ? "O administrador master recebeu o pedido de exclusão dos dados." : "O pedido está visível ao coordenador dos seus eventos."); }, error: (e) => this.app.showError(e, "Não foi possível enviar a solicitação.") });
   }
 
-  saveParticipantRegistrationLinks() {
-    this.profileApi.saveParticipantRegistrationLinks({
-          participantRegistrationFormUrl:
-            this.app.profileDraft.participantRegistrationFormUrl.trim(),
-          participantRegistrationSheetUrl:
-            this.app.profileDraft.participantRegistrationSheetUrl.trim(),
-          participantRegistrationFormEditUrl:
-            this.app.profileDraft.participantRegistrationFormEditUrl.trim(),
-        })
-      .subscribe({
-        next: (links) => {
-          this.app.profile = { ...this.app.profile, ...links };
-          this.app.profileDraft = { ...this.app.profileDraft, ...links };
-          this.app.successAlert(
-            "Links salvos",
-            "Os links do formulário e da planilha foram atualizados. Agora conecte sua conta Google para ativar a sincronização.",
-          );
-        },
-        error: (e) =>
-          this.app.showError(e, "Não foi possível salvar os links do Google Forms."),
-      });
-  }
-
-  connectGoogleForms() {
-    if (this.app.googleFormsConnecting) return;
-    const popup = window.open(
-      "about:blank",
-      "googleFormsOAuth",
-      "popup,width=620,height=760",
-    );
-    if (!popup) {
-      this.app.showError(
-        null,
-        "Permita a abertura de janelas pop-up para conectar a conta Google.",
-      );
-      return;
+  async copyRegistrationLink() {
+    try {
+      await navigator.clipboard.writeText(this.app.participantRegistrationUrl);
+      this.app.successAlert("Link copiado", "Compartilhe o link com os participantes.");
+    } catch {
+      this.app.showError(null, "Selecione e copie o link de cadastro exibido no perfil.");
     }
-    this.app.googleFormsPopup = popup;
-    this.app.googleFormsConnecting = true;
-    this.profileApi.connectGoogleForms({})
-      .subscribe({
-        next: ({ authorizationUrl }) => {
-          this.app.googleFormsConnecting = false;
-          if (!authorizationUrl) {
-            this.app.googleFormsPopup?.close();
-            this.app.googleFormsPopup = null;
-            this.app.showError(null, "O servidor não retornou o endereço de autorização Google.");
-            return;
-          }
-          if (!this.app.googleFormsPopup || this.app.googleFormsPopup.closed) {
-            this.app.googleFormsPopup = null;
-            this.app.showError(null, "A janela de conexão foi fechada antes de iniciar a autorização.");
-            return;
-          }
-          this.app.googleFormsPopup.location.href = authorizationUrl;
-        },
-        error: (e) => {
-          this.app.googleFormsConnecting = false;
-          this.app.googleFormsPopup?.close();
-          this.app.googleFormsPopup = null;
-          this.app.showError(
-            e,
-            "Não foi possível iniciar a conexão. Salve o link de edição do formulário e confirme a configuração OAuth com o administrador.",
-          );
-        },
-      });
   }
 
   updateMasterCredentials() {

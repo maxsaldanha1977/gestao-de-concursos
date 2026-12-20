@@ -2,7 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { environment } from "../../../../environments/environment";
 import { authenticated } from "../../../core/interceptors/auth.interceptor";
-import type { AuthResponse, CoordinatorSignup, Credentials } from "../models/auth.model";
+import type { AuthResponse, CoordinatorSignup, ParticipantSignup, Credentials } from "../models/auth.model";
 
 @Injectable({ providedIn: "root" })
 export class AuthService {
@@ -10,6 +10,10 @@ export class AuthService {
 
   registerCoordinator(body: CoordinatorSignup) {
     return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/coordinator-registrations`, body);
+  }
+
+  registerParticipant(body: ParticipantSignup) {
+    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/participant-registrations`, body);
   }
 
   forgotPassword(body: Pick<Credentials, "email">) {

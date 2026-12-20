@@ -1,3 +1,4 @@
+import { ParticipantSignupDto } from "../models/participants.dto";
 import type { AuthenticatedRequest } from "../models/session.model";
 import { AuthGuard } from "../middlewares/auth.guard";
 import { AuthService } from "../services/auth.service";
@@ -25,12 +26,20 @@ export class AuthController {
     return this.service.registerCoordinator(r.ip, d);
   }
 
+  @authRoutes.registerParticipant
+  @HttpCode(202)
+  registerParticipant(@Req() r: { ip: string }, @Body() d: ParticipantSignupDto) {
+    return this.service.registerParticipant(r.ip, d);
+  }
+
   @authRoutes.forgotPassword
   @HttpCode(202)
   forgotPassword(@Req() r: { ip: string }, @Body() d: CoordinatorRecoveryDto) {
     return this.service.forgotPassword(r.ip, d);
   }
 
+  @SetMetadata("participantAccess", true)
+  @SetMetadata("passwordSetup", "personal")
   @authRoutes.changePassword @UseGuards(AuthGuard) @SetMetadata("boardAccess", true) changePassword(
     @Req() r: AuthenticatedRequest,
     @Body() d: ChangePasswordDto,
@@ -38,6 +47,7 @@ export class AuthController {
     return this.service.changePassword(r.user, d);
   }
 
+  @SetMetadata("passwordSetup", "master")
   @authRoutes.masterSetup @UseGuards(AuthGuard) masterSetup(
     @Req() r: AuthenticatedRequest,
     @Body() d: MasterSetupDto,

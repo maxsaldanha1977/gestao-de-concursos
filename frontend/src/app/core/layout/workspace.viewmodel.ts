@@ -1,7 +1,8 @@
+import { createProfileForm } from "../../features/profile/models/profile-form";
 import { bindPopupMask, formatValue, maskInput, rawValue, setDocumentLimit } from "../../shared/input-mask";
 import { Directive, inject } from "@angular/core";
 import { Router } from "@angular/router";
-import { catchError, EMPTY, firstValueFrom, from, switchMap, tap } from "rxjs";
+import { catchError, EMPTY, finalize, firstValueFrom, from, switchMap, tap } from "rxjs";
 import Swal from "sweetalert2";
 import { FeedbackService } from "../services/feedback.service";
 import { SessionService } from "../services/session.service";
@@ -99,9 +100,8 @@ export abstract class WorkspaceViewModel {
   masterFees: Record<string, number | null> = {};
   coordinatorSubscription: any = null;
   subscriptionBlocked: boolean | null = null;
-  profileDraft: any = { name: "", phone: "", pixKey: "", pixKeyType: "", participantRegistrationFormUrl: "", participantRegistrationSheetUrl: "", participantRegistrationFormEditUrl: "" };
-  googleFormsConnecting = false;
-  googleFormsPopup: Window | null = null;
+  readonly profileForm = createProfileForm();
+  savingProfile = false;
   showPixOnboarding = false;
   forcePasswordChange = false;
   newPassword = "";
@@ -222,7 +222,7 @@ export abstract class WorkspaceViewModel {
   openingPage = false;
   get activeSection(): Section { return this.section; }
   set activeSection(section: Section) {
-    this.section = section;
+    this.section = this.user?.profileOnly ? "profile" : section;
     this.openCurrentPage();
   }
 
@@ -261,37 +261,14 @@ export abstract class WorkspaceViewModel {
     checklist: false,
     notices: false,
   };
-  private handleGoogleFormsOAuthMessage = (event: MessageEvent) => {
-    if (
-      event.origin !== window.location.origin ||
-      event.source !== this.googleFormsPopup ||
-      event.data?.type !== "google-forms-oauth"
-    )
-      return;
-    this.googleFormsPopup?.close();
-    this.googleFormsPopup = null;
-    if (event.data.success) {
-      this.successAlert(
-        "Conta Google conectada",
-        event.data.message ||
-          "As respostas serão sincronizadas automaticamente.",
-      );
-      this.loadOwnProfile();
-    } else {
-      this.showError(
-        null,
-        event.data.message || "Não foi possível conectar a conta Google.",
-      );
-    }
-  };
   constructor() {
     if (this.invitationCode !== null || this.rsvpCode !== null) return;
-    window.addEventListener("message", this.handleGoogleFormsOAuthMessage);
     const savedUser = localStorage.getItem("user");
     if (this.token && savedUser) {
       try {
         this.user = JSON.parse(savedUser);
         this.forcePasswordChange = !!this.user?.mustChangePassword;
+        if (this.user?.profileOnly) this.section = "profile";
         if (this.user?.role === "MASTER") this.section = "admin";
         if (this.user?.role === "RESPONSAVEL_BANCA") this.section = "board-report";
         if (!this.forcePasswordChange) this.load();
@@ -398,6 +375,10 @@ export abstract class WorkspaceViewModel {
       )
     );
   }
+  get participantRegistrationUrl() {
+    return new URL("/?cadastro=" + encodeURIComponent(this.user.id), window.location.origin).href;
+  }
+
   get coordinatorAccessRestricted() {
     return this.user?.role === "COORDENADOR" && this.subscriptionBlocked === true;
   }
@@ -917,7 +898,7 @@ export abstract class WorkspaceViewModel {
     const result = await Swal.fire<{ message: string }>({
       title: "Recuperar acesso",
       customClass: { popup: "recovery-popup" },
-      text: "Informe o e-mail de login. A senha provisória será enviada ao WhatsApp cadastrado.",
+      text: "Informe o e-mail de login. Você receberá pelo WhatsApp cadastrado uma senha provisória de uso único, válida por 15 minutos. Ao entrar, crie uma nova senha.",
       input: "email",
       inputLabel: "E-mail de acesso",
       inputValue: this.email,
@@ -1044,6 +1025,10 @@ export abstract class WorkspaceViewModel {
     this.token = "";
     void this.router.navigateByUrl("/", { skipLocationChange: true });
     this.user = null;
+    this.profile = null;
+    this.profileForm.reset();
+    this.personal = null;
+    this.showPixOnboarding = false;
     this.events = [];
     this.boardReports = [];
     this.boardAccounts = [];
@@ -1059,7 +1044,7 @@ export abstract class WorkspaceViewModel {
       this.loadBoardReports();
       return;
     }
-    if (this.user.role === "MASTER") {
+    if (this.user.role === "MASTER" || this.user.profileOnly) {
       this.loadOwnProfile();
       return;
     }
@@ -1156,7 +1141,7 @@ export abstract class WorkspaceViewModel {
     this.profileApi.loadOwnProfile().subscribe({
       next: (r) => {
         this.profile = r;
-        this.profileDraft = { name: r.name, phone: rawValue(r.phone || "", "PHONE"), pixKey: r.pixKey || "", pixKeyType: r.pixKeyType || "", participantRegistrationFormUrl: r.participantRegistrationFormUrl || "", participantRegistrationSheetUrl: r.participantRegistrationSheetUrl || "", participantRegistrationFormEditUrl: r.participantRegistrationFormEditUrl || "" };
+        this.resetProfileForm();
         if (this.user?.role === "MASTER") {
           this.masterCredentialEmail = r.email;
           this.masterCredentialName = r.name;
@@ -1263,31 +1248,26 @@ export abstract class WorkspaceViewModel {
   formatBrazilianPhone(value: string | null | undefined): string {
     return formatValue(value || "", "PHONE");
   }
-  saveProfile(onboarding = false) {
-    const registrationLinks = {
-      participantRegistrationFormUrl:
-        this.profileDraft.participantRegistrationFormUrl || "",
-      participantRegistrationSheetUrl:
-        this.profileDraft.participantRegistrationSheetUrl || "",
-      participantRegistrationFormEditUrl:
-        this.profileDraft.participantRegistrationFormEditUrl || "",
-    };
+  private resetProfileForm() {
+    const { name, phone, pixKeyType, pixKey } = this.profile;
+    this.profileForm.reset({
+      name, phone: rawValue(phone || "", "PHONE"), pixKeyType: pixKeyType || "", pixKey: pixKey || "",
+    });
+  }
+
+  saveProfile() {
+    if (!this.profile || this.savingProfile || this.profileForm.invalid) return;
+    const userId = this.user.id;
+    const draft = this.profileForm.getRawValue();
+    this.savingProfile = true;
     this.profileApi.saveProfile({
-          name: this.profileDraft.name,
-          phone: rawValue(this.profileDraft.phone || "", "PHONE"),
-          pixKey: rawValue(this.profileDraft.pixKey || "", this.profileDraft.pixKeyType),
-          pixKeyType: this.profileDraft.pixKeyType,
-        })
+      ...draft, name: draft.name.trim(), pixKey: rawValue(draft.pixKey, draft.pixKeyType),
+    }).pipe(finalize(() => this.savingProfile = false))
       .subscribe({
         next: (r) => {
-          this.profile = { registrationInvite: this.profile?.registrationInvite, ...r, ...registrationLinks };
-          this.profileDraft = {
-            name: r.name,
-            phone: rawValue(r.phone || "", "PHONE"),
-            pixKey: r.pixKey || "",
-            pixKeyType: r.pixKeyType || "",
-            ...registrationLinks,
-          };
+          if (this.user?.id !== userId) return;
+          this.profile = { ...this.profile, ...r };
+          this.resetProfileForm();
           this.user = { ...this.user, name: r.name };
           localStorage.setItem("user", JSON.stringify(this.user));
           this.showPixOnboarding = false;
@@ -1562,7 +1542,7 @@ export abstract class WorkspaceViewModel {
           this.successAlert(
             "Participante adicionado",
             result.createdAccount
-              ? `${result.participant.name} está disponível para os eventos. O acesso ao sistema só será liberado se for designado assistente da coordenação.`
+              ? `${result.participant.name} está disponível para os eventos. Para acessar o perfil, use Esqueci minha senha na tela de login.`
               : `${result.participant.name} está disponível para os eventos.`,
           );
         },

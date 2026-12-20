@@ -25,14 +25,14 @@
       } @else {
         <p class="muted">{{ messagePlaceholders }}</p>
         @if (type === "invitation") {
-          <p class="muted">O sistema inclui o formulário do Google cadastrado em Meu perfil e um link separado para aceitar o convite. Escolha a função ao convidar. Os dados da oferta que faltarem no texto serão incluídos no final.</p>
+          <p class="muted">O sistema inclui um link individual para aceitar o convite. Escolha a função ao convidar. Os dados da oferta que faltarem no texto serão incluídos no final.</p>
         }
       }
       <div class="notice-preview">
         <strong>Prévia</strong>
         <p>{{ preview(drafts, type) }}</p>
         @if (type === "invitation") {
-          <app-invitation-links [formUrl]="formUrl" />
+          <app-invitation-links />
         }
       </div>
       <div class="notice-actions">
@@ -90,7 +90,7 @@
             <button type="button" class="secondary-action" [disabled]="!modelReady" (click)="copyRegistration()">Copiar mensagem</button>
           </div>
         } @else {
-          <p class="muted">Salve o link público do Google Forms em Meu perfil para compartilhar o convite.</p>
+          <p class="muted">Aguarde o carregamento do convite de cadastro.</p>
         }
       } @else if (sendType) {
         <div class="notice-preview" aria-live="polite">

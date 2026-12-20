@@ -543,23 +543,6 @@ export class TeamComponent {
       });
   }
 
-  retryCredentials(p: any) {
-    this.operationsApi.retryCredentials(this.app.selected.id, p.userId, {})
-      .subscribe({
-        next: (r) => {
-          if (r.sent) {
-            p.credentialsDeliveryFailed = false;
-            this.app.successAlert(
-              "Senha provisória enviada",
-              "A nova senha provisória foi enviada ao e-mail cadastrado. No próximo acesso, o membro da equipe deverá criar uma nova senha pessoal.",
-            );
-          } else this.app.showError(null, r.message || "Falha no envio.");
-        },
-        error: (e) =>
-          this.app.showError(e, "Não foi possível reenviar as credenciais."),
-      });
-  }
-
   addFunction() {
     if (!this.app.selected) return;
     this.operationsApi.addFunction(this.app.selected.id)

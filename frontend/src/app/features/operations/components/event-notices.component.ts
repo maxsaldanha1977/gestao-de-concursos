@@ -8,7 +8,7 @@ import { MatListModule } from "@angular/material/list";
 import { MatDialog } from "@angular/material/dialog";
 import { TeamInvitationComponent } from "./team-invitation.component";
 import { ParticipantsService } from "../../participants/services/participants.service";
-import { InvitationData, InvitationJob, publicFormUrl } from "../models/team-invitation";
+import { InvitationData, InvitationJob } from "../models/team-invitation";
 import { finalize, firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
 
@@ -193,7 +193,7 @@ export class EventNoticesComponent implements OnChanges {
   }
 
   get registrationText() {
-    const url = publicFormUrl(this.formUrl);
+    const url = this.formUrl;
     return url && this.savedMessages
       ? registrationInvite(this.savedMessages.registration, this.coordinatorName || "Coordenação", url)
       : "";
@@ -237,7 +237,7 @@ export class EventNoticesComponent implements OnChanges {
       }
       const data: InvitationData = {
         eventId, jobs, people, eventName: this.eventName, coordinator: this.coordinatorName,
-        arrival: this.arrival, formUrl: this.formUrl, template: this.savedMessages.invitation,
+        arrival: this.arrival, template: this.savedMessages.invitation,
       };
       await firstValueFrom(this.dialog.open(TeamInvitationComponent, {
         data, width: "620px", maxWidth: "96vw", maxHeight: "94dvh",

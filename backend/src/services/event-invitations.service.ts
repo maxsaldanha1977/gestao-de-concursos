@@ -1,5 +1,4 @@
 import { ensureParticipation } from "../repositories/team.repository";
-import { publicForm } from "../utils/google-forms";
 import * as eventInvitationsRepository from "../repositories/event-invitations.repository";
 import { ConfirmEventInvitationDto } from "../models/team.dto";
 import { findFirstJobFunctionForAssign } from "../repositories/event-functions.repository";
@@ -25,12 +24,9 @@ export class EventInvitationsService {
       invitation.expiresAt.getTime() <= Date.now()
     )
       throw new NotFoundException("Convite inválido ou expirado.");
-    const { coordinator, operationStatus, ...event } = invitation.event;
-    const registrationUrl = publicForm(coordinator.participantRegistrationFormUrl);
+    const { operationStatus, ...event } = invitation.event;
     return {
       event, offer: invitation.offer, confirmed: !!invitation.acceptedAt,
-      hasRegistrationForm: !!registrationUrl,
-      ...(invitation.acceptedAt && registrationUrl ? { registrationUrl } : {}),
     };
   }
 
@@ -70,8 +66,7 @@ export class EventInvitationsService {
           if (!alreadyConfirmed) throw new NotFoundException("Convite inválido ou expirado.");
         }
       }
-      const registrationUrl = publicForm(invitation.event?.coordinator.participantRegistrationFormUrl);
-      return { confirmed: true, ...(registrationUrl ? { registrationUrl } : {}) };
+      return { confirmed: true };
     });
   }
 }

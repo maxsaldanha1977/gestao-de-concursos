@@ -12,8 +12,8 @@ export function findFirstUserForSendCoordinatorRecovery(
   email: string,
 ) {
   return db.user.findFirst({
-    where: { email, role: { in: ["COORDENADOR", "RESPONSAVEL_BANCA"] }, active: true },
-    select: { id: true, phone: true, whatsappSenderPhone: true },
+    where: { email, role: { in: ["COORDENADOR", "RESPONSAVEL_BANCA", "PARTICIPANTE"] }, active: true },
+    select: { id: true, role: true, phone: true, whatsappSenderPhone: true },
   });
 }
 
@@ -139,7 +139,7 @@ export function updateManyUserForChangePassword(
     data: {
       passwordHash,
       mustChangePassword: false,
-      ...(user.role === "COORDENADOR" || user.role === "RESPONSAVEL_BANCA"
+      ...(["COORDENADOR", "RESPONSAVEL_BANCA", "PARTICIPANTE"].includes(user.role)
         ? {
             passwordSessionVersion: randomBytes(16).toString("hex"),
             coordinatorRecoveryHash: null,

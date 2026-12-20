@@ -233,7 +233,7 @@ export function findFirstUserForInviteParticipant(
 export function requireUserForInviteParticipant(db: Prisma.TransactionClient, actorId: string) {
   return db.user.findUniqueOrThrow({
     where: { id: actorId },
-    select: { name: true, phone: true, whatsappSenderPhone: true, participantRegistrationFormUrl: true },
+    select: { name: true, phone: true, whatsappSenderPhone: true },
   });
 }
 
@@ -350,68 +350,6 @@ export function findFirstEventForRemoveAssistant(
 ) {
   return db.event.findFirst({
     where: { id, coordinatorId: actorId },
-  });
-}
-
-export function createNotificationDeliveryForRetryCredentials(
-  db: Prisma.TransactionClient,
-  id: string,
-  userId: string,
-) {
-  return db.notificationDelivery.create({
-    data: { eventId: id, userId, type: "CREDENTIALS", status: "PENDING" },
-  });
-}
-
-export function updateUserForRetryCredentials(
-  db: Prisma.TransactionClient,
-  passwordHash: string,
-  userId: string,
-) {
-  return db.user.update({
-    where: { id: userId },
-    data: {
-      passwordHash,
-      mustChangePassword: true,
-    },
-  });
-}
-
-export function updateNotificationDeliveryForRetryCredentials(
-  db: Prisma.TransactionClient,
-  log: { id: string },
-) {
-  return db.notificationDelivery.update({
-    where: { id: log.id },
-    data: { status: "SENT", attempts: 1, sentAt: new Date() },
-  });
-}
-
-export function createAuditLogForRetryCredentials(
-  db: Prisma.TransactionClient,
-  actorId: string,
-  userId: string,
-  id: string,
-) {
-  return db.auditLog.create({
-    data: {
-      actorId: actorId,
-      action: "PARTICIPANT_PASSWORD_RESET",
-      targetType: "USER",
-      targetId: userId,
-      details: { eventId: id },
-    },
-  });
-}
-
-export function markCredentialsFailed(db: Prisma.TransactionClient, log: { id: string }, e: any) {
-  return db.notificationDelivery.update({
-    where: { id: log.id },
-    data: {
-      status: "FAILED",
-      attempts: 1,
-      lastError: String(e?.message || e).slice(0, 500),
-    },
   });
 }
 

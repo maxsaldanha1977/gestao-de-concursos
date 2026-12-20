@@ -58,14 +58,7 @@ export function listParticipantRegistrationRequestForRegistrationRequests(
   return db.participantRegistrationRequest.findMany({
     where: {
       coordinatorId: actorId,
-      OR: [
-        { status: "PENDING" },
-        {
-          status: "APPROVED",
-          createdAccount: true,
-          credentialEmailError: { not: null },
-        },
-      ],
+      status: "PENDING",
     },
     select: {
       id: true,
@@ -262,32 +255,13 @@ export function findUserByCpfForApproveRegistrationRequest(
   });
 }
 
-export function updateUserForApproveRegistrationRequest(
-  db: Prisma.TransactionClient,
-  existing: { id: string },
-  name: string,
-  cpf: string,
-  request: { phone: string | null },
-  pix: { pixKey: string | null; pixKeyType: string | null },
-) {
-  return db.user.update({
-    where: { id: existing.id },
-    data: {
-      name,
-      cpf,
-      phone: request.phone,
-      ...pix,
-    },
-  });
-}
-
 export function createUserForApproveRegistrationRequest(
   db: Prisma.TransactionClient,
   passwordHash: string,
   name: string,
   email: string,
   cpf: string,
-  request: { phone: string | null },
+  request: { phone: string | null; passwordHash: string | null },
   pix: { pixKey: string | null; pixKeyType: string | null },
 ) {
   return db.user.create({
@@ -299,7 +273,7 @@ export function createUserForApproveRegistrationRequest(
       ...pix,
       passwordHash,
       role: "PARTICIPANTE",
-      mustChangePassword: true,
+      mustChangePassword: !request.passwordHash,
     },
   });
 }
@@ -339,17 +313,11 @@ export function updateParticipantRegistrationRequestForApproveRegistrationReques
       email: null,
       cpf: null,
       phone: null,
+      passwordHash: null,
       pixKey: null,
       pixKeyType: null,
       coordinatorNotificationError: null,
     },
-  });
-}
-
-export function updateApprovalDelivery(db: Prisma.TransactionClient, requestId: string) {
-  return db.participantRegistrationRequest.update({
-    where: { id: requestId },
-    data: { credentialEmailError: null },
   });
 }
 
@@ -388,6 +356,7 @@ export function updateManyParticipantRegistrationRequestForRejectRegistrationReq
       email: null,
       cpf: null,
       phone: null,
+      passwordHash: null,
       pixKey: null,
       pixKeyType: null,
       coordinatorNotificationError: null,
@@ -462,6 +431,8 @@ export function findFirstParticipantRegistrationRequestForRetryRegistrationCrede
       status: "APPROVED",
       createdAccount: true,
       participantId: { not: null },
+      credentialEmailError: { not: null },
+      participant: { active: true, role: "PARTICIPANTE", mustChangePassword: true },
     },
     include: {
       participant: { select: { id: true, name: true, email: true } },
@@ -469,66 +440,8 @@ export function findFirstParticipantRegistrationRequestForRetryRegistrationCrede
   });
 }
 
-export function findFirstEventAssistantForRetryRegistrationCredentials(
-  db: Prisma.TransactionClient,
-  participantId: string,
-) {
-  return db.eventAssistant.findFirst({
-    where: { userId: participantId, event: { participations: { some: { userId: participantId } } } },
-    select: { userId: true },
-  });
-}
-
-export function updateUserForRetryRegistrationCredentials(
-  db: Prisma.TransactionClient,
-  passwordHash: string,
-  participantId: string,
-) {
-  return db.user.update({
-    where: { id: participantId },
-    data: {
-      passwordHash,
-      mustChangePassword: true,
-    },
-  });
-}
-
-export function updateParticipantRegistrationRequestForRetryRegistrationCredentials(
-  db: Prisma.TransactionClient,
-  requestId: string,
-) {
-  return db.participantRegistrationRequest.update({
-    where: { id: requestId },
-    data: { credentialEmailError: null },
-  });
-}
-
-export function createAuditLogForRetryRegistrationCredentials(
-  db: Prisma.TransactionClient,
-  actorId: string,
-  requestId: string,
-) {
-  return db.auditLog.create({
-    data: {
-      actorId: actorId,
-      action: "PARTICIPANT_REGISTRATION_CREDENTIALS_RETRIED",
-      targetType: "PARTICIPANT_REGISTRATION_REQUEST",
-      targetId: requestId,
-    },
-  });
-}
-
-export function markCredentialsRetryFailed(
-  db: Prisma.TransactionClient,
-  requestId: string,
-  e: any,
-) {
-  return db.participantRegistrationRequest.update({
-    where: { id: requestId },
-    data: {
-      credentialEmailError: String(e?.message || e).slice(0, 500),
-    },
-  });
+export function findParticipantPhone(db: Prisma.TransactionClient, id: string) {
+  return db.user.findUnique({ where: { id }, select: { phone: true } });
 }
 
 export function findSharedParticipant(db: Prisma.TransactionClient, coordinatorId: string, participantId: string) {

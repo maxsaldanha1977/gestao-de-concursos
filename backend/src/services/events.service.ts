@@ -3,13 +3,11 @@ import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import { paymentSnapshot } from "../utils/payment";
 import { hasFinancialHistory, lockMembership, recordPayment, removeMembership, removeReceipt } from "../repositories/event-history.repository";
-import { publicForm } from "../utils/google-forms";
 import { invitationMessage, noticeFields, noticeMessages } from "../utils/notices";
 import { sendCountReport } from "./count-report.service";
 import { actionResults, presentStep } from "../utils/coordination-actions";
 import * as coordination from "../repositories/coordination.repository";
 import type { SessionUser } from "../models/session.model";
-import * as bcrypt from "bcrypt";
 import * as checklistRepository from "../repositories/checklist.repository";
 import * as eventFunctionsRepository from "../repositories/event-functions.repository";
 import * as eventsRepository from "../repositories/events.repository";
@@ -59,7 +57,6 @@ import {
 import { randomBytes, createHash } from "node:crypto";
 import type { ScheduledEvent } from "../models/schedule.model";
 import { scheduledEventDays, eventsOverlap, normalizeExamSchedule } from "../utils/schedule";
-import { sendEmail } from "../config/mail.config";
 import {
   whatsappRecipient,
   coordinatorInstanceName,
@@ -808,9 +805,7 @@ export class EventsService {
         evento: event.name,
         coordenador: account.name,
       });
-      const form = publicForm(account.participantRegistrationFormUrl);
-      const body = form ? `${message}\n\nPré-cadastro no Google Forms\n${form}` : message;
-      await send(recipient, body, code);
+      await send(recipient, message, code);
     } catch (error) {
       await eventsRepository.deleteManyEventParticipantInvitationForInviteParticipant(
         this.db,
@@ -978,34 +973,7 @@ export class EventsService {
       throw new ForbiddenException(
         "Somente assistentes da coordenação podem receber credenciais de acesso",
       );
-    const password = randomBytes(18).toString("base64url");
-    const log = await eventsRepository.createNotificationDeliveryForRetryCredentials(
-      this.db,
-      id,
-      userId,
-    );
-    try {
-      await sendEmail(
-        p.user.email,
-        "Acesso à Gestão de Concursos",
-        `Olá, ${p.user.name}.\n\nSeu login é ${p.user.email} e sua senha provisória é ${password}. No próximo acesso, crie uma nova senha pessoal.`,
-      );
-      await eventsRepository.updateUserForRetryCredentials(
-        this.db,
-        await bcrypt.hash(password, 12),
-        userId,
-      );
-      await eventsRepository.updateNotificationDeliveryForRetryCredentials(this.db, log);
-      await eventsRepository.createAuditLogForRetryCredentials(this.db, actor.sub, userId, id);
-      return { sent: true };
-    } catch (e: any) {
-      await eventsRepository.markCredentialsFailed(this.db, log, e);
-      return {
-        sent: false,
-        message:
-          "Não foi possível enviar a senha provisória. A senha atual continua válida; verifique o serviço de e-mail e tente novamente.",
-      };
-    }
+    return { sent: false, message: "O titular deve usar Esqueci minha senha na tela de login para receber uma senha provisória pelo WhatsApp." };
   }
 
   async updateParticipant(

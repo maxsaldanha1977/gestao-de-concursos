@@ -23,17 +23,11 @@ import { RsvpResponseService } from "./services/rsvp-response.service";
 import { EventRsvpService } from "./services/event-rsvp.service";
 import { EventsController } from "./controllers/events.controller";
 import { EventsService } from "./services/events.service";
-import { GoogleFormsOAuthController } from "./controllers/google-forms-oauth.controller";
-import { GoogleFormsOAuthService } from "./services/google-forms-oauth.service";
-import { GoogleFormsSyncService } from "./services/google-forms-sync.service";
 import { JwtModule } from "@nestjs/jwt";
 import { MasterController } from "./controllers/master.controller";
 import { MasterService } from "./services/master.service";
 import { Module } from "@nestjs/common";
-import { ParticipantFormWebhookGuard } from "./middlewares/participant-form-webhook.guard";
 import { ParticipantRegistrationService } from "./services/participant-registration.service";
-import { ParticipantRegistrationWebhookController } from "./controllers/participant-registration-webhook.controller";
-import { ParticipantRegistrationWebhookService } from "./services/participant-registration-webhook.service";
 import { ParticipantsController } from "./controllers/participants.controller";
 import { ParticipantsService } from "./services/participants.service";
 import { PrivacyController } from "./controllers/privacy.controller";
@@ -55,8 +49,6 @@ import { jwtSecret } from "./config/auth.config";
     EventRsvpController,
     EventNoticesController,
     WhatsAppSettingsController,
-    ParticipantRegistrationWebhookController,
-    GoogleFormsOAuthController,
     CoordinatorFunctionsController,
     DashboardController,
     ProfileController,
@@ -72,8 +64,6 @@ import { jwtSecret } from "./config/auth.config";
     RsvpResponseService,
     EventInvitationsService,
     ParticipantsService,
-    ParticipantRegistrationWebhookService,
-    GoogleFormsOAuthService,
     CoordinatorFunctionsService,
     DashboardService,
     ProfileService,
@@ -82,9 +72,7 @@ import { jwtSecret } from "./config/auth.config";
     Db,
     AccessService,
     AuthGuard,
-    ParticipantFormWebhookGuard,
     ParticipantRegistrationService,
-    GoogleFormsSyncService,
     EventRsvpService,
     AuditInterceptor,
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },

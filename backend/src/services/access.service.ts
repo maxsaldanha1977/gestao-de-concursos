@@ -25,14 +25,7 @@ export class AccessService {
   ) {}
   private readonly registrationAttempts = new Map<string, { count: number; until: number }>();
 
-  async registerCoordinator(ip: string, d: CoordinatorRegistrationDto) {
-    const name = d.name.trim();
-    const email = d.email.trim().toLowerCase();
-    const phone = whatsappRecipient(d.phone);
-    if (name.length < 2 || !phone)
-      throw new BadRequestException("Informe o nome completo e um WhatsApp válido com DDD.");
-    if (!d.password.trim() || Buffer.byteLength(d.password) > 72)
-      throw new BadRequestException("Use uma senha de pelo menos 8 caracteres e até 72 bytes.");
+  limitRegistrations(ip: string) {
     const now = Date.now();
     for (const [key, entry] of this.registrationAttempts)
       if (entry.until <= now) this.registrationAttempts.delete(key);
@@ -41,6 +34,17 @@ export class AccessService {
       throw new HttpException("Muitas solicitações. Tente novamente em alguns minutos.", HttpStatus.TOO_MANY_REQUESTS);
     if (entry) entry.count++;
     else this.registrationAttempts.set(ip, { count: 1, until: now + 15 * 60_000 });
+  }
+
+  async registerCoordinator(ip: string, d: CoordinatorRegistrationDto) {
+    const name = d.name.trim();
+    const email = d.email.trim().toLowerCase();
+    const phone = whatsappRecipient(d.phone);
+    if (name.length < 2 || !phone)
+      throw new BadRequestException("Informe o nome completo e um WhatsApp válido com DDD.");
+    if (!d.password.trim() || Buffer.byteLength(d.password) > 72)
+      throw new BadRequestException("Use uma senha de pelo menos 8 caracteres e até 72 bytes.");
+    this.limitRegistrations(ip);
 
     const duplicate = "Já existe uma conta ou solicitação para este e-mail.";
     if (await registrations.existingAccount(this.db, email)) throw new ConflictException(duplicate);
@@ -73,7 +77,8 @@ export class AccessService {
   private async sendCoordinatorRecovery(email: string): Promise<void> {
     const user = await accessRepository.findFirstUserForSendCoordinatorRecovery(this.db, email);
     const recipient = whatsappRecipient(user?.phone ?? null);
-    if (!user || !recipient || recipient === user.whatsappSenderPhone) return;
+    if (!user) return;
+    if (!recipient || recipient === user.whatsappSenderPhone) return;
 
     const requestedAt = new Date();
     const reserved = await accessRepository.reserveRecoveryRequest(
@@ -116,7 +121,7 @@ export class AccessService {
       const now = new Date();
       const hash = user.coordinatorRecoveryHash;
       if (
-        (user.role !== "COORDENADOR" && user.role !== "RESPONSAVEL_BANCA") ||
+        !["COORDENADOR", "RESPONSAVEL_BANCA", "PARTICIPANTE"].includes(user.role) ||
         !hash ||
         !user.coordinatorRecoveryExpiresAt ||
         user.coordinatorRecoveryExpiresAt <= now ||
@@ -128,18 +133,13 @@ export class AccessService {
       if (!claimed.count) throw new UnauthorizedException("Credenciais inválidas");
       user = await accessRepository.requireUserForLogin(this.db, user);
     }
-    if (
-      user.role === "PARTICIPANTE" &&
-      !(await accessRepository.findFirstEventAssistantForLogin(this.db, user))
-    )
-      throw new UnauthorizedException("Credenciais inválidas");
     return this.loginResponse(user);
   }
 
   async changePassword(userId: string, password: string, sessionVersion?: string | null, currentPassword?: string) {
     const user = await accessRepository.requireUserForChangePassword(this.db, userId);
     if (
-      (!user.mustChangePassword && user.role !== "COORDENADOR") ||
+      (!user.mustChangePassword && !["COORDENADOR", "PARTICIPANTE"].includes(user.role)) ||
       (user.passwordSessionVersion && sessionVersion !== user.passwordSessionVersion)
     )
       throw new ForbiddenException("Entre novamente para trocar a senha.");
@@ -172,6 +172,8 @@ export class AccessService {
     mustChangePassword: boolean;
     passwordSessionVersion: string | null;
   }) {
+    const profileOnly = user.role === "PARTICIPANTE" &&
+      !(await accessRepository.findFirstEventAssistantForLogin(this.db, user));
     return {
       accessToken: await this.jwt.signAsync({
         sub: user.id,
@@ -180,6 +182,7 @@ export class AccessService {
         passwordSessionVersion: user.passwordSessionVersion,
       }),
       user: {
+        ...(profileOnly ? { profileOnly: true } : {}),
         id: user.id,
         name: user.name,
         email: user.email,

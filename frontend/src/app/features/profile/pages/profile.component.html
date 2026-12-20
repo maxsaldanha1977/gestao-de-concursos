@@ -5,49 +5,60 @@
   class="detail profile-panel"
   *ngIf="app.profile"
 >
-  <form class="profile-form" *ngIf="app.user?.role !== 'MASTER'" (ngSubmit)="app.saveProfile()">
+  <form class="profile-form" *ngIf="app.user?.role !== 'MASTER'" [formGroup]="app.profileForm" (ngSubmit)="app.saveProfile()">
     <section class="profile-form-section">
       <h3><mat-icon aria-hidden="true">person</mat-icon>Dados pessoais</h3>
-      <div class="form-grid">
-        <label><span class="profile-field-label"><mat-icon aria-hidden="true">person</mat-icon>Nome completo</span><input name="profileName" [(ngModel)]="app.profileDraft.name" required /></label>
-        <label><span class="profile-field-label"><mat-icon aria-hidden="true">mail</mat-icon>E-mail cadastrado<mat-icon class="profile-field-help" matTooltip="Para alterar o e-mail, é necessário confirmar o novo endereço." matTooltipPosition="above" aria-label="Informações sobre alteração do e-mail" tabindex="0">info_outline</mat-icon></span><input [value]="app.profile.email" disabled /></label>
-        <label><span class="profile-field-label"><app-whatsapp-icon />WhatsApp</span><input name="profilePhone" type="tel" appMask="PHONE" autocomplete="tel" placeholder="(21) 99999-9999" [(ngModel)]="app.profileDraft.phone" /></label>
+      <div class="profile-fields">
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>Nome completo <span aria-hidden="true">*</span></mat-label>
+          <input matInput formControlName="name" autocomplete="name" required [errorStateMatcher]="immediate" />
+          <mat-error>Informe seu nome.</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>E-mail cadastrado</mat-label>
+          <input matInput [value]="app.profile.email" readonly />
+        </mat-form-field>
+        <mat-form-field appearance="outline" hideRequiredMarker>
+          <mat-label>WhatsApp com DDD <span aria-hidden="true">*</span></mat-label>
+          <input matInput type="tel" appMask="PHONE" formControlName="phone" required autocomplete="tel" [errorStateMatcher]="immediate" />
+          <mat-error>Confira o número e o DDD.</mat-error>
+        </mat-form-field>
       </div>
-      <p class="muted profile-role">Perfil: {{ app.profile.role }}</p>
     </section>
     <section class="profile-form-section">
       <h3><mat-icon aria-hidden="true">payments</mat-icon>Dados para pagamento</h3>
-      <div class="form-grid">
-        <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Tipo de chave Pix</span><select name="profilePixType" [(ngModel)]="app.profileDraft.pixKeyType">
-          <option value="">Sem chave Pix</option>
-          <option value="CPF">CPF</option>
-          <option value="CNPJ">CNPJ</option>
-          <option value="EMAIL">E-mail</option>
-          <option value="TELEFONE">Telefone</option>
-          <option value="ALEATORIA">Aleatória</option>
-        </select></label>
-        <div class="profile-pix-key-field">
-          <label><span class="profile-field-label"><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span><input name="profilePixKey" [appMask]="app.profileDraft.pixKeyType" [(ngModel)]="app.profileDraft.pixKey" /></label>
-          <button
-            mat-icon-button
-            class="action-icon-button copy-icon-action"
-            type="button"
-            *ngIf="app.profile.pixKey"
-            aria-label="Copiar chave Pix"
-            matTooltip="Copiar chave Pix"
-            matTooltipPosition="above"
-            (click)="copyPix()"
-          >
-            <mat-icon aria-hidden="true">content_copy</mat-icon>
-          </button>
-        </div>
+      <div class="profile-fields">
+        <mat-form-field appearance="outline">
+          <mat-label>Tipo de chave Pix</mat-label>
+          <mat-select formControlName="pixKeyType">
+            <mat-option value="">Sem chave Pix</mat-option>
+            <mat-option value="CPF">CPF</mat-option>
+            <mat-option value="CNPJ">CNPJ</mat-option>
+            <mat-option value="EMAIL">E-mail</mat-option>
+            <mat-option value="TELEFONE">Telefone</mat-option>
+            <mat-option value="ALEATORIA">Aleatória</mat-option>
+          </mat-select>
+        </mat-form-field>
+        @let type = app.profileForm.controls.pixKeyType.value;
+        <mat-form-field appearance="outline" hideRequiredMarker subscriptSizing="dynamic">
+          <mat-label>Chave Pix @if (type) { <span aria-hidden="true">*</span> }</mat-label>
+          <input matInput [appMask]="type" formControlName="pixKey" [required]="!!type" [errorStateMatcher]="immediate" />
+          <mat-error>Informe uma chave válida para o tipo selecionado.</mat-error>
+          @if (app.profile.pixKey && app.profile.pixKey === app.profileForm.controls.pixKey.value) {
+            <button mat-icon-button matSuffix type="button" aria-label="Copiar chave Pix" matTooltip="Copiar chave Pix" (click)="copyPix()">
+              <mat-icon aria-hidden="true">content_copy</mat-icon>
+            </button>
+          }
+        </mat-form-field>
       </div>
     </section>
     <mat-card-actions align="end" class="profile-actions">
-      <button mat-button class="primary save-action" type="submit">Salvar</button>
+      <button mat-button class="primary save-action" type="submit" [disabled]="app.profileForm.invalid || app.savingProfile">
+        {{ app.savingProfile ? "Salvando…" : "Salvar" }}
+      </button>
     </mat-card-actions>
   </form>
-  @if (app.user?.role === 'COORDENADOR') {
+  @if (app.user?.role === 'COORDENADOR' || app.user?.role === 'PARTICIPANTE') {
     <section class="master-credentials-panel">
       <h2>Alterar senha</h2>
       <p>Ao alterar a senha, você precisará entrar novamente nos outros dispositivos.</p>
@@ -118,83 +129,12 @@
     </ng-template>
   </mat-expansion-panel>
   <mat-expansion-panel class="event-panel">
-    <div ngProjectAs="mat-expansion-panel-header" class="record-header">
-      <mat-expansion-panel-header>
-        <mat-panel-title class="event-panel-title">
-          <mat-icon aria-hidden="true">link</mat-icon>
-          Google Forms
-        </mat-panel-title>
-      </mat-expansion-panel-header>
-      <div class="record-actions">
-        <button
-          mat-button
-          class="primary save-action"
-          type="button"
-          [disabled]="!app.profile?.googleFormsOAuthAvailable || app.googleFormsConnecting"
-          (click)="connectGoogleForms()"
-        >
-          <mat-icon aria-hidden="true">account_circle</mat-icon>
-          {{ app.googleFormsConnecting ? 'Conectando...' : (app.profile?.googleFormsConnected ? 'Reconectar conta Google' : 'Conectar conta Google') }}
-        </button>
-      </div>
-    </div>
-    <form class="profile-form" (ngSubmit)="saveParticipantRegistrationLinks()">
-      <p class="muted">Conecte sua conta Google uma vez para importar automaticamente as respostas e receber solicitações de cadastro para aprovação.</p>
-      <p *ngIf="!app.profile?.googleFormsOAuthAvailable" class="registration-setup-warning">
-        A conexão Google ainda não está configurada pelo administrador. É necessário publicar a API em HTTPS e configurar as credenciais OAuth e o endereço público.
-      </p>
-      <p *ngIf="app.profile?.googleFormsSyncError" class="error" role="alert">
-        Falha na sincronização do Google Forms: {{ app.profile.googleFormsSyncError }}
-      </p>
-      <p *ngIf="app.profile?.googleFormsConnected && !app.profile?.googleFormsSyncError" class="muted" role="status">
-        Conta Google conectada. Última sincronização: {{ app.profile.participantGoogleLastSyncAt ? (app.profile.participantGoogleLastSyncAt | date:"dd/MM/yyyy 'às' HH'h'mm") : 'aguardando' }}.
-      </p>
-      <mat-expansion-panel class="registration-setup-guide">
-        <mat-expansion-panel-header>
-          <mat-panel-title>
-            <mat-icon aria-hidden="true">help_outline</mat-icon>
-            Preparar a integração automática
-          </mat-panel-title>
-        </mat-expansion-panel-header>
-        <div class="registration-guide-content">
-          <p><strong>Antes de começar:</strong> o administrador deve habilitar a Google Forms API, configurar um cliente OAuth e publicar a API do sistema em HTTPS. Endereços como <code>localhost</code> não funcionam para a autorização do Google.</p>
-          <ol>
-            <li>
-              <strong>Prepare e salve os links</strong>
-              <span>Informe abaixo o link público do formulário, o link da planilha de respostas e o link de edição. O formulário deve conter perguntas com os títulos exatos: Nome completo, E-mail, CPF e WhatsApp. Tipo de chave e Chave PIX são opcionais.</span>
-            </li>
-            <li>
-              <strong>Conecte sua conta Google</strong>
-              <span>Clique em Conectar conta Google e autorize o acesso de leitura ao formulário e às respostas. A conta autorizada precisa ter acesso de edição ao formulário.</span>
-            </li>
-            <li>
-              <strong>Acompanhe as solicitações</strong>
-              <span>As respostas são verificadas automaticamente. O coordenador recebe um aviso e decide se aprova ou rejeita o cadastro; a conta e as credenciais só são enviadas após a aprovação.</span>
-            </li>
-          </ol>
-          <p class="muted registration-guide-note">Ao reconectar, o sistema retoma a sincronização do formulário. Se houver erro, ele será exibido aqui para orientar a correção.</p>
-        </div>
-      </mat-expansion-panel>
-      <div class="form-grid">
-        <label>
-          <span class="profile-field-label"><mat-icon aria-hidden="true">description</mat-icon>Link do formulário para participantes</span>
-          <input name="participantRegistrationFormUrl" type="url" [(ngModel)]="app.profileDraft.participantRegistrationFormUrl" placeholder="https://docs.google.com/forms/..." required />
-          <a *ngIf="app.profileDraft.participantRegistrationFormUrl" [href]="app.profileDraft.participantRegistrationFormUrl" target="_blank" rel="noopener noreferrer">Abrir formulário</a>
-        </label>
-        <label>
-          <span class="profile-field-label"><mat-icon aria-hidden="true">table_view</mat-icon>Link da planilha de respostas</span>
-          <input name="participantRegistrationSheetUrl" type="url" [(ngModel)]="app.profileDraft.participantRegistrationSheetUrl" placeholder="https://docs.google.com/spreadsheets/..." required />
-          <a *ngIf="app.profileDraft.participantRegistrationSheetUrl" [href]="app.profileDraft.participantRegistrationSheetUrl" target="_blank" rel="noopener noreferrer">Abrir planilha</a>
-        </label>
-        <label>
-          <span class="profile-field-label"><mat-icon aria-hidden="true">edit</mat-icon>Link de edição do Google Forms</span>
-          <input name="participantRegistrationFormEditUrl" type="url" [(ngModel)]="app.profileDraft.participantRegistrationFormEditUrl" placeholder="https://docs.google.com/forms/d/.../edit" required />
-          <a *ngIf="app.profileDraft.participantRegistrationFormEditUrl" [href]="app.profileDraft.participantRegistrationFormEditUrl" target="_blank" rel="noopener noreferrer">Abrir edição do formulário</a>
-        </label>
-      </div>
-      <mat-card-actions align="end" class="profile-actions">
-        <button mat-button class="primary save-action" type="submit">Salvar links</button>
-      </mat-card-actions>
-    </form>
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">group_add</mat-icon>Cadastro de participantes</mat-panel-title>
+    </mat-expansion-panel-header>
+    <p>Compartilhe este link para receber solicitações diretamente em Participantes → Solicitações de cadastro.</p>
+    <p class="muted">Quem se cadastrar pela tela de login também pode informar seu e-mail de coordenador.</p>
+    <a class="signup-link" [href]="app.participantRegistrationUrl">{{ app.participantRegistrationUrl }}</a>
+    <button type="button" mat-button (click)="copyRegistrationLink()">Copiar link</button>
   </mat-expansion-panel>
 </section>

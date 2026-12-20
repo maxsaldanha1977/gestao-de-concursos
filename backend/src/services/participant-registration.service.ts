@@ -1,3 +1,4 @@
+import * as bcrypt from "bcrypt";
 import { normalizeWhatsApp } from "../utils/phone";
 import * as participantRegistrationRepository from "../repositories/participant-registration.repository";
 import { Db } from "../repositories/database.repository";
@@ -7,59 +8,42 @@ import {
   BadRequestException,
   ConflictException,
 } from "@nestjs/common";
-import { ParticipantFormSubmissionDto } from "../models/participants.dto";
+import { ParticipantSignupDto } from "../models/participants.dto";
 import { isEmail } from "class-validator";
-import { normalizeParticipantCpf, participantPixDetails } from "../utils/participant";
+import { normalizeParticipantCpf } from "../utils/participant";
 import { sendEmail } from "../config/mail.config";
 
 @Injectable()
 export class ParticipantRegistrationService {
   constructor(private db: Db) {}
-  async acceptForCoordinator(coordinatorId: string, d: ParticipantFormSubmissionDto) {
+  async submit(d: ParticipantSignupDto) {
     const coordinator =
       await participantRegistrationRepository.findFirstUserForAcceptForCoordinator(
         this.db,
-        coordinatorId,
+        d.coordinator.trim().toLowerCase(),
       );
     if (!coordinator) throw new NotFoundException("O coordenador não está ativo.");
     const email = d.email.trim().toLowerCase();
     if (!isEmail(email)) throw new BadRequestException("Informe um e-mail válido.");
     const name = d.name.trim();
-    if (!name) throw new BadRequestException("Informe o nome completo.");
+    if (name.length < 2) throw new BadRequestException("Informe o nome completo.");
     const cpf = normalizeParticipantCpf(d.cpf);
     if (!cpf) throw new BadRequestException("Informe um CPF válido.");
     const phone = normalizeWhatsApp(d.phone);
     if (!phone)
       throw new BadRequestException("Informe um WhatsApp válido.");
-    const pix = participantPixDetails(d.pixKey, d.pixKeyType);
-    const sourceResponseId = String(d.responseId || "").trim() || null;
-    if (sourceResponseId && sourceResponseId.length > 255)
-      throw new BadRequestException("Identificador de resposta inválido.");
-
-    if (sourceResponseId) {
-      const previous =
-        await participantRegistrationRepository.findParticipantRegistrationRequestForAcceptForCoordinator(
-          this.db,
-          sourceResponseId,
-        );
-      if (previous) {
-        if (previous.coordinatorId !== coordinator.id)
-          throw new ConflictException("A resposta já foi associada a outro coordenador.");
-        return {
-          accepted: true,
-          duplicate: true,
-          requestId: previous.id,
-          status: previous.status,
-        };
-      }
-    }
-
     const existing = await participantRegistrationRepository.findUserForAcceptForCoordinator(
       this.db,
       email,
     );
     if (existing && existing.role !== "PARTICIPANTE")
       throw new ConflictException("O e-mail informado pertence a uma conta de coordenador.");
+    if (existing && (!existing.active || existing.mustChangePassword))
+      throw new ConflictException("Entre na conta e conclua o primeiro acesso. Se necessário, use Esqueci minha senha.");
+    if (!d.password?.trim() || Buffer.byteLength(d.password) > 72)
+      throw new BadRequestException("Informe uma senha válida com até 72 bytes.");
+    if (existing && !(await bcrypt.compare(d.password, existing.passwordHash)))
+      throw new ConflictException("Para vincular uma conta existente, use a senha atual. Se necessário, use Esqueci minha senha.");
     if (existing?.cpf && existing.cpf !== cpf)
       throw new ConflictException("O CPF enviado não corresponde à conta já existente.");
     const duplicateCpf =
@@ -83,31 +67,29 @@ export class ParticipantRegistrationService {
         coordinator,
         email,
       );
-    if (pending)
-      return {
-        accepted: true,
-        duplicate: true,
-        requestId: pending.id,
-        status: "PENDING",
-      };
+    if (pending) {
+      if (existing && !pending.participantId) {
+        await participantRegistrationRepository.confirmPendingAccount(this.db, pending.id, existing.id);
+      }
+      return;
+    }
 
     const request =
       await participantRegistrationRepository.createParticipantRegistrationRequestForAcceptForCoordinator(
         this.db,
         coordinator,
-        sourceResponseId,
         name,
         email,
         cpf,
         phone,
-        pix,
+        existing?.id,
+        existing ? null : await bcrypt.hash(d.password, 12),
       );
-    let coordinatorNotified = true;
     try {
       await sendEmail(
         coordinator.email,
         "Nova solicitação de cadastro de participante",
-        `Olá, ${coordinator.name}.\n\n${name} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.\n\nO acesso ao sistema é reservado aos coordenadores, assistentes da coordenação e master.`,
+        `Olá, ${coordinator.name}.\n\n${name} enviou os dados para cadastro na sua equipe. Acesse a plataforma para revisar e aprovar ou rejeitar a solicitação.`,
       );
     } catch (e: any) {
       await participantRegistrationRepository.updateParticipantRegistrationRequestForAcceptForCoordinator(
@@ -115,14 +97,6 @@ export class ParticipantRegistrationService {
         request,
         e,
       );
-      coordinatorNotified = false;
     }
-    return {
-      accepted: true,
-      duplicate: false,
-      requestId: request.id,
-      status: request.status,
-      coordinatorNotified,
-    };
   }
 }

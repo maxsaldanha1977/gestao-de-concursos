@@ -92,10 +92,6 @@ export class OperationsService {
     return this.http.delete(`${environment.apiUrl}/events/${eventId}/floors/${floorId}/spaces/${spaceId}`, authenticated());
   }
 
-  retryCredentials(eventId: string, userId: string, body: unknown) {
-    return this.http.post<any>(`${environment.apiUrl}/events/${eventId}/participants/${userId}/credentials/retry`, body, authenticated());
-  }
-
   restartMailbags(eventId: string, stage: "ABERTURA" | "FECHAMENTO", checkIds: string[]) {
     return this.http.post<{ count: number }>(
       `${environment.apiUrl}/events/${eventId}/mailbags/restart/${stage}`, { checkIds }, authenticated(),

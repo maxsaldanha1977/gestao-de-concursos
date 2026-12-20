@@ -46,7 +46,7 @@ export class ParticipantsComponent {
     const confirmation = await Swal.fire({
       icon: "question",
       title: `Aprovar o cadastro de ${request.name}?`,
-      text: "A aprovação adicionará a pessoa à sua lista de participantes. O acesso ao sistema é reservado para coordenadores, assistentes da coordenação e master.",
+      text: "A aprovação vincula o participante à sua equipe. O participante usará a senha definida no cadastro.",
       showCancelButton: true,
       confirmButtonText: "Aprovar cadastro",
       cancelButtonText: "Cancelar",
@@ -59,8 +59,10 @@ export class ParticipantsComponent {
           this.app.successAlert(
             "Cadastro aprovado",
             result.createdAccount
-              ? "A pessoa foi adicionada à sua lista de participantes. O acesso ao sistema só será liberado se for designada assistente da coordenação."
-              : "A conta existente foi adicionada à sua lista de participantes. O acesso ao sistema permanece restrito a assistentes designados.",
+              ? result.needsRecovery
+                ? "Oriente o participante a usar Esqueci minha senha para o primeiro acesso pelo WhatsApp."
+                : "O participante já pode entrar com a senha definida no cadastro."
+              : "A conta existente foi vinculada sem alterar os dados pessoais ou a senha.",
           );
         },
         error: (e) =>
