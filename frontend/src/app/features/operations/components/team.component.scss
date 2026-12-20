@@ -22,3 +22,58 @@
   font-size: small;
   font-weight: 600;
 }
+
+.participant-expansion-list {
+  container: members / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+.member-header .member-tools {
+  gap: 8px 16px;
+  padding: 8px 12px;
+}
+.member-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.member-tools .attendance-control {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.member-tools .attendance-toggle-button {
+  min-height: 40px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.member-tools .attendance-toggle-label { min-width: 0; white-space: normal; }
+.member-tools .attendance-reset { width: 40px; height: 40px; }
+
+@container members (max-width: 740px) {
+  .record-header.member-header:has(> .member-tools) { padding-inline-end: 0; }
+  .record-header.member-header > .team-participant-header.mat-expansion-panel-header {
+    position: relative;
+    padding-inline-end: 40px;
+    flex-basis: 100%;
+  }
+  .member-header .member-tools {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 0;
+  }
+  .member-actions { margin-inline-start: auto; }
+}
+@container members (max-width: 440px) {
+  .member-header .member-tools { justify-content: center; }
+  .member-actions { margin-inline-start: 0; justify-content: center; }
+  .member-tools .attendance-control { justify-content: center; }
+  .team-participant-header .participant-panel-title { flex-wrap: wrap; }
+  .team-participant-header .participant-panel-title > span:first-of-type { flex: 1 1 100px; }
+  .team-participant-header .team-rsvp-status { max-inline-size: 100%; }
+}
+@container members (max-width: 280px) {
+  .member-header .member-tools { padding-inline: 4px; }
+  .member-tools .attendance-label { flex-basis: 100%; text-align: center; }
+  .member-actions { gap: 4px; }
+}

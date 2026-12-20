@@ -276,7 +276,7 @@
         [expanded]="app.participantPanelExpanded[p.userId] || app.editingParticipantId === p.userId"
         (expandedChange)="app.participantPanelExpanded[p.userId] = $event"
       >
-        <div ngProjectAs="mat-expansion-panel-header" class="record-header">
+        <div ngProjectAs="mat-expansion-panel-header" class="record-header member-header">
           <mat-expansion-panel-header class="participant-panel-header team-participant-header">
             <mat-panel-title class="participant-panel-title">
               <mat-icon aria-hidden="true">account_circle</mat-icon>
@@ -288,10 +288,43 @@
               }
             </mat-panel-title>
           </mat-expansion-panel-header>
-          <div
-              class="record-actions" role="group" aria-label="Ações do membro da equipe"
-              *ngIf="app.user?.role === 'COORDENADOR'"
-            >
+          <div class="record-actions member-tools" *ngIf="app.canManageSelectedEvent">
+            <div class="attendance-control">
+              <span class="attendance-label">Presença</span>
+              <button
+                type="button"
+                class="attendance-toggle-button"
+                [class.is-on]="p.attendance === 'PRESENTE'"
+                [class.is-absent]="p.attendance === 'FALTOU'"
+                role="switch"
+                [attr.aria-checked]="p.attendance === 'PRESENTE'"
+                [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"
+                (click)="toggleAttendance(p)"
+              >
+                <span class="attendance-toggle-track" aria-hidden="true">
+                  <span></span>
+                </span>
+                <span class="attendance-toggle-label">{{
+                  p.attendance === "PRESENTE"
+                    ? "Presente"
+                    : p.attendance === "FALTOU"
+                      ? "Faltou"
+                      : "Não registrada"
+                }}</span>
+              </button>
+              <button
+                class="attendance-reset"
+                type="button"
+                *ngIf="p.attendance && p.attendance !== 'NAO_REGISTRADO'"
+                [attr.aria-label]="'Limpar presença de ' + (p.user?.name || 'membro da equipe')"
+                matTooltip="Limpar registro de presença"
+                (click)="changeAttendance(p, 'NAO_REGISTRADO')"
+              >
+                <mat-icon aria-hidden="true">restart_alt</mat-icon>
+              </button>
+            </div>
+            <div class="member-actions" role="group" aria-label="Ações do membro da equipe"
+              *ngIf="app.user?.role === 'COORDENADOR'">
               <button
                 mat-icon-button
                 type="button"
@@ -339,6 +372,7 @@
                 <mat-icon>delete_forever</mat-icon>
               </button>
             </div>
+          </div>
         </div>
         <form
           class="participant-edit-form"
@@ -547,42 +581,6 @@
               </button>
             </div>
           </section>
-          <div class="participant-operational-fields">
-            <div class="attendance-control" *ngIf="app.canManageSelectedEvent">
-              <span class="attendance-label">Presença</span>
-              <button
-                type="button"
-                class="attendance-toggle-button"
-                [class.is-on]="p.attendance === 'PRESENTE'"
-                [class.is-absent]="p.attendance === 'FALTOU'"
-                role="switch"
-                [attr.aria-checked]="p.attendance === 'PRESENTE'"
-                [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"
-                (click)="toggleAttendance(p)"
-              >
-                <span class="attendance-toggle-track" aria-hidden="true">
-                  <span></span>
-                </span>
-                <span class="attendance-toggle-label">{{
-                  p.attendance === "PRESENTE"
-                    ? "Presente"
-                    : p.attendance === "FALTOU"
-                      ? "Faltou"
-                      : "Não registrada"
-                }}</span>
-              </button>
-              <button
-                class="attendance-reset"
-                type="button"
-                *ngIf="p.attendance && p.attendance !== 'NAO_REGISTRADO'"
-                [attr.aria-label]="'Limpar presença de ' + (p.user?.name || 'membro da equipe')"
-                matTooltip="Limpar registro de presença"
-                (click)="changeAttendance(p, 'NAO_REGISTRADO')"
-              >
-                <mat-icon aria-hidden="true">restart_alt</mat-icon>
-              </button>
-            </div>
-          </div>
         </div>
       </mat-expansion-panel>
     </div>

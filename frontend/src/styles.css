@@ -1329,20 +1329,6 @@ mat-list.function-catalog-list {
   gap: 5px;
   margin-left: auto;
 }
-.participant-operational-fields {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.participant-operational-fields .participant-status {
-  margin: 0;
-}
-.participant-operational-fields .participant-status .emoji-icon {
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-}
 .participant-body-actions {
   display: flex;
   flex-wrap: wrap;
