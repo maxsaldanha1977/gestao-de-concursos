@@ -52,8 +52,7 @@
 .stage-toolbar strong { margin-inline-end: auto; }
 .stage-actions { justify-content: flex-end; }
 .stage-record {
-  color-scheme: light;
-  background-color: #fff;
+  background-color: var(--color-surface);
   color: var(--color-text);
   margin: 8px 2px;
   border: 1px solid var(--color-divider);
@@ -64,8 +63,12 @@
   &[data-seal="VIOLADO"] { --seal-background: rgb(255 0 0 / 60%); }
   &[data-seal="AUSENTE"] { --seal-background: rgb(255 230 0 / 60%); }
 
+  &[data-seal="INTEGRO"], &[data-seal="AUSENTE"] {
+    --seal-text: #101714;
+  }
   .mat-expansion-panel-header {
     background-color: var(--seal-background, transparent);
+    --mat-expansion-header-indicator-color: var(--seal-text, var(--color-text));
     --mat-expansion-header-hover-state-layer-color: var(--seal-background);
     --mat-expansion-header-focus-state-layer-color: var(--seal-background);
     &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
@@ -73,7 +76,7 @@
     min-height: 56px;
     padding-block: 10px;
   }
-  mat-panel-title, mat-panel-description { color: var(--color-text); }
+  mat-panel-title, mat-panel-description { color: var(--seal-text, var(--color-text)); }
   mat-panel-title {
     flex: 0 0 auto;
     flex-direction: column;

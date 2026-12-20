@@ -118,7 +118,7 @@ input {
   margin: 0 0 22px;
   font: 700 22px var(--font-heading);
 }
-label {
+label:where(:not(.mdc-floating-label)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
