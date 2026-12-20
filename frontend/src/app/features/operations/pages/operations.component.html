@@ -390,28 +390,15 @@
               @if (row.floorSpan) {
                 <th class="hierarchy-name" [attr.rowspan]="row.floorSpan">{{ row.floor }}</th>
               }
-              @if (row.space; as space) {
-                <td>{{ space.name }}</td>
-                <td>
-                  @for (name of space.participants; track $index) {
-                    <div>{{ name }}</div>
-                  } @empty {
-                    <span class="scale-empty">Sem membro da equipe alocado</span>
-                  }
-                </td>
-              } @else {
-                <td colspan="2" class="scale-empty">Nenhum ambiente cadastrado neste andar.</td>
-              }
-            </tr>
-          } @empty {
-            <tr>
-              <th scope="rowgroup" class="hierarchy-name">{{ building.name }}</th>
-              <td colspan="3" class="scale-empty">Nenhum andar cadastrado neste prédio.</td>
+              <td>{{ row.space.name }}</td>
+              <td>
+                @for (name of row.space.participants; track $index) {
+                  <div>{{ name }}</div>
+                }
+              </td>
             </tr>
           }
         </tbody>
-      } @empty {
-        <tbody><tr><td colspan="4" class="scale-empty">Nenhum prédio cadastrado nesta unidade.</td></tr></tbody>
       }
     </table>
   }

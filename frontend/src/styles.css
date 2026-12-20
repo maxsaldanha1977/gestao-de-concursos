@@ -2766,10 +2766,6 @@ mat-list.function-catalog-list {
   .scale-table tbody th {
     vertical-align: middle;
   }
-  .scale-table .scale-empty {
-    color: #59665e;
-    font-style: italic;
-  }
 }
 .event-panel {
   display: block;

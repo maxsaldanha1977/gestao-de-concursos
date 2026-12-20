@@ -129,13 +129,13 @@ export class OperationsComponent implements AfterViewInit {
         name: building.name,
         rows: scaleRows(this.app.sortedFloors(building).map(floor => ({
           name: floor.name,
-          spaces: this.app.floorSpaces(floor).map(space => ({
+          spaces: this.app.floorSpaces(floor).filter(space => space.type !== "SALA_COORDENACAO").map(space => ({
             name: String(space.name || "").trim().toLocaleUpperCase("pt-BR") || "AMBIENTE",
             participants: members.get(space.id) || [],
           })),
         }))),
-      })),
-    }));
+      })).filter(building => building.rows.length > 0),
+    })).filter((venue: { buildings: unknown[] }) => venue.buildings.length > 0);
   }
 
   hasClosingCheck(bag: any) {
@@ -389,6 +389,14 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   printScale() {
+    if (!this.scaleVenues.length) {
+      void Swal.fire({
+        icon: "info",
+        title: "Nenhum ambiente com alocação",
+        text: "Aloque pelo menos um membro da equipe para exportar a escala.",
+      });
+      return;
+    }
     window.print();
   }
 

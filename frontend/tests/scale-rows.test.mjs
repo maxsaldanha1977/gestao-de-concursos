@@ -2,23 +2,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scaleRows } from "../src/app/features/operations/models/scale-rows.ts";
 
-test("agrupa ambientes por andar e reinicia a contagem em cada prédio", () => {
-  const sala = { name: "Sala 1", participants: ["Ana", "Bia"] };
-  const corredor = { name: "Corredor", participants: [] };
-  const a = scaleRows([
-    { name: "Térreo", spaces: [sala, corredor] },
-    { name: "1º andar", spaces: [corredor] },
+const complete = { name: "Sala 1", participants: ["Ana", "Bia"] };
+const partial = { name: "Sala 2", participants: ["Caio"] };
+const empty = { name: "Corredor", participants: [] };
+
+test("imprime apenas ambientes com equipe e recalcula o agrupamento por andar", () => {
+  const rows = scaleRows([
+    { name: "Térreo", spaces: [empty, complete, empty, partial] },
+    { name: "1º andar", spaces: [empty] },
+    { name: "2º andar", spaces: [partial] },
   ]);
-  const b = scaleRows([{ name: "Térreo", spaces: [sala] }]);
-  assert.deepEqual(a.map(row => row.floorSpan), [2, 0, 1]);
-  assert.deepEqual(b.map(row => row.floorSpan), [1]);
-  assert.deepEqual(a[0].space.participants, ["Ana", "Bia"]);
-  assert.deepEqual(a[1].space.participants, []);
+  assert.deepEqual(rows, [
+    { floor: "Térreo", floorSpan: 2, space: complete },
+    { floor: "Térreo", floorSpan: 0, space: partial },
+    { floor: "2º andar", floorSpan: 1, space: partial },
+  ]);
 });
 
-test("reserva uma linha para andar vazio e identifica prédio sem andares", () => {
-  assert.deepEqual(scaleRows([{ name: "Térreo", spaces: [] }]), [
-    { floor: "Térreo", floorSpan: 1, space: null },
-  ]);
+test("não reserva linhas para prédios ou andares sem alocação", () => {
+  assert.deepEqual(scaleRows([{ name: "Térreo", spaces: [] }, { name: "1º andar", spaces: [empty] }]), []);
   assert.deepEqual(scaleRows([]), []);
 });
