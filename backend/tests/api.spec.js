@@ -354,3 +354,37 @@ test("termo de LGPD retorna apenas nome e e-mail da coordenação ativa indicada
     lookup.mockRestore();
   }
 });
+
+test("avisos de presença chegam à Visão Geral após a gravação de falta e de presença", async () => {
+  const { AttendanceChangesService } = require("../dist/services/attendance-changes.service");
+  const changes = app.get(AttendanceChangesService);
+  const original = changes.wait.bind(changes);
+  const listen = jest.spyOn(changes, "wait");
+  const scoped = jest.spyOn(db.event, "findFirst").mockResolvedValue({ coordinatorId: "coord-1" });
+  const update = jest.spyOn(db.participation, "update").mockImplementation(async ({ data }) => ({
+    userId: "member", attendance: data.attendance,
+  }));
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  try {
+    for (const attendance of ["FALTOU", "PRESENTE"]) {
+      const ready = new Promise(resolve => listen.mockImplementationOnce(id => {
+        resolve(id);
+        return original(id);
+      }));
+      const notification = fetch(origin + "/api/v1/dashboard/attendance-changes", {
+        headers, signal: AbortSignal.timeout(4000),
+      });
+      expect(await ready).toBe("coord-1");
+      const saved = await fetch(origin + "/api/v1/events/evt/presence", {
+        headers, method: "POST", body: JSON.stringify({ attendance, userId: "member" }),
+      });
+      expect(saved.ok).toBe(true);
+      expect(await (await notification).json()).toEqual({ changed: true });
+    }
+  } finally {
+    listen.mockRestore();
+    scoped.mockRestore();
+    update.mockRestore();
+  }
+});

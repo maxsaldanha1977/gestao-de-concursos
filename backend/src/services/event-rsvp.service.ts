@@ -1,3 +1,4 @@
+import { AttendanceChangesService } from "./attendance-changes.service";
 import * as eventRsvpRepository from "../repositories/event-rsvp.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -31,6 +32,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private db: Db,
     private jwt: JwtService,
+    private readonly attendanceChanges: AttendanceChangesService = new AttendanceChangesService(),
   ) {}
 
   onModuleInit() {
@@ -179,7 +181,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
 
   async respond(code: string, confirmed: boolean) {
     const { day, where } = await this.readCode(code);
-    await this.db.$transaction(async (tx) => {
+    const response = await this.db.$transaction(async (tx) => {
       const participation = await eventRsvpRepository.findFirstParticipationForRespond(tx, where);
       if (!participation) throw new NotFoundException("Solicitação inválida ou expirada.");
       const result = await eventRsvpRepository.updateManyParticipationForRespond(
@@ -191,7 +193,9 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
         throw new ConflictException("A solicitação já foi respondida ou não está mais disponível.");
       }
       await eventRsvpRepository.recordDecision(tx, participation, confirmed, day);
+      return participation;
     });
+    if (response) this.attendanceChanges.publish(response.event.coordinatorId, response.userId);
     return { confirmed };
   }
 }

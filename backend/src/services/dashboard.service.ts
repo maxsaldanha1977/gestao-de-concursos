@@ -64,9 +64,7 @@ export class DashboardService {
         (p) => p.event.date && day(p.event.date)! < today && p.attendance !== "FALTOU",
       ).length,
       futuros: ps.filter((p) => p.event.date && day(p.event.date)! > today).length,
-      faltas: ps.filter(
-        (p) => p.event.date && day(p.event.date)! < today && p.attendance === "FALTOU",
-      ).length,
+      faltas: ps.filter((p) => p.attendance === "FALTOU").length,
       events,
     };
   }

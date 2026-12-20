@@ -105,6 +105,7 @@
 ["DELETE","functions/:functionId","AuthGuard",false,null],
 ["GET","dashboard/absences","AuthGuard",false,null],
 ["GET","dashboard/me","AuthGuard",false,null],
+["GET","dashboard/attendance-changes","AuthGuard",false,null],
 ["GET","users/me","AuthGuard",false,null],
 ["GET","users/me/rpa-template","AuthGuard",false,null],
 ["PUT","users/me/rpa-template","AuthGuard",false,null],

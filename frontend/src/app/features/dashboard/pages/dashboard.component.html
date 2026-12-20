@@ -16,18 +16,18 @@
   </article>
 </div>
 <div
-  *ngIf="app.user?.role === 'PARTICIPANTE' && app.personal && !app.loadingEvents && !app.eventLoadError"
+  *ngIf="app.user?.role === 'PARTICIPANTE' && personal && !app.loadingEvents && !app.eventLoadError"
   class="stats"
 >
   <article>
     <span>Concursos realizados</span
-    ><b>{{ app.personal?.realizados || 0 }}</b>
+    ><b>{{ personal?.realizados || 0 }}</b>
   </article>
   <article>
-  <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos futuros</span><b>{{ app.personal?.futuros || 0 }}</b>
+  <span class="stats-label"><mat-icon aria-hidden="true">event_available</mat-icon>Eventos futuros</span><b>{{ personal?.futuros || 0 }}</b>
   </article>
   <article>
-    <span>Faltas</span><b>{{ app.personal?.faltas || 0 }}</b>
+    <span>Faltas</span><b>{{ personal?.faltas || 0 }}</b>
   </article>
 </div>
 <section
@@ -68,12 +68,12 @@
 <section
   *ngIf="
     app.user?.role === 'COORDENADOR' &&
-    app.coordinatorAbsences.length
+    coordinatorAbsences.length
   "
   class="absence-panel"
 >
   <div class="section-title"><h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="person_off" />Faltas registradas</h2></div>
-  <article *ngFor="let a of app.coordinatorAbsences">
+  <article *ngFor="let a of coordinatorAbsences">
     <b>{{ a.event }}</b> ·
     {{ a.date ? (a.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }} ·
     {{ a.participant
@@ -166,7 +166,7 @@
         >
       </div>
     </article>
-    <div *ngIf="!app.personal?.events?.length" class="empty">
+    <div *ngIf="!personal?.events?.length" class="empty">
       Você ainda não foi escalado em eventos.
     </div>
   </div>

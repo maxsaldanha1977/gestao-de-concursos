@@ -5,6 +5,9 @@ const { randomUUID, createHash } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const { AccessService } = require("../dist/services/access.service");
 const { EventsService } = require("../dist/services/events.service");
+const { AttendanceChangesService } = require("../dist/services/attendance-changes.service");
+const { DashboardService } = require("../dist/services/dashboard.service");
+const { firstValueFrom, switchMap, timeout } = require("rxjs");
 const { EventRsvpService } = require("../dist/services/event-rsvp.service");
 const { EventInvitationsService } = require("../dist/services/event-invitations.service");
 const { PrivacyService } = require("../dist/services/privacy.service");
@@ -300,4 +303,23 @@ test("reinícios separados preservam as evidências e permitem reutilizar etique
   await assert.rejects(restart("FECHAMENTO", sent), /mudaram/);
   await service.closeEvent(actor, id);
   await assert.rejects(restart("FECHAMENTO", resent), /andamento/);
+});
+
+test("a Visão Geral recebe a recusa do WhatsApp já gravada e a correção da coordenação", async () => {
+  const { actor, member, person, id } = await fixture();
+  const changes = new AttendanceChangesService();
+  const dashboard = new DashboardService(db);
+  const events = new EventsService(db, access, changes);
+  const rsvp = new EventRsvpService(db, { verifyAsync: async () => ({
+    purpose: "event-attendance-rsvp", participationId: member.id, date: "2031-05-02",
+  }) }, changes);
+  const nextAbsences = () => firstValueFrom(changes.wait(actor.sub).pipe(
+    switchMap(() => dashboard.absences(actor)), timeout(3000),
+  ));
+  const declined = nextAbsences();
+  await rsvp.respond("teste", false);
+  assert.deepEqual((await declined).map(a => a.eventId), [id]);
+  const restored = nextAbsences();
+  await events.presence(actor, id, { userId: person.id, attendance: "PRESENTE" });
+  assert.deepEqual(await restored, []);
 });

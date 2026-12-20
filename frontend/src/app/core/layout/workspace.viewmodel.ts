@@ -15,7 +15,6 @@ import { EventsService } from "../../features/events/services/events.service";
 import { OperationsService } from "../../features/operations/services/operations.service";
 import { PaymentsService } from "../../features/payments/services/payments.service";
 import { AuthService } from "../../features/auth/services/auth.service";
-import { DashboardService } from "../../features/dashboard/services/dashboard.service";
 import { ProfileService } from "../../features/profile/services/profile.service";
 import { BoardReportService } from "../../features/board-report/services/board-report.service";
 import { AdministrationService } from "../../features/administration/services/administration.service";
@@ -29,7 +28,6 @@ export abstract class WorkspaceViewModel {
   private readonly operationsApi = inject(OperationsService);
   private readonly paymentsApi = inject(PaymentsService);
   private readonly authApi = inject(AuthService);
-  private readonly dashboardApi = inject(DashboardService);
   private readonly profileApi = inject(ProfileService);
   private readonly boardReportApi = inject(BoardReportService);
   private readonly administrationApi = inject(AdministrationService);
@@ -75,8 +73,6 @@ export abstract class WorkspaceViewModel {
   rpaTemplateSaving = false;
   selected: any = null;
   dashboard: any = null;
-  personal: any = null;
-  coordinatorAbsences: any[] = [];
   profile: any = null;
   boardAccounts: BoardAccount[] = [];
   loadingBoardAccounts = false;
@@ -281,7 +277,8 @@ export abstract class WorkspaceViewModel {
         const members = new Map<string, any>((event.participations ?? []).map((member: any) => [member.id, member]));
         if (statuses.length !== members.size || statuses.some((status) => {
           const member = members.get(status.id);
-          return !member || (member.rsvpSentFor ?? null) !== status.rsvpSentFor ||
+          return !member || (member.attendance === "FALTOU") !== (status.attendance === "FALTOU") ||
+            (member.rsvpSentFor ?? null) !== status.rsvpSentFor ||
             (member.rsvpConfirmedFor ?? null) !== status.rsvpConfirmedFor ||
             (member.rsvpDeclinedFor ?? null) !== (status.rsvpDeclinedFor ?? null);
         })) return this.reloadSelectedEvent(event.id);
@@ -1023,7 +1020,6 @@ export abstract class WorkspaceViewModel {
     this.user = null;
     this.profile = null;
     this.profileForm.reset();
-    this.personal = null;
     this.showPixOnboarding = false;
     this.events = [];
     this.boardReports = [];
@@ -1097,23 +1093,6 @@ export abstract class WorkspaceViewModel {
           }
         },
       });
-    if (this.user?.role === "COORDENADOR")
-      this.dashboardApi.absences()
-        .subscribe({
-          next: (r) =>
-            (this.coordinatorAbsences = [...r].sort((first, second) => {
-              const firstDate = first?.date ? String(first.date).slice(0, 10) : "9999-12-31";
-              const secondDate = second?.date ? String(second.date).slice(0, 10) : "9999-12-31";
-              return firstDate.localeCompare(secondDate) || String(first?.event || "").localeCompare(String(second?.event || ""), "pt-BR", { sensitivity: "base" });
-            })),
-          error: () => (this.coordinatorAbsences = []),
-        });
-    if (this.user?.role === "PARTICIPANTE")
-      this.dashboardApi.personalEvents()
-        .subscribe({
-          next: (r) => (this.personal = r),
-          error: () => (this.personal = null),
-        });
     this.loadOwnProfile();
     if (this.user?.role === "COORDENADOR") this.loadCoordinatorSubscription();
   }

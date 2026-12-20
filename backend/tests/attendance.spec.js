@@ -21,3 +21,14 @@ test.each([null, "2026-12-19", "2026-12-20", "2026-12-21"])("permite marcar e co
   await expect(change("FALTOU")).resolves.toMatchObject({ attendance: "FALTOU", attendanceUpdatedBy: "coord" });
   await expect(change("PRESENTE")).resolves.toMatchObject({ attendance: "PRESENTE" });
 });
+
+test("somente a coordenação e o participante afetado recebem o aviso", () => {
+  const { AttendanceChangesService } = require("../dist/services/attendance-changes.service");
+  const changes = new AttendanceChangesService();
+  const notified = [];
+  const listeners = ["coord", "user", "outro"].map(id =>
+    changes.wait(id).subscribe(() => notified.push(id)));
+  changes.publish("coord", "user");
+  expect(notified).toEqual(["coord", "user"]);
+  listeners.forEach(listener => listener.unsubscribe());
+});

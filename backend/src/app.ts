@@ -1,3 +1,4 @@
+import { AttendanceChangesService } from "./services/attendance-changes.service";
 import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe } from "@nestjs/common";
@@ -66,6 +67,7 @@ import { jwtSecret } from "./config/auth.config";
     ParticipantsService,
     CoordinatorFunctionsService,
     DashboardService,
+    AttendanceChangesService,
     ProfileService,
     PrivacyService,
     MasterService,

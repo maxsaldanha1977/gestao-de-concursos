@@ -1,3 +1,4 @@
+import { AttendanceChangesService } from "./attendance-changes.service";
 import { progress, validateVolume, validateEvidence } from "../utils/mailbag-volumes";
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
@@ -70,6 +71,7 @@ export class EventsService {
   constructor(
     private db: Db,
     private api: AccessService,
+    private readonly attendanceChanges: AttendanceChangesService = new AttendanceChangesService(),
   ) {}
 
   private async ensureNoScheduleConflict(event: any, userId: string) {
@@ -1309,7 +1311,7 @@ export class EventsService {
   }
 
   async presence(actor: SessionUser, id: string, b: any) {
-    await this.api.scoped(actor, id);
+    const event = await this.api.scoped(actor, id);
     if (
       actor.role !== "COORDENADOR" &&
       !(await teamRepository.findEventAssistantForPresence(this.db, id, actor.sub))
@@ -1317,7 +1319,9 @@ export class EventsService {
       throw new ForbiddenException();
     if (!["PRESENTE", "FALTOU"].includes(b?.attendance))
       throw new BadRequestException("Status inválido");
-    return teamRepository.updateParticipationForPresence(this.db, id, b, actor.sub);
+    const updated = await teamRepository.updateParticipationForPresence(this.db, id, b, actor.sub);
+    this.attendanceChanges.publish(event.coordinatorId, updated.userId);
+    return updated;
   }
 
   async payment(actor: SessionUser, id: string, userId: string, b: any) {

@@ -140,7 +140,7 @@ export function findFirstParticipationForRespond(
 ) {
   return db.participation.findFirst({
     where,
-    select: { id: true, userId: true, eventId: true, user: { select: { name: true } } },
+    select: { id: true, userId: true, eventId: true, event: { select: { coordinatorId: true } }, user: { select: { name: true } } },
   });
 }
 
@@ -184,7 +184,7 @@ export function findConfirmedParticipation(
 export function listParticipationForTeam(db: Prisma.TransactionClient, eventId: string) {
   return db.participation.findMany({
     where: { eventId },
-    select: { id: true, rsvpSentFor: true, rsvpConfirmedFor: true, rsvpDeclinedFor: true },
+    select: { id: true, attendance: true, rsvpSentFor: true, rsvpConfirmedFor: true, rsvpDeclinedFor: true },
   });
 }
 
