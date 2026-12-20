@@ -5,6 +5,7 @@
 >
   <mat-expansion-panel-header>
     <mat-panel-title class="event-panel-title">
+      <mat-icon aria-hidden="true" fontIcon="event" />
       {{ app.editingEventId ? "Editar evento" : "Novo evento" }}
     </mat-panel-title>
   </mat-expansion-panel-header>
@@ -14,7 +15,7 @@
     (ngSubmit)="eventForm.valid && saveEvent()"
   >
     <section class="event-form-section">
-      <h4>Identificação do concurso</h4>
+      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Identificação do concurso</h4>
       <div class="form-grid">
         <label for="event-name">
           Nome do concurso
@@ -28,7 +29,7 @@
       </div>
       <label class="event-description-card">Descrição dos cargos<textarea name="examDescription" rows="3" [(ngModel)]="app.scheduleDetails.description"></textarea></label>
       <div class="event-form-subarea">
-        <h5>Data e banca organizadora</h5>
+        <h5><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Data e banca organizadora</h5>
         <div class="form-grid event-form-fields">
           <div class="event-form-field">
             <label for="event-organizer">Órgão / banca organizadora</label>
@@ -58,7 +59,7 @@
     </section>
     <section class="event-form-section">
       <div class="event-exam-day-header">
-        <h4>Quadro de horários</h4>
+        <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Quadro de horários</h4>
         <button mat-icon-button type="button" class="action-icon-button add-icon-action"
           aria-label="Adicionar dia de prova" matTooltip="Adicionar dia de prova" (click)="addExamDay()">
           <mat-icon aria-hidden="true">add</mat-icon>
@@ -67,7 +68,7 @@
       @for (day of examScheduleDrafts; track day.schedule; let index = $index) {
         <section class="event-exam-day">
           <div class="event-exam-day-header">
-            <h5>Dia {{ index + 1 }}</h5>
+            <h5><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Dia {{ index + 1 }}</h5>
             <button *ngIf="app.additionalExamDays.length" mat-icon-button type="button" class="action-icon-button danger-icon"
               [attr.aria-label]="'Remover o dia de prova ' + (index + 1)" matTooltip="Remover dia de prova" (click)="removeExamDay(index)">
               <mat-icon aria-hidden="true">delete</mat-icon>
@@ -87,7 +88,7 @@
           }
           <div class="event-shift-grid">
             <fieldset class="event-shift-card">
-              <legend>Manhã</legend>
+              <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="wb_sunny" />Manhã</legend>
               <label>Prova
                 <select [name]="'morningExamType-' + index" [(ngModel)]="day.schedule.morning.examType">
                   <option value="">Selecione</option>
@@ -110,7 +111,7 @@
               </div>
             </fieldset>
             <fieldset class="event-shift-card">
-              <legend>Tarde</legend>
+              <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="wb_twilight" />Tarde</legend>
               <label>Prova
                 <select [name]="'afternoonExamType-' + index" [(ngModel)]="day.schedule.afternoon.examType">
                   <option value="">Selecione</option>
@@ -137,7 +138,7 @@
       }
     </section>
     <section class="event-form-section">
-      <h4>Logística e contato</h4>
+      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="contact_phone" />Logística e contato</h4>
       <div class="form-grid event-form-fields">
         <div class="event-form-field">
           <label for="event-venue-contact">Contato do local</label>
@@ -183,7 +184,7 @@
 <div class="section-title">
   <div>
     <p class="eyebrow">AGENDA</p>
-    <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Todos os eventos</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Todos os eventos</h2>
   </div>
   <span>{{ app.events.length }} eventos</span>
 </div>
@@ -237,7 +238,7 @@
       </div>
       <section *ngIf="app.user?.role === 'COORDENADOR' && e.coordinatorId === app.user?.id" aria-label="Responsáveis">
         <div class="board-members-heading">
-          <h4>Responsáveis</h4>
+          <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="business_center" />Responsáveis</h4>
           <button mat-icon-button type="button" class="action-icon-button add-icon-action"
             aria-label="Vincular responsável da banca" matTooltip="Vincular responsável da banca"
             (click)="addBoardMember(e)">
@@ -306,11 +307,11 @@
           </div>
         </li>
       </ul>
-      <h4>Programação</h4>
+      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Programação</h4>
       @for (schedule of eventExamDays(e); track schedule.date) {
         <section class="event-exam-day">
           <h4>
-            {{ schedule.date ? (schedule.date | date:"dd/MM/yyyy":"+0000") : "Data a definir" }}
+            <mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ schedule.date ? (schedule.date | date:"dd/MM/yyyy":"+0000") : "Data a definir" }}
           </h4>
           @let morningTimes = eventShiftTimes(schedule, 'morning');
           @let afternoonTimes = eventShiftTimes(schedule, 'afternoon');
@@ -320,7 +321,7 @@
             <div class="event-shift-details">
               @if (morningType || morningTimes.length) {
                 <article>
-                  <h4>Manhã</h4>
+                  <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="wb_sunny" />Manhã</h4>
                   <p *ngIf="morningType">{{ morningType }}</p>
                   <dl *ngIf="morningTimes.length">
                     <div *ngFor="let row of morningTimes">
@@ -332,7 +333,7 @@
               }
               @if (afternoonType || afternoonTimes.length) {
                 <article>
-                  <h4>Tarde</h4>
+                  <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="wb_twilight" />Tarde</h4>
                   <p *ngIf="afternoonType">{{ afternoonType }}</p>
                   <dl *ngIf="afternoonTimes.length">
                     <div *ngFor="let row of afternoonTimes">

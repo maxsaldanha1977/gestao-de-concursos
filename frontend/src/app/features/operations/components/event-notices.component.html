@@ -1,5 +1,5 @@
 <section class="notice-composer" aria-label="Modelos de avisos">
-  <h3>Modelos de avisos</h3>
+  <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="campaign" />Modelos de avisos</h3>
   <p *ngIf="loadingMessages" role="status">Carregando modelos…</p>
   <p *ngIf="messagesError" class="error" role="alert">{{ messagesError }}</p>
   @if (messages; as drafts) {
@@ -48,7 +48,7 @@
 }
 @if (messages && savedMessages) {
   <section class="notice-composer" aria-label="Envio de avisos">
-    <h3>Enviar aviso por WhatsApp</h3>
+    <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="chat" />Enviar aviso por WhatsApp</h3>
     <form (ngSubmit)="sendNotice()">
       <label>
         Aviso a enviar
@@ -73,7 +73,7 @@
         }
         @if (invitations.length) {
           <details>
-            <summary>Convites do evento ({{ invitations.length }})</summary>
+            <summary><mat-icon class="title-icon" aria-hidden="true" fontIcon="mail" />Convites do evento ({{ invitations.length }})</summary>
             <ul>
               @for (invite of invitations; track $index) {
                 <li>{{ invite.participant.name }} · {{ invitationStatus(invite) }} · validade até {{ invite.expiresAt | date:"dd/MM/yyyy HH:mm" }}</li>
@@ -104,7 +104,7 @@
         <p class="muted">Ative o treinamento online e salve o link na edição do evento.</p>
       }
       <fieldset [disabled]="sending || !members.length">
-        <legend>Membros da equipe</legend>
+        <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Membros da equipe</legend>
         <label class="notice-recipient">
           <input type="checkbox" [checked]="sendAll" (change)="toggleAll($any($event.target).checked)" />
           <strong>Enviar para todos</strong>
@@ -142,7 +142,7 @@
 }
 
 <section class="notice-settings" aria-label="Lembrete automático de presença">
-  <h3>Lembrete de Confirmação de Presença</h3>
+  <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="notifications" />Lembrete de Confirmação de Presença</h3>
   <p>O sistema solicita a confirmação pelo WhatsApp antes da primeira data de prova.</p>
   <form class="notice-settings-form" (ngSubmit)="saveSettings()">
     <label>

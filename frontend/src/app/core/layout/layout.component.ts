@@ -1,3 +1,4 @@
+import { sectionIcons } from "./section";
 import { ParticipantRegistrationComponent } from "../../features/auth/components/participant-registration.component";
 import { CoordinatorRegistrationComponent } from "../../features/auth/components/coordinator-registration.component";
 import { Component, OnInit } from "@angular/core";
@@ -34,6 +35,7 @@ import { EventInvitationComponent } from "../../features/invitations/pages/event
   templateUrl: "./layout.component.html",
 })
 export class LayoutComponent extends WorkspaceViewModel implements OnInit {
+  readonly sectionIcons = sectionIcons;
   registeringCoordinator = false;
   readonly coordinatorId = new URLSearchParams(window.location.search).get("cadastro") || "";
   registeringParticipant = !this.token && !!this.coordinatorId;

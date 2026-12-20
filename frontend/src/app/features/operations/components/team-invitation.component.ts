@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { InvitationLinksComponent } from "./invitation-links.component";
 import { Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -9,7 +10,7 @@ import { OperationsService } from "../services/operations.service";
 @Component({
   selector: "app-team-invitation",
   standalone: true,
-  imports: [InvitationLinksComponent, FormsModule, MatDialogModule],
+  imports: [MatIconModule, InvitationLinksComponent, FormsModule, MatDialogModule],
   templateUrl: "./team-invitation.component.html",
   styleUrl: "./team-invitation.component.scss",
 })

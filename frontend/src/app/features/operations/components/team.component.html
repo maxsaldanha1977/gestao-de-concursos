@@ -342,7 +342,7 @@
             class="assistant-floor-editor"
             *ngIf="app.isAssistant(p)"
           >
-            <legend>Andares de atuação</legend>
+            <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="layers" />Andares de atuação</legend>
             <mat-slide-toggle name="edit-participant-all-floors-{{ p.userId }}"
                 [ngModel]="app.editingParticipantAllFloors"
                 (ngModelChange)="app.editingParticipantAllFloors = $event">Todos os andares</mat-slide-toggle>
@@ -542,7 +542,7 @@
     </mat-expansion-panel>
     </div>
     <section class="absent-section">
-      <h4>Ausências</h4>
+      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="person_off" />Ausências</h4>
       <ul class="absent-list">
         <li class="material-list-item absent-list-item" *ngFor="let p of app.dashboard?.absent">
           <div class="absent-item-copy">

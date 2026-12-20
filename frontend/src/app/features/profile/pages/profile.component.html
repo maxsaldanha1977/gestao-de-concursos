@@ -7,7 +7,7 @@
 >
   <form class="profile-form" *ngIf="app.user?.role !== 'MASTER'" [formGroup]="app.profileForm" (ngSubmit)="app.saveProfile()">
     <section class="profile-form-section">
-      <h3><mat-icon aria-hidden="true">person</mat-icon>Dados pessoais</h3>
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="person" />Dados pessoais</h3>
       <div class="profile-fields">
         <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>Nome completo <span aria-hidden="true">*</span></mat-label>
@@ -16,7 +16,7 @@
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>E-mail</mat-label>
-          <input matInput [value]="app.profile.email" readonly />
+          <input matInput type="email" [value]="app.profile.email" readonly />
         </mat-form-field>
         <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>WhatsApp com DDD <span aria-hidden="true">*</span></mat-label>
@@ -26,7 +26,7 @@
       </div>
     </section>
     <section class="profile-form-section">
-      <h3><mat-icon aria-hidden="true">payments</mat-icon>Dados para pagamento</h3>
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados para pagamento</h3>
       <div class="profile-fields">
         <mat-form-field appearance="outline">
           <mat-label>Tipo de chave Pix</mat-label>
@@ -60,7 +60,7 @@
   </form>
   @if (app.user?.role === 'COORDENADOR' || app.user?.role === 'PARTICIPANTE') {
     <section class="master-credentials-panel">
-      <h2>Alterar senha</h2>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="lock" />Alterar senha</h2>
       <p>Ao alterar a senha, você precisará entrar novamente nos outros dispositivos.</p>
       <form (ngSubmit)="changeCoordinatorPassword()" ngNativeValidate>
         <input type="hidden" name="username" autocomplete="username" [value]="app.profile.email" />
@@ -82,7 +82,7 @@
     </section>
   }
   <section *ngIf="app.user?.role === 'MASTER'" class="master-credentials-panel">
-    <h2>Credenciais de acesso</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="lock" />Credenciais de acesso</h2>
     <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>
     <form (ngSubmit)="updateMasterCredentials()">
       <label>Nome do usuário<input name="masterCredentialName" [(ngModel)]="app.masterCredentialName" autocomplete="name" required minlength="2" /></label>
@@ -97,10 +97,10 @@
   <button *ngIf="app.user?.role === 'PARTICIPANTE'" class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos meus dados</button>
   <section *ngIf="app.user?.role === 'COORDENADOR'" class="detail subscription-card">
     <ng-container *ngIf="app.coordinatorSubscription?.vipAccess; else monthlySubscriptionDetails">
-      <h2>Plano VIP gratuito</h2><p>Seu acesso é gratuito enquanto o master mantiver o plano VIP ativo.</p>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="star" />Plano VIP gratuito</h2><p>Seu acesso é gratuito enquanto o master mantiver o plano VIP ativo.</p>
     </ng-container>
     <ng-template #monthlySubscriptionDetails>
-      <h2>Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Mensalidade do sistema</h2><p>Plano mensal, com pagamento registrado pelo administrador master.</p>
       <p>Valor mensal: <strong *ngIf="app.coordinatorSubscription?.monthlyFee; else noMonthlyFee">{{ app.coordinatorSubscription.monthlyFee | currency:'BRL' }}</strong><ng-template #noMonthlyFee>A definir pelo master</ng-template></p>
       <p>Competência atual: <strong>{{ app.coordinatorSubscription?.paidUntil ? 'Paga' : 'Sem pagamento registrado' }}</strong></p>
       <p *ngIf="app.coordinatorAccessRestricted" class="error">Pagamento pendente. Até a confirmação pelo master, somente este perfil ficará disponível.</p>
@@ -117,7 +117,7 @@
   aria-labelledby="profile-settings-title"
 >
   <div class="section-title">
-    <h2 id="profile-settings-title">Configurações</h2>
+    <h2 id="profile-settings-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="settings" />Configurações</h2>
   </div>
   <mat-expansion-panel class="event-panel">
     <mat-expansion-panel-header>

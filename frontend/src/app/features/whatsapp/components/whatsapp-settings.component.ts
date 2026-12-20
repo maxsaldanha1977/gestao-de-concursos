@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { formatValue, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, DestroyRef, inject, input, OnInit, signal } from "@angular/core";
@@ -15,7 +16,7 @@ import { WhatsappService } from "../services/whatsapp.service";
 @Component({
   selector: "app-whatsapp-settings",
   standalone: true,
-  imports: [DatePipe, InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
+  imports: [MatIconModule, DatePipe, InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
   templateUrl: "./whatsapp-settings.component.html",
   styleUrl: "./whatsapp-settings.component.scss",
 })

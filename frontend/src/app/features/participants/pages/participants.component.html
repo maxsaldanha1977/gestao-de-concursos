@@ -120,7 +120,7 @@
       <span class="roster-worked-label">Nunca participou de eventos com você</span>
     }
   </ng-template>
-  <h3>Minha lista de participantes</h3>
+  <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Minha lista de participantes</h3>
   <div class="participant-list participant-expansion-list">
     <mat-expansion-panel
       class="participant-entry roster-participant-entry"
@@ -164,7 +164,7 @@
       <form class="roster-edit" *ngIf="editingId === participant.id"
         [formGroup]="rosterForm" (ngSubmit)="saveRosterParticipant(participant)">
         <fieldset [disabled]="saving">
-          <legend class="roster-section-title">Dados pessoais</legend>
+          <legend class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="person" />Dados pessoais</legend>
           <div class="roster-fields">
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>Nome <span class="required" aria-hidden="true">*</span></mat-label>
@@ -181,7 +181,7 @@
           </div>
         </fieldset>
         <fieldset [disabled]="saving">
-          <legend class="roster-section-title">Contato</legend>
+          <legend class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="contact_phone" />Contato</legend>
           <div class="roster-fields">
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>WhatsApp</mat-label>
@@ -191,7 +191,7 @@
           </div>
         </fieldset>
         <fieldset [disabled]="saving">
-          <legend class="roster-section-title">Dados de pagamento</legend>
+          <legend class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados de pagamento</legend>
           <div class="roster-fields">
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>Tipo de chave Pix</mat-label>
@@ -216,7 +216,7 @@
       </form>
       <div class="participant-body" *ngIf="editingId !== participant.id">
         <section>
-          <h3 class="roster-section-title">Dados pessoais</h3>
+          <h3 class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="person" />Dados pessoais</h3>
           <div class="participant-info-grid">
             <div class="participant-info-item">
               <span><mat-icon aria-hidden="true">person</mat-icon>Nome</span>
@@ -233,7 +233,7 @@
           </div>
         </section>
         <section>
-          <h3 class="roster-section-title">Contato</h3>
+          <h3 class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="contact_phone" />Contato</h3>
           <div class="participant-info-grid">
             <div class="participant-info-item">
               <span><app-whatsapp-icon />WhatsApp</span>
@@ -242,7 +242,7 @@
           </div>
         </section>
         <section>
-          <h3 class="roster-section-title">Dados de pagamento</h3>
+          <h3 class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados de pagamento</h3>
           <div class="participant-info-grid">
             <div class="participant-info-item">
               <span><mat-icon aria-hidden="true">category</mat-icon>Tipo de chave Pix</span>
@@ -254,7 +254,7 @@
             </div>
           </div>
         </section>
-        <h3>Concursos</h3>
+        <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Concursos</h3>
         <ul class="participant-list participant-event-list">
           <li class="participant-event-row" *ngFor="let participation of participant.participations">
             <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: participation.event }" />
@@ -272,7 +272,7 @@
   <p *ngIf="!app.loadingParticipantRoster && !app.rosterLoadError && !app.participantRoster.length" class="empty">
     Sua lista está vazia. Adicione participantes para poder alocá-los nos eventos.
   </p>
-  <h3>Participantes de outras coordenações</h3>
+  <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Participantes de outras coordenações</h3>
   <p *ngIf="app.loadingParticipantDirectory" role="status" class="loading-status">
     <mat-spinner diameter="20" aria-hidden="true" />
     Carregando catálogo…
@@ -280,12 +280,12 @@
   <div class="participant-list participant-expansion-list">
     <mat-expansion-panel class="participant-entry roster-participant-entry" *ngFor="let participant of filteredExternalParticipants">
       <mat-expansion-panel-header class="participant-panel-header">
-        <mat-panel-title class="participant-panel-title">{{ participant.name }}</mat-panel-title>
+        <mat-panel-title class="participant-panel-title"><mat-icon aria-hidden="true" fontIcon="account_circle" />{{ participant.name }}</mat-panel-title>
         <mat-panel-description class="roster-participant-summary">
           <ng-container *ngTemplateOutlet="rosterParticipantSummary; context: { $implicit: participant.contests.length, person: participant }" />
         </mat-panel-description>
       </mat-expansion-panel-header>
-      <h3>Concursos realizados</h3>
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Concursos realizados</h3>
       <ul class="participant-list participant-event-list" *ngIf="participant.contests.length; else noContests">
         <li class="participant-event-row" *ngFor="let contest of participant.contests">
           <ng-container *ngTemplateOutlet="contestHistoryRow; context: { $implicit: contest }" />

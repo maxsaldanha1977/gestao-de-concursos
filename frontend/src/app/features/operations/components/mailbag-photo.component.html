@@ -1,5 +1,5 @@
 <fieldset [class.invalid]="required() && !value()" [attr.aria-busy]="reading()">
-  <legend>{{ label() }} @if (required()) { <span aria-hidden="true">*</span> }</legend>
+  <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="photo_camera" />{{ label() }} @if (required()) { <span aria-hidden="true">*</span> }</legend>
   @if (value()) {
     <img [src]="value()" [alt]="label()" />
   }

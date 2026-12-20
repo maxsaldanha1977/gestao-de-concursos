@@ -63,7 +63,7 @@
   }
   @if (!master()) {
     <details #history (toggle)="history.open && loadHistory()">
-      <summary>Histórico de envios e PDFs</summary>
+      <summary><mat-icon class="title-icon" aria-hidden="true" fontIcon="history" />Histórico de envios e PDFs</summary>
       <p class="muted">Os PDFs ocultam os links individuais de convite e presença.</p>
       @if (historyError()) {
         <p role="alert" class="error">{{ historyError() }}</p>

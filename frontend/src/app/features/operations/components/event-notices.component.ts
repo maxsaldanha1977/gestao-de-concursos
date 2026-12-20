@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { InvitationLinksComponent } from "./invitation-links.component";
 import { registrationInvite } from "../../../shared/registration-invite";
 import { CommonModule } from "@angular/common";
@@ -18,7 +19,7 @@ import { NoticesService } from "../services/notices.service";
 @Component({
   selector: "app-event-notices",
   standalone: true,
-  imports: [InvitationLinksComponent, CommonModule, FormsModule, MatButtonModule, MatListModule],
+  imports: [MatIconModule, InvitationLinksComponent, CommonModule, FormsModule, MatButtonModule, MatListModule],
   templateUrl: "./event-notices.component.html",
   styleUrl: "./event-notices.component.scss",
 })

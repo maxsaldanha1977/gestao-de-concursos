@@ -1,5 +1,5 @@
 <div class="plan-header">
-  <h3>Passos da coordenação</h3>
+  <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="assignment" />Passos da coordenação</h3>
   <div class="plan-actions">
     <button type="button" class="secondary-action" aria-haspopup="dialog"
       (click)="preview.showModal()">Ver modelo padrão</button>
@@ -11,7 +11,7 @@
 </div>
 <dialog #preview aria-labelledby="preview-title">
   <div class="plan-header">
-    <h3 id="preview-title">Modelo padrão</h3>
+    <h3 id="preview-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="description" />Modelo padrão</h3>
     <button type="button" mat-icon-button aria-label="Fechar prévia" autofocus (click)="preview.close()">
       <mat-icon>close</mat-icon>
     </button>
@@ -21,10 +21,10 @@
       <strong>{{ day | date:"dd/MM/yyyy":"+0000" }} · Horário de Brasília</strong>
     }
     @for (group of previewPlan(); track group.name) {
-      <h4>{{ group.name }}</h4>
+      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ group.name }}</h4>
       @for (phase of group.phases; track phase.prefix) {
         <details>
-          <summary>{{ phase.time }} — {{ phase.title }}</summary>
+          <summary><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />{{ phase.time }} — {{ phase.title }}</summary>
           <ol>
             @for (step of phase.steps; track step.key) {
               <li>{{ step.description }}</li>
@@ -111,13 +111,13 @@
 
 @for (group of plan(); track group.name) {
   <section>
-    <h4>{{ group.name }}</h4>
+    <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ group.name }}</h4>
     @for (phase of group.phases; track phase.prefix) {
       <mat-expansion-panel class="phase">
         <div ngProjectAs="mat-expansion-panel-header" class="phase-header">
         <mat-expansion-panel-header collapsedHeight="auto" expandedHeight="auto">
           <mat-panel-title>
-            <span class="when">{{ phase.time }}</span>
+            <span class="when"><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />{{ phase.time }}</span>
             <span>{{ phase.title }}</span>
             <small>{{ checked(phase.steps) }}/{{ phase.steps.length }}</small>
           </mat-panel-title>
@@ -143,6 +143,6 @@
   </section>
 }
 @if (unscheduled().length) {
-  <h4>Passos fora do quadro de horários atual</h4>
+  <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Passos fora do quadro de horários atual</h4>
   <ng-container *ngTemplateOutlet="stepList; context: { $implicit: unscheduled() }" />
 }

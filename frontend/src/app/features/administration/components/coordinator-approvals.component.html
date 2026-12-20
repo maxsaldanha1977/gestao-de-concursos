@@ -1,6 +1,6 @@
 <section class="detail" aria-label="Solicitações de coordenadores">
   <div class="heading">
-    <h2>Cadastros pendentes de coordenadores ({{ requests().length }})</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="how_to_reg" />Cadastros pendentes de coordenadores ({{ requests().length }})</h2>
     <button type="button" class="quiet" (click)="refresh()" [disabled]="busy()">Atualizar</button>
   </div>
   @if (error()) { <p role="alert" class="error">{{ error() }}</p> }

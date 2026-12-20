@@ -29,7 +29,7 @@
           <mat-expansion-panel-header class="venue-header">
             <!-- Informações da unidade -->
             <mat-panel-title class="venue-info">
-              <mat-icon>domain_add</mat-icon>
+              <mat-icon aria-hidden="true" fontIcon="domain" />
               <span class="hierarchy-name">{{ venue.name }}</span>
             </mat-panel-title>
             <mat-panel-description class="venue-description">
@@ -113,7 +113,7 @@
             <div ngProjectAs="mat-expansion-panel-header" class="record-header">
               <mat-expansion-panel-header class="structure-header">
                   <mat-panel-title class="structure-info">
-                    <mat-icon aria-hidden="true">add_business</mat-icon>
+                    <mat-icon aria-hidden="true" fontIcon="domain" />
                     <div class="structure-info-copy">
                       <span class="hierarchy-name">{{ building.name }}</span>
                       <small class="structure-allocation-summary">{{ buildingAllocationSummary(building) }}</small>
@@ -447,7 +447,7 @@
                           class="space-participants-section"
                           *ngIf="app.participantsAtSpace(space).length"
                         >
-                          <h4 class="space-participants-heading">Equipe alocada</h4>
+                          <h4 class="space-participants-heading"><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Equipe alocada</h4>
                           <ul class="space-participants">
                             <li
                               class="space-participant-row"

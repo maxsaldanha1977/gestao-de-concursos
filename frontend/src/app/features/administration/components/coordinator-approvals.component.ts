@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { Component, inject, output, signal } from "@angular/core";
 import { DatePipe } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -8,7 +9,7 @@ import type { CoordinatorRegistration } from "../models/coordinator-registration
 
 @Component({
   selector: "app-coordinator-approvals",
-  imports: [FormsModule, DatePipe],
+  imports: [MatIconModule, FormsModule, DatePipe],
   templateUrl: "./coordinator-approvals.component.html",
   styleUrl: "./coordinator-approvals.component.scss",
 })

@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { MailbagPhotoComponent } from "./mailbag-photo.component";
 import { Component, viewChildren, inject, signal, viewChild } from "@angular/core";
 import { FormControl, ReactiveFormsModule, Validators } from "@angular/forms";
@@ -21,7 +22,7 @@ interface MailbagDialogData {
 
 @Component({
   selector: "app-mailbag-dialog",
-  imports: [MailbagPhotoComponent, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule, MatDialogModule,
+  imports: [MatIconModule, MailbagPhotoComponent, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule, MatDialogModule,
     MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: "./mailbag-dialog.component.html",
   styleUrl: "./mailbag-dialog.component.scss",

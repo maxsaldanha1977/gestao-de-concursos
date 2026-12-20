@@ -1,12 +1,12 @@
 @if (confirmation()) {
   <section class="detail" role="status">
-    <h2>Cadastro enviado</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="check_circle" />Cadastro enviado</h2>
     <p>{{ confirmation() }}</p>
     <button type="button" class="text-button recovery-action" (click)="back.emit(form.controls.email.value)">Voltar para entrar</button>
   </section>
 } @else {
   <form [formGroup]="form" (ngSubmit)="submit()">
-    <h2>Cadastro de participante</h2>
+    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="group_add" />Cadastro de participante</h2>
     <p class="muted">O coordenador analisará sua solicitação. Após a aprovação, entre para atualizar seus dados e incluir sua chave Pix.</p>
     <div class="fields" [attr.inert]="busy() ? '' : null">
       <mat-form-field appearance="outline" hideRequiredMarker>

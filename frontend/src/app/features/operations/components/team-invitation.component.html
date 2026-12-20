@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>Convidar por WhatsApp</h2>
+<h2 mat-dialog-title><mat-icon class="title-icon" aria-hidden="true" fontIcon="chat" />Convidar por WhatsApp</h2>
 <mat-dialog-content>
   <strong>{{ data.eventName }}</strong>
   @if (!sending() && !results().length) {
@@ -16,7 +16,7 @@
         <input type="search" [(ngModel)]="query" placeholder="Nome do participante" />
       </label>
       <fieldset>
-        <legend>Participantes selecionados: {{ selected.size }}</legend>
+        <legend><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Participantes selecionados: {{ selected.size }}</legend>
         <div class="people">
           @for (person of filtered; track person.id) {
             <label class="person">

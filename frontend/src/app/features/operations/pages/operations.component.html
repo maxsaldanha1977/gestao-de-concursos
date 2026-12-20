@@ -17,7 +17,7 @@
           </span>
         }
       </div>
-      <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>{{ app.selected.name }}</h2>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ app.selected.name }}</h2>
     </div>
     <div>
       @if (app.canManageSelectedEvent) {
@@ -272,7 +272,7 @@
             <mat-expansion-panel class="stage-record" [attr.data-seal]="seal">
               <mat-expansion-panel-header>
                 <mat-panel-title>
-                  Sacola {{ entry.code }}
+                  <span><mat-icon class="title-icon" aria-hidden="true" fontIcon="markunread_mailbox" />Sacola {{ entry.code }}</span>
                   @switch (seal) {
                     @case ('INTEGRO') { <small>Lacre íntegro</small> }
                     @case ('VIOLADO') { <small>Lacre violado</small> }
@@ -305,7 +305,7 @@
                 </div>
               }
               <form class="form-grid mailbag-edit-form" *ngIf="app.editingMailbagCheckId === c.id" (ngSubmit)="saveMailbagCheck(bag, c)">
-                <h5>Editar {{ receiving ? 'recebimento' : 'envio' }}</h5>
+                <h5><mat-icon class="title-icon" aria-hidden="true" fontIcon="markunread_mailbox" />Editar {{ receiving ? 'recebimento' : 'envio' }}</h5>
                 <label>Estado do lacre<select name="edit-open-status-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.sealStatus"><option value="INTEGRO">Íntegro</option><option value="VIOLADO">Violado</option><option value="AUSENTE">Ausente</option></select></label>
                 <label>Observação<input name="edit-open-observation-{{ c.id }}" [(ngModel)]="app.mailbagCheckDraft.observation" /></label>
                 @if (!receiving) {
@@ -319,7 +319,7 @@
               </form>
               @if (entry.previous.length) {
                 <details>
-                  <summary>Consultar versões anteriores</summary>
+                  <summary><mat-icon class="title-icon" aria-hidden="true" fontIcon="history" />Consultar versões anteriores</summary>
                   @for (version of entry.previous; track version.id) {
                     <button mat-button type="button" (click)="viewMailbagCheck(bag, version)">
                       {{ formatBrazilianDateTime(version.createdAt) }}

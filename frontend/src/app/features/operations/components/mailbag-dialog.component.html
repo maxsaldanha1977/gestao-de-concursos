@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>{{ data.bags ? 'Envio de malote' : 'Recebimento de malote' }}</h2>
+<h2 mat-dialog-title><mat-icon class="title-icon" aria-hidden="true" fontIcon="markunread_mailbox" />{{ data.bags ? 'Envio de malote' : 'Recebimento de malote' }}</h2>
 <mat-dialog-content>
   @if (!codes.length) {
     <p>{{ data.bags ? 'Conte apenas as sacolas externas que serão devolvidas.' : 'Informe o total indicado nas etiquetas.' }}</p>

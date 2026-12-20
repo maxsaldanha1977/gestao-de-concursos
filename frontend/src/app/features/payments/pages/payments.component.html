@@ -26,7 +26,7 @@
     </article>
   </div>
   <div class="section-title">
-    <h2 id="payment-settings-title">Eventos</h2>
+    <h2 id="payment-settings-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />Eventos</h2>
   </div>
   <div class="payment-event-list" *ngIf="app.paymentEvents.length; else noPaymentEvents">
     <mat-expansion-panel class="event-panel payment-event-panel" *ngFor="let paymentEvent of app.paymentEvents">
@@ -56,7 +56,7 @@
       </div>
       @if (paymentEvent.paymentHistory?.length) {
         <details class="payment-history">
-          <summary>Histórico financeiro ({{ paymentEvent.paymentHistory.length }})</summary>
+          <summary><mat-icon class="title-icon" aria-hidden="true" fontIcon="history" />Histórico financeiro ({{ paymentEvent.paymentHistory.length }})</summary>
           <p>O desligamento mantém o pagamento nos totais. O estorno retira o valor pago.</p>
           <ul>
             @for (row of paymentEvent.paymentHistory; track row.id) {
@@ -173,7 +173,7 @@
 </section>
 <section *ngIf="app.user?.role === 'COORDENADOR'" aria-labelledby="payment-settings-title">
   <div class="section-title">
-    <h2 id="payment-settings-title">Configurações</h2>
+    <h2 id="payment-settings-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="settings" />Configurações</h2>
   </div>
   <mat-expansion-panel class="payment-rpa-template-panel">
     <mat-expansion-panel-header>

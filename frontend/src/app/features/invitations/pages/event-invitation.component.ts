@@ -1,3 +1,4 @@
+import { MatIconModule } from "@angular/material/icon";
 import { FeedbackService } from "../../../core/services/feedback.service";
 import { CommonModule } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
@@ -11,7 +12,7 @@ import { InvitationsService } from "../services/invitations.service";
 @Component({
   selector: "app-event-invitation",
   standalone: true,
-  imports: [CommonModule, MatProgressSpinnerModule, ThemePreferenceComponent],
+  imports: [MatIconModule, CommonModule, MatProgressSpinnerModule, ThemePreferenceComponent],
   templateUrl: "./event-invitation.component.html",
   styleUrl: "./event-invitation.component.scss",
 })

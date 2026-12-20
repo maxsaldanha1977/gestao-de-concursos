@@ -34,7 +34,7 @@
   class="entry-form pix-onboarding"
   *ngIf="app.showPixOnboarding && app.profile"
 >
-  <h2>Cadastre sua chave Pix (opcional)</h2>
+  <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Cadastre sua chave Pix (opcional)</h2>
   <p>
     Ela poderá ser consultada pelo coordenador para organizar
     pagamentos. Você pode fazer isso agora ou depois no seu perfil.
@@ -72,7 +72,7 @@
   "
   class="absence-panel"
 >
-  <div class="section-title"><h2>Faltas registradas</h2></div>
+  <div class="section-title"><h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="person_off" />Faltas registradas</h2></div>
   <article *ngFor="let a of app.coordinatorAbsences">
     <b>{{ a.event }}</b> ·
     {{ a.date ? (a.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }} ·
@@ -91,7 +91,7 @@
   <div class="section-title">
     <div>
       <p class="eyebrow">AGENDA</p>
-      <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>Próximos eventos</h2>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Próximos eventos</h2>
     </div>
     <button class="text-button" (click)="app.navigate('events')">
       Ver todos →
@@ -103,12 +103,12 @@
       *ngFor="let e of upcomingEvents.slice(0, 4)"
     >
       <div class="event-head">
-        <mat-icon class="event-icon" aria-hidden="true">event</mat-icon
+        <mat-icon class="event-icon" aria-hidden="true">calendar_today</mat-icon
         ><span class="date">{{
           e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
         }}</span>
       </div>
-      <h3>{{ e.name }}</h3>
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ e.name }}</h3>
       <p>{{ e.organizer || "Banca organizadora não informada" }}</p>
       <button class="primary" (click)="app.openEvent(e)">
         Gerenciar evento
@@ -131,7 +131,7 @@
   <div class="section-title">
     <div>
       <p class="eyebrow">SEUS EVENTOS</p>
-      <h2>Minhas participações</h2>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="groups" />Minhas participações</h2>
     </div>
   </div>
   <div class="participation-list">
@@ -141,7 +141,7 @@
     >
       <div class="participation-head">
         <div>
-          <h3>{{ e.name }}</h3>
+          <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="event" />{{ e.name }}</h3>
           <span>{{
             e.date ? (e.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir"
           }}</span>
