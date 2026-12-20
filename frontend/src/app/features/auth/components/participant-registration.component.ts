@@ -1,3 +1,4 @@
+import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { Component, inject, input, output, signal } from "@angular/core";
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ErrorStateMatcher } from "@angular/material/core";
@@ -9,9 +10,9 @@ import { AuthService } from "../services/auth.service";
 
 @Component({
   selector: "app-participant-registration",
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
+  imports: [MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
   templateUrl: "./participant-registration.component.html",
-  styleUrl: "./participant-registration.component.scss",
+  styleUrl: "./registration.scss",
 })
 export class ParticipantRegistrationComponent {
   private readonly api = inject(AuthService);
@@ -33,6 +34,7 @@ export class ParticipantRegistrationComponent {
     coordinator: ["", [Validators.required, Validators.email, Validators.maxLength(254)]],
   }, { validators: group => group.get("password")?.value === group.get("confirmation")?.value
     ? null : { mismatch: true } });
+  visible = false;
   readonly confirmMatcher: ErrorStateMatcher = {
     isErrorState: control => !!control?.invalid || this.form.hasError("mismatch"),
   };

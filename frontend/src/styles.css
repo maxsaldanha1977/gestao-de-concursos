@@ -110,7 +110,7 @@ input {
   padding: 26px;
 }
 @media (min-width: 901px) {
-  .login:has(app-participant-registration) {
+  .login:has(app-coordinator-registration, app-participant-registration) {
     grid-template-columns: minmax(0, 1fr) minmax(480px, 600px);
   }
 }

@@ -1,21 +1,19 @@
-import { InputMaskDirective } from "../../../shared/input-mask.directive";
+import { MatSlideToggleModule } from "@angular/material/slide-toggle";
+import { createCoordinatorRegistrationForm } from "../models/coordinator-registration-form";
 import { Component, inject, input, output, signal } from "@angular/core";
-import { FormsModule } from "@angular/forms";
+import { ReactiveFormsModule } from "@angular/forms";
+import { ErrorStateMatcher } from "@angular/material/core";
+import { MatFormFieldModule } from "@angular/material/form-field";
+import { MatInputModule } from "@angular/material/input";
 import { firstValueFrom } from "rxjs";
+import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { AuthService } from "../services/auth.service";
 
 @Component({
   selector: "app-coordinator-registration",
-  imports: [FormsModule, InputMaskDirective],
+  imports: [MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
   templateUrl: "./coordinator-registration.component.html",
-  styles: [`
-    :host { display: block; min-width: 0; }
-    .password-field { margin-bottom: 0; }
-    .show-password { display: flex; align-items: center; }
-    .show-password input { margin: 0; }
-    .muted { line-height: 1.5; }
-    input { font-size: 1rem; }
-  `],
+  styleUrl: "./registration.scss",
 })
 export class CoordinatorRegistrationComponent {
   private readonly api = inject(AuthService);
@@ -24,34 +22,30 @@ export class CoordinatorRegistrationComponent {
   readonly busy = signal(false);
   readonly error = signal("");
   readonly confirmation = signal("");
-  name = "";
-  email = "";
-  phone = "";
-  password = "";
-  repeat = "";
+  readonly immediate: ErrorStateMatcher = { isErrorState: control => !!control?.invalid };
+  readonly form = createCoordinatorRegistrationForm();
   visible = false;
+  readonly confirmMatcher: ErrorStateMatcher = {
+    isErrorState: control => !!control?.invalid || this.form.hasError("mismatch"),
+  };
 
   ngOnInit() {
-    this.email = this.initialEmail();
+    this.form.controls.email.setValue(this.initialEmail().trim());
   }
 
   async submit() {
-    if (this.busy()) return;
+    if (!this.form.valid || this.busy()) return;
     this.error.set("");
-    if (this.name.trim().length < 2) return this.error.set("Informe seu nome completo.");
-    if (this.password !== this.repeat) return this.error.set("As senhas não coincidem.");
-    if (!this.password.trim() || new TextEncoder().encode(this.password).length > 72)
-      return this.error.set("Informe uma senha válida de até 72 bytes.");
     this.busy.set(true);
     try {
-      const result = await firstValueFrom(this.api.registerCoordinator({
-        name: this.name.trim(), email: this.email.trim(), phone: this.phone.trim(), password: this.password,
-      }));
-      this.password = this.repeat = "";
+      const { confirmation, ...data } = this.form.getRawValue();
+      const result = await firstValueFrom(this.api.registerCoordinator({ ...data, name: data.name.trim() }));
+      this.form.controls.password.reset();
+      this.form.controls.confirmation.reset();
       this.confirmation.set(result.message);
-    } catch (err: any) {
-      this.error.set(typeof err.error?.message === "string" ? err.error.message
-        : "Não foi possível enviar o cadastro. Confira os dados e tente novamente.");
+    } catch (error: any) {
+      const message = error.error?.message;
+      this.error.set(typeof message === "string" ? message : "Não foi possível enviar a solicitação. Confira os dados e tente novamente.");
     } finally {
       this.busy.set(false);
     }

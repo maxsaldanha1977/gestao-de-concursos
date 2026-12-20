@@ -28,18 +28,19 @@
       <p class="wide muted">Crie uma senha com pelo menos 8 caracteres. Se já tem conta, informe sua senha atual nos dois campos.</p>
       <mat-form-field appearance="outline" hideRequiredMarker>
         <mat-label>Senha <span aria-hidden="true">*</span></mat-label>
-        <input matInput type="password" formControlName="password" autocomplete="new-password" maxlength="72" required [errorStateMatcher]="immediate" />
+        <input matInput [type]="visible ? 'text' : 'password'" formControlName="password" autocomplete="new-password" maxlength="72" required [errorStateMatcher]="immediate" />
         @if (form.controls.password.value) {
           <mat-error>{{ form.controls.password.hasError("tooLong") ? "Use até 72 bytes." : "Use pelo menos 8 caracteres." }}</mat-error>
         }
       </mat-form-field>
       <mat-form-field appearance="outline" hideRequiredMarker>
         <mat-label>Confirme a senha <span aria-hidden="true">*</span></mat-label>
-        <input matInput type="password" formControlName="confirmation" autocomplete="new-password" maxlength="72" required [errorStateMatcher]="confirmMatcher" />
+        <input matInput [type]="visible ? 'text' : 'password'" formControlName="confirmation" autocomplete="new-password" maxlength="72" required [errorStateMatcher]="confirmMatcher" />
         @if (form.controls.confirmation.value && form.hasError("mismatch")) {
           <mat-error>As senhas não coincidem.</mat-error>
         }
       </mat-form-field>
+      <mat-slide-toggle class="wide" [checked]="visible" (change)="visible = $event.checked">Mostrar senhas</mat-slide-toggle>
       @if (!coordinatorId()) {
         <mat-form-field class="wide" appearance="outline" hideRequiredMarker>
           <mat-label>E-mail do coordenador <span aria-hidden="true">*</span></mat-label>
