@@ -241,10 +241,38 @@
             </button>
           </div>
       </div>
+      @if (app.selected.participations?.length) {
+        @let groups = attendanceGroups(app.selected.participations);
+        <mat-tab-group animationDuration="0ms" aria-label="Presença da equipe">
+          <mat-tab [label]="'Presentes (' + groups.present.length + ')'">
+            <ng-template matTabContent>
+              <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.present }" />
+              @if (!groups.present.length) {
+                <p class="muted" role="status">Nenhuma presença registrada.</p>
+              }
+            </ng-template>
+          </mat-tab>
+          <mat-tab [label]="'Ausentes (' + groups.absent.length + ')'">
+            <ng-template matTabContent>
+              <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.absent }" />
+              @if (!groups.absent.length) {
+                <p class="muted" role="status">Nenhuma falta registrada.</p>
+              }
+            </ng-template>
+          </mat-tab>
+        </mat-tab-group>
+        @if (groups.pending.length) {
+          <h4 class="pending-attendance"><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Presença não registrada ({{ groups.pending.length }})</h4>
+          <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.pending }" />
+        }
+      } @else {
+        <p class="muted">Nenhum membro da equipe neste evento.</p>
+      }
+      <ng-template #memberList let-members>
     <div class="participant-list participant-expansion-list">
       <mat-expansion-panel
         class="participant-entry"
-        *ngFor="let p of app.selected.participations"
+        *ngFor="let p of members"
         [expanded]="app.participantPanelExpanded[p.userId] || app.editingParticipantId === p.userId"
         (expandedChange)="app.participantPanelExpanded[p.userId] = $event"
       >
@@ -557,23 +585,8 @@
           </div>
         </div>
       </mat-expansion-panel>
-      <p *ngIf="!app.selected.participations?.length" class="muted">
-        Nenhum membro da equipe neste evento.
-      </p>
     </div>
+      </ng-template>
     </mat-expansion-panel>
     </div>
-    <section class="absent-section">
-      <h4><mat-icon class="title-icon" aria-hidden="true" fontIcon="person_off" />Ausências</h4>
-      <ul class="absent-list">
-        <li class="material-list-item absent-list-item" *ngFor="let p of app.dashboard?.absent">
-          <div class="absent-item-copy">
-            <strong>{{ p.participant }}</strong>
-            <small>{{ p.event }} · {{ p.date ? (p.date | date: "dd/MM/yyyy" : "+0000") : "Data a definir" }}</small>
-            <small *ngFor="let a of p.assignments">{{ a.function }} · {{ a.space }}</small>
-          </div>
-        </li>
-      </ul>
-      <p *ngIf="!app.dashboard?.absent?.length" class="muted">Nenhuma falta registrada.</p>
-    </section></mat-expansion-panel
-  >
+  </mat-expansion-panel>
