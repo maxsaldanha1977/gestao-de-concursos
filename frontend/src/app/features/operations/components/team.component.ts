@@ -961,7 +961,7 @@ export class TeamComponent {
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>Lista de assinatura - ${eventName}</title>
           <style>
-            @page { size: A4 portrait; margin: 14mm; }
+            @page { size: A4 landscape; margin: 14mm; }
             * { box-sizing: border-box; }
             body { color: #172b4d; font: 12px Arial, sans-serif; margin: 0; }
             h1 { font-size: 20px; margin: 0 0 5px; }
@@ -979,7 +979,7 @@ export class TeamComponent {
             td { height: 23mm; }
             td.signature { vertical-align: bottom; }
             td.signature::after { border-bottom: 1px solid #64748b; content: ""; display: block; margin: 0 6px 4px; }
-            @media screen { body { margin: 20px auto; max-width: 190mm; } }
+            @media screen { body { margin: 20px auto; max-width: 269mm; } }
           </style>
         </head>
         <body>
