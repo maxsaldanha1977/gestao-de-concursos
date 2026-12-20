@@ -1,0 +1,1 @@
+ALTER TABLE "Event" ADD COLUMN "mailbagsEnabled" BOOLEAN NOT NULL DEFAULT true;

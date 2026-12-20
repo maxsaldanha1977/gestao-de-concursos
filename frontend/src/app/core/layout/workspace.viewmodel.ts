@@ -154,6 +154,10 @@ export abstract class WorkspaceViewModel {
   venueContact = "";
   venueWhatsapp = "";
   paymentDate: Date | null = null;
+  eventMailbagsEnabled = true;
+  get mailbagsEnabled(): boolean {
+    return this.selected?.mailbagsEnabled !== false;
+  }
   onlineTraining = false;
   trainingLink = "";
   newItem = "";
@@ -1309,6 +1313,7 @@ export abstract class WorkspaceViewModel {
     this.venueContact = "";
     this.venueWhatsapp = "";
     this.paymentDate = null;
+    this.eventMailbagsEnabled = true;
     this.onlineTraining = false;
     this.trainingLink = "";
   }
@@ -1590,12 +1595,12 @@ export abstract class WorkspaceViewModel {
       });
   }
   loadMailbags() {
-    if (!this.selected) return;
+    if (!this.selected || !this.mailbagsEnabled) return;
     const eventId = this.selected.id;
     this.operationsApi.loadMailbags(eventId)
       .subscribe({
         next: (bags) => {
-          if (this.selected?.id === eventId) this.selected.mailbags = bags;
+          if (this.selected?.id === eventId && this.mailbagsEnabled) this.selected.mailbags = bags;
         },
         error: (e) =>
           this.showError(e, "Não foi possível carregar os malotes."),

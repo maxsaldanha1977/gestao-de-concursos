@@ -83,3 +83,12 @@ test("o modelo separa horários à meia-noite e ao meio-dia sem alterar a chave 
   morning.examEndWithoutExtraTime = "11:59";
   assert.ok(coordinationPlan({ morning }, 0)[1].phases.some(p => p.prefix === end.prefix));
 });
+
+test("desativar malotes mantém a distribuição de provas e o checklist da devolução", () => {
+  const plan = coordinationPlan({}, 0, [], false);
+  assert.doesNotMatch(JSON.stringify(plan), /malote/i);
+  const keys = steps(plan).map(step => step.key);
+  assert.ok(keys.includes("d0-am-open-0"));
+  assert.ok(keys.includes("d0-am-return-0"));
+  assert.match(JSON.stringify(coordinationPlan({}, 0)), /malote/i);
+});

@@ -162,6 +162,7 @@
         </div>
       </div>
       <div class="event-training-options">
+        <mat-slide-toggle name="mailbagsEnabled" [(ngModel)]="app.eventMailbagsEnabled">Usar malotes</mat-slide-toggle>
         <mat-slide-toggle name="onlineTraining" [(ngModel)]="app.onlineTraining">Treinamento online</mat-slide-toggle>
         <div *ngIf="app.onlineTraining" class="event-training-link">
           <label for="event-training-link">Link do treinamento</label>

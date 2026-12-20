@@ -103,7 +103,7 @@ function preparation(shift: Shift): Phase[] {
     {
       key: "receipt", title: "Registrar o recebimento dos malotes", time: "Na entrega",
       tasks: [
-        "Iniciar a operação em Malotes. Informar o total recebido e fotografar separadamente a etiqueta e o lacre de cada sacola. Conservar os volumes fechados até a abertura oficial.",
+        "Iniciar o evento no cabeçalho. Em Malotes, informar o total recebido e fotografar separadamente a etiqueta e o lacre de cada sacola. Conservar os volumes fechados até a abertura oficial.",
       ],
     },
   ];
@@ -209,7 +209,7 @@ export function dayPrefix(day: CoordinationDay, index: number) {
   return "d" + (day.date?.slice(0, 10) || String(index)) + "-";
 }
 
-export function coordinationPlan(day: CoordinationDay, dayIndex: number, saved: CoordinationPhase[] = []) {
+export function coordinationPlan(day: CoordinationDay, dayIndex: number, saved: CoordinationPhase[] = [], mailbagsEnabled = true) {
   const morning = day.morning ?? {};
   const afternoon = day.afternoon ?? {};
   const hasShift = (shift: Shift) => Object.values(shift).some(Boolean);
@@ -223,9 +223,18 @@ export function coordinationPlan(day: CoordinationDay, dayIndex: number, saved: 
     key: "return", title: "Entregar os volumes e finalizar a operação", time: "Ao final do dia",
     tasks: [
       "Conferir o checklist da caixa administrativa, recolher os materiais e equipamentos, separar as baterias conforme o manual e lacrar a caixa.",
-      "Entregar malotes e caixa à logística da FGV. Informar o total de volumes externos em Malotes e fotografar a etiqueta e o lacre de cada envio. Finalizar a operação após todos os envios.",
+      "Entregar malotes e caixa à logística da FGV. Informar o total de volumes externos em Malotes e fotografar a etiqueta e o lacre de cada envio. Encerrar o evento no cabeçalho após todos os envios.",
     ],
   }] });
+  if (!mailbagsEnabled) {
+    for (const group of groups) {
+      group.phases = group.phases.filter(phase => phase.key !== "receipt" && phase.key !== "pack");
+      for (const phase of group.phases) {
+        if (phase.key === "open") phase.title = "Distribuir as provas";
+        if (phase.key === "return") phase.tasks.pop();
+      }
+    }
+  }
   const dayId = dayPrefix(day, dayIndex);
   const phases = groups.flatMap(group => group.phases.map((phase, index) => {
     const prefix = `${dayId}${group.name === "Tarde" ? "pm" : "am"}-${phase.key}-`;

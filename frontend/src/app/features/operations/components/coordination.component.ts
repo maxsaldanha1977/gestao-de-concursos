@@ -28,6 +28,12 @@ export class CoordinationComponent {
   readonly items = input.required<CoordinationItem[]>();
   readonly date = input<string | null>();
   readonly schedule = input<(CoordinationDay & { additionalDays?: CoordinationDay[] }) | null>();
+  readonly mailbagsEnabled = input(true);
+
+  actionAvailable(action: string) {
+    return this.mailbagsEnabled() || !["mailbags", "receipt", "dispatch"].includes(action);
+  }
+
   readonly selectedDay = signal(0);
   readonly days = computed(() => [
     { ...this.schedule(), date: this.date() || undefined }, ...(this.schedule()?.additionalDays ?? []),
@@ -40,11 +46,11 @@ export class CoordinationComponent {
   actionDetails(action: StepAction) {
     return stepActions[action];
   }
-  readonly templates = computed(() => this.days().map((day, index) => coordinationPlan(day, index, this.phases())));
+  readonly templates = computed(() => this.days().map((day, index) => coordinationPlan(day, index, this.phases(), this.mailbagsEnabled())));
   readonly template = computed(() => this.templates()[this.selectedDay()] ?? this.templates()[0]);
   readonly previewPlan = computed(() => {
     const index = this.days()[this.selectedDay()] ? this.selectedDay() : 0;
-    return coordinationPlan(this.days()[index], index);
+    return coordinationPlan(this.days()[index], index, [], this.mailbagsEnabled());
   });
   readonly plan = computed(() => executionPlan(this.template(), this.items()));
   readonly steps = computed(() => this.plan().flatMap(group => group.phases.flatMap(phase => phase.steps)));
@@ -131,6 +137,7 @@ export class CoordinationComponent {
       {
         name: "action", label: "Ação vinculada (opcional)", type: "select", value: item?.action ?? "none",
         options: Object.entries(stepActions)
+          .filter(([value]) => this.actionAvailable(value) || item?.action === value)
           .filter(([value]) => value !== "notices" || this.canSendNotices || item?.action === "notices")
           .map(([value, action]) => ({ value, label: action.label, hint: action.rule && "Conclusão automática: " + action.rule })),
       },

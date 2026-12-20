@@ -187,6 +187,7 @@ export class EventsComponent {
       venueContact: this.app.venueContact || undefined,
       venueWhatsapp: this.app.phoneDigits(this.app.venueWhatsapp) || undefined,
       paymentDate: BrazilianDateAdapter.toApi(this.app.paymentDate),
+      mailbagsEnabled: this.app.eventMailbagsEnabled,
       onlineTraining: this.app.onlineTraining,
       trainingLink: this.app.trainingLink || undefined,
     };
@@ -228,6 +229,7 @@ export class EventsComponent {
     this.app.venueContact = event.venueContact || "";
     this.app.venueWhatsapp = event.venueWhatsapp || "";
     this.app.paymentDate = BrazilianDateAdapter.fromApi(event.paymentDate);
+    this.app.eventMailbagsEnabled = event.mailbagsEnabled !== false;
     this.app.onlineTraining = !!event.onlineTraining;
     this.app.trainingLink = event.trainingLink || "";
     this.app.showCreate = true;

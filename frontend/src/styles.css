@@ -2046,11 +2046,6 @@ mat-list.function-catalog-list {
 .absent-item-copy small {
   color: var(--color-text-muted);
 }
-.mailbag-finish-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 0 0;
-}
 @media (max-width: 600px) {
   .material-list-item {
     gap: 8px;

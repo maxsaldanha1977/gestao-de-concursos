@@ -34,3 +34,11 @@ export function mailbagStage(bags: Mailbag[], stage: MailbagStage) {
     : [];
   return { stage, entries, total, complete, available };
 }
+
+type StageProgress = ReturnType<typeof mailbagStage>;
+
+export function mailbagActionLabel(receipt: StageProgress, dispatch: StageProgress) {
+  if (!receipt.complete) return receipt.total ? "Registrar recebimento" : "Iniciar recebimento";
+  if (dispatch.complete || !dispatch.available.length) return null;
+  return dispatch.total ? "Registrar envio" : "Iniciar envio";
+}

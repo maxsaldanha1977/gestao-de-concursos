@@ -134,3 +134,18 @@ test("o roteiro distingue público do aviso, envio parcial e operação sem volu
   event.operationStatus = "ENCERRADO";
   for (const action of ["mailbags", "receipt", "dispatch"]) expect(actionResults(event)[action].done).toBe(true);
 });
+
+test("evento sem malotes bloqueia reinício e permite encerrar sem volumes", async () => {
+  const { EventsService } = require("../dist/services/events.service");
+  const event = { mailbagsEnabled: false, operationStatus: "EM_ANDAMENTO", mailbags: [] };
+  const tx = { $queryRaw: jest.fn(), event: {
+    findUniqueOrThrow: jest.fn().mockResolvedValue(event), update: jest.fn(),
+  } };
+  const service = new EventsService({ $transaction: fn => fn(tx) }, { scoped: async () => event });
+  await expect(service.restartMailbags({}, "A", "ABERTURA", [])).rejects.toThrow("desativado");
+  await service.closeEvent({}, "A");
+  expect(tx.event.update).toHaveBeenCalledTimes(1);
+  event.mailbags.push({ checks: [{ stage: "ABERTURA" }] });
+  await expect(service.closeEvent({}, "A")).rejects.toThrow("Reative");
+  expect(tx.event.update).toHaveBeenCalledTimes(1);
+});

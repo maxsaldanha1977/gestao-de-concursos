@@ -189,6 +189,7 @@ model Event {
   paymentDate        DateTime?
   venueContact       String?
   venueWhatsapp      String?
+  mailbagsEnabled    Boolean          @default(true)
   onlineTraining     Boolean          @default(false)
   trainingLink       String?
   operationStatus    String           @default("NAO_INICIADO")

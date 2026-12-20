@@ -238,3 +238,28 @@ test("coordenador confirma a senha atual e recebe uma sessão renovada ao altera
     update.mockRestore();
   }
 });
+
+test("o coordenador define o uso de malotes separadamente por evento", async () => {
+  const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
+  const send = (path, method, mailbagsEnabled) => fetch(origin + "/api/v1/events" + path, {
+    method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Prova", mailbagsEnabled }),
+  });
+  const jobs = jest.spyOn(db.coordinatorFunction, "findMany").mockResolvedValue([{ active: false }]);
+  const create = jest.spyOn(db.event, "create").mockImplementation(async ({ data }) => data);
+  const find = jest.spyOn(db.event, "findFirst").mockResolvedValue({ id: "B" });
+  const update = jest.spyOn(db.event, "update").mockImplementation(async ({ data }) => data);
+  try {
+    const created = await send("", "POST", false);
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ mailbagsEnabled: false });
+    expect((await send("/B", "PUT", "false")).status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+    expect((await send("/B", "PUT", true)).status).toBe(200);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "B" }, data: expect.objectContaining({ mailbagsEnabled: true }),
+    });
+  } finally {
+    for (const spy of [jobs, create, find, update]) spy.mockRestore();
+  }
+});

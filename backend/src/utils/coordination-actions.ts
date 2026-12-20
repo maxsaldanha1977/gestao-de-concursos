@@ -44,14 +44,14 @@ export function actionResults(event: EventData) {
   const materials = event.checklist.length;
   const checked = event.checklist.filter(item => item.checked).length;
   const notice = event.lastNoticeResult as { sent: number; total: number; type: string; all?: boolean } | null;
-  const noBags = bags === 0 && event.operationStatus === "ENCERRADO";
+  const noBags = event.mailbagsEnabled === false || (bags === 0 && event.operationStatus === "ENCERRADO");
   const audience = notice?.all ? "toda a equipe" : "seleção";
   return {
     none: { done: false, text: "" },
     participants: { done: needed > 0 && filled === needed, text: `${filled} de ${needed} vagas preenchidas nos ambientes.` },
     structure: { done: rooms.length > 0, text: `Salas de aplicação cadastradas: ${rooms.length}.` },
     counts: { done: rooms.length > 0 && registered === rooms.length, text: `${registered} de ${rooms.length} salas com quantitativo registrado.` },
-    mailbags: { done: event.operationStatus === "ENCERRADO", text: !bags ? "Sem malotes registrados." : `Malotes recebidos: ${received}. Envios registrados: ${dispatched}.` },
+    mailbags: event.mailbagsEnabled === false ? { done: true, text: "Não se aplica." } : { done: event.operationStatus === "ENCERRADO", text: !bags ? "Sem malotes registrados." : `Malotes recebidos: ${received}. Envios registrados: ${dispatched}.` },
     receipt: { done: noBags || receipt.complete, text: noBags ? "Não se aplica." : `${received} de ${receipt.total} malotes com recebimento registrado.` },
     dispatch: { done: noBags || dispatch.complete, text: noBags ? "Não se aplica." : !dispatched ? "Envio ainda não iniciado." : `${dispatched} de ${dispatch.total} malotes com envio registrado.` },
     checklist: { done: materials > 0 && checked === materials, text: `${checked} de ${materials} materiais conferidos.` },

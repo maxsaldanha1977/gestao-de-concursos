@@ -2,7 +2,7 @@ import { MailbagPhotoComponent } from "./mailbag-photo.component";
 import { Component, viewChildren, inject, signal, viewChild } from "@angular/core";
 import { FormControl, ReactiveFormsModule, Validators } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
-import { MatCheckboxModule } from "@angular/material/checkbox";
+import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { ErrorStateMatcher } from "@angular/material/core";
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from "@angular/material/dialog";
 import { MatFormFieldModule } from "@angular/material/form-field";
@@ -13,9 +13,7 @@ import { OperationsService } from "../services/operations.service";
 
 interface MailbagDialogData {
   eventId: string;
-  bagId?: string;
-  receivedCode?: string;
-  openingStatus?: string;
+  bags?: { id: string; labelId: string; openingStatus?: string }[];
   total: number;
   max: number;
   used: string[];
@@ -23,7 +21,7 @@ interface MailbagDialogData {
 
 @Component({
   selector: "app-mailbag-dialog",
-  imports: [MailbagPhotoComponent,ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule,
+  imports: [MailbagPhotoComponent, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule, MatDialogModule,
     MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: "./mailbag-dialog.component.html",
   styleUrl: "./mailbag-dialog.component.scss",
@@ -37,6 +35,9 @@ export class MailbagDialogComponent {
     Validators.required, Validators.min(1), Validators.max(this.data.max),
     control => Number.isInteger(control.value) ? null : { integer: true },
   ]);
+  readonly bagId = new FormControl(this.data.bags?.length === 1 ? this.data.bags[0].id : "", {
+    nonNullable: true, validators: this.data.bags ? Validators.required : [],
+  });
   readonly code = new FormControl("", { nonNullable: true, validators: Validators.required });
   readonly status = new FormControl("", { nonNullable: true, validators: Validators.required });
   readonly observation = new FormControl("", { nonNullable: true });
@@ -49,9 +50,11 @@ export class MailbagDialogComponent {
   readonly error = signal("");
   codes: string[] = [];
 
+  private readonly receivedBag = viewChild<MatSelect>("receivedBag");
   private readonly sealState = viewChild<MatSelect>("sealState");
 
   constructor() {
+    this.bagId.valueChanges.subscribe(() => this.updateObservation());
     this.status.valueChanges.subscribe(() => this.updateObservation());
     if (this.data.total) this.continue();
   }
@@ -64,11 +67,15 @@ export class MailbagDialogComponent {
     this.codes = Array.from({ length: total }, (_, i) => `${pad(i + 1)}/${pad(total)}`)
       .filter(code => !used.has(code));
     this.code.setValue(this.codes[0]);
-    if (!this.data.total) requestAnimationFrame(() => this.sealState()?.focus());
+    if (!this.data.total) requestAnimationFrame(() => {
+      if (this.bagId.invalid) this.receivedBag()?.focus();
+      else this.sealState()?.focus();
+    });
   }
 
   get mismatch() {
-    return !!this.data.openingStatus && !!this.status.value && this.status.value !== this.data.openingStatus;
+    const openingStatus = this.data.bags?.find(bag => bag.id === this.bagId.value)?.openingStatus;
+    return !!openingStatus && !!this.status.value && this.status.value !== openingStatus;
   }
 
   private updateObservation() {
@@ -83,7 +90,7 @@ export class MailbagDialogComponent {
   }
 
   get invalid() {
-    return this.code.invalid || this.status.invalid || this.observation.invalid ||
+    return this.count.invalid || this.bagId.invalid || this.code.invalid || this.status.invalid || this.observation.invalid ||
       this.confirmed.invalid || this.readingPhoto || this.photos.some(photo => photo.data.invalid);
   }
 
@@ -97,7 +104,8 @@ export class MailbagDialogComponent {
       const draft = { labelId: this.code.value, sealStatus: this.status.value,
         observation: this.observation.value.trim(), occurrence: this.occurrence.value.trim(),
         photoData, sealPhotoData, visualConfirmed: this.confirmed.value };
-      const { eventId, bagId } = this.data;
+      const { eventId } = this.data;
+      const bagId = this.bagId.value;
       await firstValueFrom(bagId ? this.api.saveClosingCheck(eventId, bagId, draft)
         : this.api.registerOpeningBag(eventId, draft));
       this.dialog.close(draft.labelId);

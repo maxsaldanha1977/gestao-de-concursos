@@ -75,7 +75,7 @@
           (change)="$event.source.checked = step.checked; toggle(step)">
           {{ step.description }}
         </mat-slide-toggle>
-        @if (step.action && step.action !== "none") {
+        @if (step.action && step.action !== "none" && actionAvailable(step.action)) {
           <div class="days">
             <button class="secondary-action" type="button" (click)="runAction.emit(step.action)"
               [disabled]="saving || (step.action === 'notices' && !canSendNotices)">
@@ -96,7 +96,7 @@
           <button mat-icon-button class="danger-icon" type="button" aria-label="Excluir passo" matTooltip="Excluir passo"
             [disabled]="saving" (click)="remove(step)"><mat-icon>delete</mat-icon></button>
         </div>
-        @if (step.showResult && step.action !== "none") {
+        @if (step.showResult && step.action !== "none" && actionAvailable(step.action)) {
           <div class="step-result">
             <strong>{{ step.result }}</strong>
             @if (step.action === "counts") {

@@ -4,6 +4,19 @@
   display: contents;
 }
 
+.mailbag-action {
+  min-height: 44px;
+  height: auto;
+  padding-block: 8px;
+}
+.mailbag-action:not(:disabled) {
+  color: var(--color-action);
+}
+.mailbag-action mat-icon {
+  flex-shrink: 0;
+  color: inherit;
+}
+
 .mailbag-restarts {
   display: flex;
   justify-content: flex-end;
@@ -39,18 +52,36 @@
 .stage-toolbar strong { margin-inline-end: auto; }
 .stage-actions { justify-content: flex-end; }
 .stage-record {
+  color-scheme: light;
+  background-color: #fff;
+  color: var(--color-text);
   margin: 8px 2px;
   border: 1px solid var(--color-divider);
   box-shadow: none;
   overflow-wrap: anywhere;
+
+  &[data-seal="INTEGRO"] { --seal-background: rgb(34 197 94 / 60%); }
+  &[data-seal="VIOLADO"] { --seal-background: rgb(255 0 0 / 60%); }
+  &[data-seal="AUSENTE"] { --seal-background: rgb(255 230 0 / 60%); }
+
+  .mat-expansion-panel-header {
+    background-color: var(--seal-background, transparent);
+    --mat-expansion-header-hover-state-layer-color: var(--seal-background);
+    --mat-expansion-header-focus-state-layer-color: var(--seal-background);
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+    height: auto;
+    min-height: 56px;
+    padding-block: 10px;
+  }
+  mat-panel-title, mat-panel-description { color: var(--color-text); }
+  mat-panel-title {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  small { font-weight: 700; }
+  mat-panel-description { justify-content: flex-end; margin-right: 16px; }
 }
-.stage-record mat-expansion-panel-header {
-  height: auto;
-  min-height: 56px;
-  padding-block: 10px;
-}
-.stage-record mat-panel-title { flex: 0 0 auto; }
-.stage-record mat-panel-description { justify-content: flex-end; margin-right: 16px; }
 .stage-photos img { width: calc(50% - 6px); }
 @media (max-width: 600px) {
   .stage-toolbar > *, .stage-photos img { width: 100%; }
@@ -60,4 +91,26 @@
 }
 @media (min-width: 601px) {
   .mobile-origin { display: none; }
+}
+
+.event-heading, .event-caption {
+  display: flex;
+  flex-wrap: wrap;
+
+  gap: 12px;
+}
+.event-heading h2 { overflow-wrap: anywhere; }
+.event-caption .eyebrow { margin: 0; }
+.event-caption { align-items: center; margin-bottom: 6px; }
+.event-status {
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+}
+.event-status.active-event {
+  background: var(--color-selected);
+  color: var(--color-focus);
 }

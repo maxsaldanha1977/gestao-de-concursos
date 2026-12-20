@@ -1,4 +1,6 @@
 import {
+  IsBoolean,
+  ValidateIf,
   IsOptional,
   IsString,
   Matches,
@@ -56,6 +58,9 @@ export class EventDto {
   @IsOptional() @IsString() venueContact?: string;
   @IsOptional() @IsString() venueWhatsapp?: string;
   @IsOptional() @IsString() trainingLink?: string;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  mailbagsEnabled?: boolean;
   @IsOptional() onlineTraining?: boolean;
   @IsOptional() paymentDate?: string;
   @IsOptional()

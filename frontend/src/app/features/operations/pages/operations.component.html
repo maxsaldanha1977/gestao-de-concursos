@@ -2,12 +2,39 @@
   class="detail"
   *ngIf="app.selected"
 >
-  <div class="section-title">
+  @let receipt = mailbagStage(app.selected.mailbags || [], 'ABERTURA');
+  @let dispatch = mailbagStage(app.selected.mailbags || [], 'FECHAMENTO');
+  @let actionLabel = mailbagActionLabel(receipt, dispatch);
+  @let status = app.selected.operationStatus;
+  @let pending = app.mailbagsEnabled && receipt.total > 0 && (!receipt.complete || !dispatch.complete);
+  <div class="section-title event-heading">
     <div>
-      <p class="eyebrow">VISÃO DO EVENTO</p>
+      <div class="event-caption">
+        <p class="eyebrow">VISÃO DO EVENTO</p>
+        @if (status) {
+          <span class="event-status" role="status" [class.active-event]="status === 'EM_ANDAMENTO'">
+            {{ status === 'EM_ANDAMENTO' ? 'Em andamento' : status === 'ENCERRADO' ? 'Encerrado' : 'Não iniciado' }}
+          </span>
+        }
+      </div>
       <h2><mat-icon class="event-heading-icon" aria-hidden="true">event</mat-icon>{{ app.selected.name }}</h2>
     </div>
     <div>
+      @if (app.canManageSelectedEvent) {
+        @switch (status) {
+          @case ('NAO_INICIADO') {
+            <button type="button" class="primary" [disabled]="changingStatus" (click)="startEventOperation()">Iniciar evento</button>
+          }
+          @case ('EM_ANDAMENTO') {
+            <button type="button" class="secondary-action" (click)="finishEventOperation()"
+              [disabled]="changingStatus || pending || (app.mailbagsEnabled && !app.selected.mailbags)"
+              [attr.aria-describedby]="pending ? 'pending-mailbags' : null">Encerrar evento</button>
+          }
+          @case ('ENCERRADO') {
+            <button type="button" class="secondary-action" [disabled]="changingStatus" (click)="reopenEventOperation()">Reabrir evento</button>
+          }
+        }
+      }
       <button class="secondary-action" (click)="printScale()">
         Exportar escala / PDF
       </button>
@@ -16,6 +43,9 @@
       </button>
     </div>
   </div>
+  @if (app.canManageSelectedEvent && status === 'EM_ANDAMENTO' && pending) {
+    <p id="pending-mailbags" class="muted">Conclua o recebimento e o envio dos malotes para encerrar o evento.</p>
+  }
   <div class="stats">
     <article>
       <span class="stats-label"
@@ -161,7 +191,7 @@
       <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
     </mat-expansion-panel-header>
     <ng-template matExpansionPanelContent>
-      <app-coordination (runAction)="runStepAction($event)" [eventId]="app.selected.id"
+      <app-coordination [mailbagsEnabled]="app.mailbagsEnabled" (runAction)="runStepAction($event)" [eventId]="app.selected.id"
         [phases]="app.selected.coordinationPhases || []"
         [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
     </ng-template>
@@ -176,51 +206,20 @@
     id="crud-mailbags"
     [expanded]="app.expandedPanels.mailbags"
     (expandedChange)="app.expandedPanels.mailbags = $event"
-    *ngIf="app.canManageSelectedEvent"
+    *ngIf="app.canManageSelectedEvent && app.mailbagsEnabled"
     >
-    @let receipt = mailbagStage(app.selected.mailbags || [], 'ABERTURA');
-    @let dispatch = mailbagStage(app.selected.mailbags || [], 'FECHAMENTO');
     <div ngProjectAs="mat-expansion-panel-header" class="record-header">
       <mat-expansion-panel-header>
         <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">markunread_mailbox</mat-icon>Malotes</mat-panel-title>
-        <mat-panel-description>{{
-              app.selected.operationStatus === "EM_ANDAMENTO"
-                ? "Em andamento"
-                : app.selected.operationStatus === "ENCERRADO"
-                  ? "Encerrado"
-                  : "Não iniciado"
-            }}</mat-panel-description>
       </mat-expansion-panel-header>
       <div class="record-actions" role="group" aria-label="Ações dos malotes">
-        <button
-          mat-icon-button
-          class="action-icon-button add-icon-action"
-          type="button"
-          *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'"
-          [disabled]="receipt.complete || !app.selected.mailbags"
-          aria-label="Registrar recebimento de malote"
-          matTooltip="Registrar recebimento de malote"
-          matTooltipPosition="above"
-          (click)="openMailbagPopup()"
-        >
-          <mat-icon>move_to_inbox</mat-icon>
-        </button>
-        <button
-          class="primary"
-          type="button"
-          *ngIf="app.selected.operationStatus === 'NAO_INICIADO'"
-          (click)="startEventOperation()"
-        >
-          Iniciar evento
-        </button>
-        <button
-          class="secondary-action"
-          type="button"
-          *ngIf="app.selected.operationStatus === 'ENCERRADO'"
-          (click)="reopenEventOperation()"
-        >
-          Reabrir operação (voltar ao status inicial)
-        </button>
+        @if (status === 'EM_ANDAMENTO' && actionLabel) {
+          <button mat-stroked-button type="button" class="mailbag-action"
+            [disabled]="!app.selected.mailbags || restarting" (click)="openMailbagPopup(receipt.complete)">
+            <mat-icon aria-hidden="true">markunread_mailbox</mat-icon>
+            <span>{{ actionLabel }}</span>
+          </button>
+        }
       </div>
     </div>
     <div class="mailbag-restarts">
@@ -249,20 +248,6 @@
           <div class="stage-toolbar">
             <strong>{{ receiving ? 'Recebimentos' : 'Envios' }} · {{ group.entries.length }}{{ group.total ? ' de ' + group.total : '' }}</strong>
             @if (app.selected.operationStatus === 'EM_ANDAMENTO') {
-              @if (receiving && !receipt.complete) {
-                <button mat-flat-button type="button" [disabled]="!app.selected.mailbags || restarting" (click)="openMailbagPopup()">
-                  <mat-icon>move_to_inbox</mat-icon>Registrar recebimento
-                </button>
-              } @else if (!receiving && receipt.complete && !dispatch.complete) {
-                <button mat-flat-button type="button" [matMenuTriggerFor]="volumes" [disabled]="restarting">
-                  <mat-icon>outbox</mat-icon>Registrar envio
-                </button>
-                <mat-menu #volumes="matMenu">
-                  @for (available of dispatch.available; track available.id) {
-                    <button mat-menu-item (click)="openMailbagPopup(available)">Sacola {{ available.labelId }}</button>
-                  }
-                </mat-menu>
-              }
               <button mat-stroked-button type="button" (click)="restartMailbags(group.stage)"
                 [disabled]="restarting || !group.total || (receiving && !!dispatch.total)">
                 <mat-icon>restart_alt</mat-icon>Reiniciar {{ receiving ? 'recebimento' : 'envio' }}
@@ -270,7 +255,9 @@
             }
           </div>
           @if (app.selected.operationStatus === 'EM_ANDAMENTO') {
-            @if (receiving && dispatch.total) {
+            @if (receipt.complete && actionLabel && !dispatch.total) {
+              <p class="muted">Recebimento concluído. Selecione Iniciar envio para informar quantas sacolas externas serão devolvidas.</p>
+            } @else if (receiving && dispatch.total) {
               <p class="muted">Para reiniciar o recebimento, reinicie primeiro o envio na aba Envio.</p>
             } @else if (!receiving && !receipt.complete) {
               <p class="muted">Conclua o recebimento para registrar os envios.</p>
@@ -281,9 +268,17 @@
           @for (entry of group.entries; track entry.check.id) {
             @let bag = entry.bag;
             @let c = entry.check;
-            <mat-expansion-panel class="stage-record">
+            @let seal = app.editingMailbagCheckId === c.id ? app.mailbagCheckDraft.sealStatus : c.sealStatus;
+            <mat-expansion-panel class="stage-record" [attr.data-seal]="seal">
               <mat-expansion-panel-header>
-                <mat-panel-title>Sacola {{ entry.code }}</mat-panel-title>
+                <mat-panel-title>
+                  Sacola {{ entry.code }}
+                  @switch (seal) {
+                    @case ('INTEGRO') { <small>Lacre íntegro</small> }
+                    @case ('VIOLADO') { <small>Lacre violado</small> }
+                    @case ('AUSENTE') { <small>Lacre ausente</small> }
+                  }
+                </mat-panel-title>
                 <mat-panel-description>
                   @if (!receiving) { Recebida como {{ bag.labelId }} · }
                   {{ c.createdAt | date: "dd/MM/yyyy HH:mm" }}
@@ -341,12 +336,7 @@
         </mat-tab>
       }
     </mat-tab-group>
-    <mat-card-actions align="end" class="mailbag-finish-actions" *ngIf="app.selected.operationStatus === 'EM_ANDAMENTO'">
-      <button class="secondary-action" type="button" [disabled]="!app.selected.mailbags || (receipt.total > 0 && !dispatch.complete)" (click)="finishEventOperation()">
-        Finalizar operação após os envios
-      </button>
-    </mat-card-actions></mat-expansion-panel
-  >
+  </mat-expansion-panel>
   </div>
 </section>
 <section

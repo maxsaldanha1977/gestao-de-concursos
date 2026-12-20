@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mailbagStage } from "../src/app/features/operations/models/mailbag-stage.ts";
+import { mailbagActionLabel, mailbagStage } from "../src/app/features/operations/models/mailbag-stage.ts";
 
 const bag = (labelId, sent) => ({
   id: labelId, labelId, checks: [
@@ -31,4 +31,18 @@ test("envio em andamento oferece apenas sacolas disponíveis e separa as correç
   assert.equal(dispatch.entries[0].previous[0].id, "anterior");
   assert.deepEqual(mailbagStage(bags, "ABERTURA").entries[0].previous, []);
   assert.equal(mailbagStage([bags[1]], "FECHAMENTO").entries.length, 0);
+});
+
+test("inicia o envio após o último recebimento e termina com menos sacolas externas", () => {
+  const bags = [];
+  const action = () => mailbagActionLabel(mailbagStage(bags, "ABERTURA"), mailbagStage(bags, "FECHAMENTO"));
+  assert.equal(action(), "Iniciar recebimento");
+  bags.push(bag("001/003"), bag("002/003"));
+  assert.equal(action(), "Registrar recebimento");
+  bags.push(bag("003/003"));
+  assert.equal(action(), "Iniciar envio");
+  bags[2] = bag("003/003", "001/002");
+  assert.equal(action(), "Registrar envio");
+  bags[0] = bag("001/003", "002/002");
+  assert.equal(action(), null);
 });

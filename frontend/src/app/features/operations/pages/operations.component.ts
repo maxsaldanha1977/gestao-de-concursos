@@ -1,7 +1,6 @@
 import { scaleRows } from "../models/scale-rows";
 import { MatTabsModule } from "@angular/material/tabs";
-import { MatMenuModule } from "@angular/material/menu";
-import { mailbagStage } from "../models/mailbag-stage";
+import { mailbagActionLabel, mailbagStage } from "../models/mailbag-stage";
 import { MailbagPhotoComponent } from "../components/mailbag-photo.component";
 import { MatDialog } from "@angular/material/dialog";
 import { MailbagDialogComponent } from "../components/mailbag-dialog.component";
@@ -15,7 +14,6 @@ import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
-import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
@@ -32,9 +30,7 @@ import { StructureComponent } from "../components/structure.component";
     FormsModule,
     MatButtonModule,
     MatTabsModule,
-    MatMenuModule,
     MatIconModule,
-    MatCardModule,
     MatTooltipModule,
     MatExpansionModule,
     MatSlideToggleModule,
@@ -150,10 +146,17 @@ export class OperationsComponent implements AfterViewInit {
     return (bag.checks || []).find((check: any) => check.stage === stage);
   }
 
+  changingStatus = false;
+
   startEventOperation() {
-    this.operationsApi.startEventOperation(this.app.selected.id, {})
+    const id = this.app.selected.id;
+    if (this.changingStatus) return;
+    this.changingStatus = true;
+    this.operationsApi.startEventOperation(id, {})
+      .pipe(finalize(() => this.changingStatus = false))
       .subscribe({
         next: (r) => {
+          if (this.app.selected?.id !== id) return;
           Object.assign(this.app.selected, r);
           this.app.refreshSelectedEvent();
           this.app.successAlert("Evento iniciado", "A operação foi aberta.");
@@ -245,27 +248,37 @@ export class OperationsComponent implements AfterViewInit {
 
   mailbagTab = 0;
   readonly mailbagStage = mailbagStage;
+  readonly mailbagActionLabel = mailbagActionLabel;
 
   private readonly dialog = inject(MatDialog);
 
-  openMailbagPopup(bag?: { id: string; labelId: string }) {
-    const eventId = this.app.selected.id;
-    const stage = mailbagStage(this.app.selected.mailbags || [], bag ? "FECHAMENTO" : "ABERTURA");
-    if (stage.complete) return;
+  openMailbagPopup(sending = false) {
+    const { id: eventId, mailbags, operationStatus } = this.app.selected;
+    if (!mailbags || this.restarting || operationStatus !== "EM_ANDAMENTO" || !this.app.mailbagsEnabled) return;
+    const receipt = mailbagStage(mailbags, "ABERTURA");
+    const stage = sending ? mailbagStage(mailbags, "FECHAMENTO") : receipt;
+    if (stage.complete || (sending && (!receipt.complete || !stage.available.length))) return;
+    if (sending) {
+      this.app.expandedPanels.mailbags = true;
+      this.mailbagTab = 1;
+    }
     const ref = this.dialog.open(MailbagDialogComponent, {
       width: "680px", maxWidth: "calc(100vw - 24px)", maxHeight: "calc(100dvh - 24px)",
       data: {
-        eventId, bagId: bag?.id, receivedCode: bag?.labelId,
-        openingStatus: bag ? this.getMailbagCheck(bag, "ABERTURA")?.sealStatus : undefined,
-        total: stage.total, max: bag ? this.app.selected.mailbags.length : 999,
+        eventId,
+        bags: sending ? stage.available.map(bag => ({
+          id: bag.id, labelId: bag.labelId,
+          openingStatus: this.getMailbagCheck(bag, "ABERTURA")?.sealStatus,
+        })) : undefined,
+        total: stage.total, max: sending ? receipt.total : 999,
         used: stage.entries.map(entry => entry.code),
       },
     });
     ref.afterClosed().subscribe(code => {
       if (!code || this.app.selected?.id !== eventId) return;
-      this.mailbagTab = bag ? 1 : 0;
+      this.mailbagTab = sending ? 1 : 0;
       this.app.refreshSelectedEvent();
-      this.app.successAlert(bag ? "Envio registrado" : "Recebimento registrado", `Sacola ${code} registrada.`);
+      this.app.successAlert(sending ? "Envio registrado" : "Recebimento registrado", `Sacola ${code} registrada.`);
     });
   }
 
@@ -328,14 +341,19 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   finishEventOperation() {
-    this.operationsApi.finishEventOperation(this.app.selected.id, {})
+    const id = this.app.selected.id;
+    if (this.changingStatus) return;
+    this.changingStatus = true;
+    this.operationsApi.finishEventOperation(id, {})
+      .pipe(finalize(() => this.changingStatus = false))
       .subscribe({
         next: (r) => {
+          if (this.app.selected?.id !== id) return;
           Object.assign(this.app.selected, r);
           this.app.refreshSelectedEvent();
           this.app.successAlert(
             "Evento encerrado",
-            "Conferências de malotes concluídas.",
+            "Operação finalizada.",
           );
         },
         error: (e) => this.app.showError(e, "Não foi possível encerrar o evento."),
@@ -343,26 +361,30 @@ export class OperationsComponent implements AfterViewInit {
   }
 
   async reopenEventOperation() {
+    const id = this.app.selected.id;
     const confirmation = await Swal.fire({
       icon: "warning",
-      title: "Reabrir operação?",
-      text: "O evento voltará para Não iniciado. Os malotes e as conferências serão preservados.",
+      title: "Reabrir evento?",
+      text: "O evento voltará para Não iniciado. Os registros serão preservados.",
       showCancelButton: true,
-      confirmButtonText: "Reabrir operação",
+      confirmButtonText: "Reabrir evento",
       cancelButtonText: "Cancelar",
     });
-    if (!confirmation.isConfirmed) return;
-    this.operationsApi.reopenEventOperation(this.app.selected.id, {})
+    if (!confirmation.isConfirmed || this.app.selected?.id !== id || this.changingStatus) return;
+    this.changingStatus = true;
+    this.operationsApi.reopenEventOperation(id, {})
+      .pipe(finalize(() => this.changingStatus = false))
       .subscribe({
         next: (event) => {
+          if (this.app.selected?.id !== id) return;
           Object.assign(this.app.selected, event);
           this.app.refreshSelectedEvent();
           this.app.successAlert(
-            "Operação reaberta",
+            "Evento reaberto",
             "O status voltou para Não iniciado e o histórico foi preservado.",
           );
         },
-        error: (e) => this.app.showError(e, "Não foi possível reabrir a operação."),
+        error: (e) => this.app.showError(e, "Não foi possível reabrir o evento."),
       });
   }
 

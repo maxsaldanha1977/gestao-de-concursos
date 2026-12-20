@@ -137,6 +137,7 @@ export async function lockOperation(tx: Prisma.TransactionClient, id: string) {
   return tx.event.findUniqueOrThrow({
     where: { id },
     select: {
+      mailbagsEnabled: true,
       operationStatus: true,
       mailbags: { where: { checks: { some: { archivedAt: null } } }, select: { id: true, checks: { where: { archivedAt: null }, select: {
         id: true, stage: true, volumeCode: true, sealStatus: true,

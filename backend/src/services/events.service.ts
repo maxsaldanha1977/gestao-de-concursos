@@ -1491,8 +1491,13 @@ export class EventsService {
     return eventsRepository.updateEventForReopenEvent(this.db, id);
   }
 
+  private requireMailbags(event: { mailbagsEnabled: boolean }) {
+    if (event.mailbagsEnabled === false)
+      throw new ConflictException("O uso de malotes está desativado neste evento.");
+  }
+
   async getMailbags(actor: SessionUser, id: string, archived = false) {
-    await this.api.scoped(actor, id);
+    this.requireMailbags(await this.api.scoped(actor, id));
     const bags = await mailbagsRepository.listMailbagForGetMailbags(this.db, id, archived);
     const ids = new Set(bags.flatMap(bag => bag.checks.map(check => check.userId)));
     const authors = await mailbagsRepository.listCheckAuthors(this.db, ids);
@@ -1508,6 +1513,7 @@ export class EventsService {
       throw new BadRequestException("Etapa de malotes inválida.");
     return this.db.$transaction(async tx => {
       const event = await mailbagsRepository.lockOperation(tx, id);
+      this.requireMailbags(event);
       if (event.operationStatus !== "EM_ANDAMENTO")
         throw new BadRequestException("A operação precisa estar em andamento.");
       const checks = event.mailbags.flatMap(bag => bag.checks);
@@ -1567,7 +1573,7 @@ export class EventsService {
     const reason = String(b.correctionReason || "").trim();
     if (!reason) throw new BadRequestException("Informe a justificativa da correção.");
     return this.db.$transaction(async tx => {
-      await mailbagsRepository.lockEvent(tx, id);
+      this.requireMailbags(await mailbagsRepository.lockOperation(tx, id));
       const latest = await mailbagsRepository.lockLatestCheck(tx, bag, check);
       if (latest?.id !== check.id) throw new ConflictException("Conferência já corrigida. Atualize o malote.");
       return mailbagsRepository.updateMailbagCheckForUpdateMailbagCheck(
@@ -1592,6 +1598,7 @@ export class EventsService {
     validateEvidence(b.photoData, b.sealPhotoData, b.visualConfirmed);
     return this.db.$transaction(async tx => {
       const event = await mailbagsRepository.lockOperation(tx, id);
+      this.requireMailbags(event);
       if (event.operationStatus !== "EM_ANDAMENTO")
         throw new BadRequestException("O evento não está em andamento");
       validateVolume(event.mailbags, bagId ? "FECHAMENTO" : "ABERTURA", b.labelId);
@@ -1618,7 +1625,9 @@ export class EventsService {
         throw new BadRequestException("O evento não está em andamento");
       const bags = event.mailbags;
       if (bags.length && (!progress(bags, "ABERTURA").complete || !progress(bags, "FECHAMENTO").complete))
-        throw new BadRequestException("Conclua o recebimento e o envio de todas as sacolas informadas.");
+        throw new BadRequestException(event.mailbagsEnabled === false
+          ? "Reative o uso de malotes na edição do evento e conclua as conferências pendentes."
+          : "Conclua o recebimento e o envio de todas as sacolas informadas.");
       return eventsRepository.updateEventForCloseEvent(tx, id);
     });
   }
