@@ -20,7 +20,7 @@
 }
 .signup-link { overflow-wrap: anywhere; color: var(--color-action); }
 .profile-form-section { min-width: 0; container-type: inline-size; }
-.profile-fields { display: grid; gap: 8px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.profile-fields { display: grid; align-items: start; gap: 8px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .profile-fields mat-form-field { min-width: 0; }
 .profile-fields input.mat-mdc-input-element { border: 0; padding: 0; margin: 0; }
 .profile-fields span[aria-hidden] { color: var(--color-danger); font-weight: 700; }
