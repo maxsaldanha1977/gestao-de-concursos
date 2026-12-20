@@ -1,7 +1,15 @@
+import type { SpaceType } from "@prisma/client";
 import type { SessionUser } from "../models/session.model";
 import * as dashboardRepository from "../repositories/dashboard.repository";
 import { Db } from "../repositories/database.repository";
 import { Injectable, ForbiddenException } from "@nestjs/common";
+
+const spaceLabels: Record<SpaceType, string> = {
+  SALA: "Sala",
+  CORREDOR: "Corredor",
+  BANHEIRO: "Banheiro",
+  SALA_COORDENACAO: "Sala de coordenação",
+};
 
 @Injectable()
 export class DashboardService {
@@ -10,15 +18,15 @@ export class DashboardService {
   async absences(actor: SessionUser) {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
     const rows = await dashboardRepository.listParticipationForAbsences(this.db, actor.sub);
-    return rows.map((p: any) => ({
+    return rows.map((p) => ({
       eventId: p.event.id,
       event: p.event.name,
       date: p.event.date,
       participant: p.user.name,
-      assignments: p.assignments.map((a: any) => ({
+      assignments: p.assignments.map((a) => ({
         function: a.function.name,
         arrivalTime: a.arrivalTime,
-        space: `${a.space.floor.venue.name} · ${a.space.floor.building?.name || "Prédio A"} · ${a.space.floor.name} · ${a.space.sector?.name || "Área geral"} · ${a.space.name}`,
+        space: `${a.space.floor.venue.name} · ${a.space.floor.building?.name || "Prédio A"} · ${a.space.floor.name} · ${spaceLabels[a.space.type]} - ${a.space.name}`,
       })),
     }));
   }

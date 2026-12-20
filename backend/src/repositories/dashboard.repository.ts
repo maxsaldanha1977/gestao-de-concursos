@@ -11,7 +11,6 @@ export function listParticipationForAbsences(db: Prisma.TransactionClient, actor
           function: true,
           space: {
             include: {
-              sector: true,
               floor: { include: { venue: true, building: true } },
             },
           },
