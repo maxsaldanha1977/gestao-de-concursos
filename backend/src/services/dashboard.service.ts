@@ -40,7 +40,7 @@ export class DashboardService {
         id: p.eventId,
         name: p.event.name,
         date: p.event.date,
-        attendance: p.attendance,
+        attendance: p.attendance === "FALTOU" ? "FALTOU" : "PRESENTE",
         assignments: p.assignments.map((a) => ({
           function: a.function.name,
           arrivalTime: a.arrivalTime,
@@ -61,7 +61,7 @@ export class DashboardService {
       });
     return {
       realizados: ps.filter(
-        (p) => p.event.date && day(p.event.date)! < today && p.attendance === "PRESENTE",
+        (p) => p.event.date && day(p.event.date)! < today && p.attendance !== "FALTOU",
       ).length,
       futuros: ps.filter((p) => p.event.date && day(p.event.date)! > today).length,
       faltas: ps.filter(

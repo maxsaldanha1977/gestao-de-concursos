@@ -148,15 +148,8 @@
         </div>
         <b
           class="attendance-status"
-          [class.good]="e.attendance === 'PRESENTE'"
-          >{{
-            e.attendance === "PRESENTE"
-              ? "Presente"
-              : e.attendance === "FALTOU"
-                ? "Faltou"
-                : "Não registrado"
-          }}</b
-        >
+          [class.good]="e.attendance !== 'FALTOU'"
+          >{{ e.attendance === "FALTOU" ? "Ausente" : "Presente" }}</b>
       </div>
       <div
         class="participation-assignment"

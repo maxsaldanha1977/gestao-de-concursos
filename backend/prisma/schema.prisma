@@ -381,7 +381,7 @@ model Participation {
   id                  String          @id @default(uuid())
   eventId             String
   userId              String
-  attendance          Attendance      @default(NAO_REGISTRADO)
+  attendance          Attendance      @default(PRESENTE)
   attendanceUpdatedAt DateTime?
   attendanceUpdatedBy String?
   rsvpAttemptedAt      DateTime?

@@ -1,3 +1,4 @@
+import { rsvpCalendar } from "../config/reminders.config";
 import { progress, validateVolume, validateEvidence } from "../utils/mailbag-volumes";
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
@@ -122,7 +123,7 @@ export class EventsService {
             id: p.id,
             eventId: p.eventId,
             userId: p.userId,
-            attendance: p.attendance,
+            attendance: p.attendance === "FALTOU" ? "FALTOU" : "PRESENTE",
             user: { id: p.user.id, name: p.user.name },
             assignments: p.assignments.map((a) => ({
               id: a.id,
@@ -177,6 +178,7 @@ export class EventsService {
           const { paymentReceipt, ...participation } = p;
           return {
             ...participation,
+            attendance: p.attendance === "FALTOU" ? "FALTOU" : "PRESENTE",
             paymentSnapshot: isCoordinator ? p.paymentSnapshot : undefined,
             paymentReceipt: isCoordinator ? paymentReceipt : null,
             user: isCoordinator ? p.user : { id: p.user.id, name: p.user.name },
@@ -1308,14 +1310,19 @@ export class EventsService {
   }
 
   async presence(actor: SessionUser, id: string, b: any) {
-    await this.api.scoped(actor, id);
+    const event = await this.api.scoped(actor, id);
     if (
       actor.role !== "COORDENADOR" &&
       !(await teamRepository.findEventAssistantForPresence(this.db, id, actor.sub))
     )
       throw new ForbiddenException();
-    if (!["PRESENTE", "FALTOU", "NAO_REGISTRADO"].includes(b.attendance))
+    if (!["PRESENTE", "FALTOU"].includes(b?.attendance))
       throw new BadRequestException("Status inválido");
+    if (b.attendance === "FALTOU") {
+      const today = rsvpCalendar.format(new Date());
+      if (!scheduledEventDays(event).some(({ date }) => date.toISOString().slice(0, 10) === today))
+        throw new BadRequestException("A ausência só pode ser confirmada no dia do evento.");
+    }
     return teamRepository.updateParticipationForPresence(this.db, id, b, actor.sub);
   }
 

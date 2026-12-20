@@ -1681,23 +1681,6 @@ mat-list.function-catalog-list {
   text-align: left;
   white-space: nowrap;
 }
-.attendance-reset {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.attendance-reset:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
 .participant-status select {
   border: 1px solid var(--color-border);
   border-radius: 8px;

@@ -1,0 +1,1 @@
+ALTER TABLE "Participation" ALTER COLUMN "attendance" SET DEFAULT 'PRESENTE';

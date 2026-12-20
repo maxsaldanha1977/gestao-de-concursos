@@ -15,14 +15,6 @@
   .allocation-label { flex-direction: column; gap: 2px; font-size: 0.8125rem; }
 }
 
-.pending-attendance {
-  margin: 16px 0 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-divider);
-  font-size: small;
-  font-weight: 600;
-}
-
 .participant-expansion-list {
   container: members / inline-size;
   grid-template-columns: minmax(0, 1fr);
@@ -60,7 +52,7 @@
   font-size: 12px;
 }
 .member-tools .attendance-toggle-label { min-width: 0; white-space: normal; }
-.member-tools .attendance-reset { width: 44px; height: 44px; }
+.member-tools .attendance-toggle-button:disabled { cursor: not-allowed; }
 
 @container members (max-width: 740px) {
   .record-header.member-header:has(> .member-tools) { padding-inline-end: 0; }

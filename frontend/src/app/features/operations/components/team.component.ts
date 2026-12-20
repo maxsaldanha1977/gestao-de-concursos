@@ -18,7 +18,7 @@ import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
-import { attendanceGroups } from "../models/attendance-groups";
+import { attendanceGroups, isAttendanceDay } from "../models/attendance-groups";
 import { allocationTabs } from "../models/allocation-tabs";
 import { MatTabsModule } from "@angular/material/tabs";
 import { MatExpansionModule } from "@angular/material/expansion";
@@ -1003,7 +1003,11 @@ export class TeamComponent {
     }, 250);
   }
 
-  changeAttendance(participant: any, attendance: string) {
+  get canConfirmAbsence() {
+    return isAttendanceDay(this.app.selected);
+  }
+
+  private changeAttendance(participant: any, attendance: "PRESENTE" | "FALTOU") {
     this.operationsApi.changeAttendance(this.app.selected.id, { userId: participant.userId, attendance })
       .subscribe({
         next: (r) => {
@@ -1019,10 +1023,22 @@ export class TeamComponent {
       });
   }
 
-  toggleAttendance(participant: any) {
-    this.changeAttendance(
-      participant,
-      participant.attendance === "PRESENTE" ? "FALTOU" : "PRESENTE",
-    );
+  async toggleAttendance(participant: any) {
+    if (participant.attendance === "FALTOU") {
+      this.changeAttendance(participant, "PRESENTE");
+      return;
+    }
+    if (!this.canConfirmAbsence) return;
+    const eventId = this.app.selected.id;
+    const result = await Swal.fire({
+      title: "Confirmar ausência?",
+      text: `Marcar ${participant.user?.name || "este membro"} como ausente em ${this.app.selected.name}?`,
+      showCancelButton: true,
+      confirmButtonText: "Confirmar ausência",
+      cancelButtonText: "Cancelar",
+      focusCancel: true,
+    });
+    if (result.isConfirmed && this.app.selected?.id === eventId && this.canConfirmAbsence)
+      this.changeAttendance(participant, "FALTOU");
   }
 }

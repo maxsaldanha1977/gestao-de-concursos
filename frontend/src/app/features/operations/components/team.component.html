@@ -286,12 +286,15 @@
       </div>
       @if (app.selected.participations?.length) {
         @let groups = attendanceGroups(app.selected.participations);
+        @if (!canConfirmAbsence) {
+          <p class="muted">A ausência só pode ser confirmada no dia do evento (horário de Brasília).</p>
+        }
         <mat-tab-group animationDuration="0ms" aria-label="Presença da equipe">
           <mat-tab [label]="'Presentes (' + groups.present.length + ')'">
             <ng-template matTabContent>
               <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.present }" />
               @if (!groups.present.length) {
-                <p class="muted" role="status">Nenhuma presença registrada.</p>
+                <p class="muted" role="status">Nenhum membro presente.</p>
               }
             </ng-template>
           </mat-tab>
@@ -299,15 +302,11 @@
             <ng-template matTabContent>
               <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.absent }" />
               @if (!groups.absent.length) {
-                <p class="muted" role="status">Nenhuma falta registrada.</p>
+                <p class="muted" role="status">Nenhum membro ausente.</p>
               }
             </ng-template>
           </mat-tab>
         </mat-tab-group>
-        @if (groups.pending.length) {
-          <h4 class="pending-attendance"><mat-icon class="title-icon" aria-hidden="true" fontIcon="schedule" />Presença não registrada ({{ groups.pending.length }})</h4>
-          <ng-container *ngTemplateOutlet="memberList; context: { $implicit: groups.pending }" />
-        }
       } @else {
         <p class="muted">Nenhum membro da equipe neste evento.</p>
       }
@@ -336,33 +335,18 @@
               <button
                 type="button"
                 class="attendance-toggle-button"
-                [class.is-on]="p.attendance === 'PRESENTE'"
+                [class.is-on]="p.attendance !== 'FALTOU'"
                 [class.is-absent]="p.attendance === 'FALTOU'"
+                [disabled]="p.attendance !== 'FALTOU' && !canConfirmAbsence"
                 role="switch"
-                [attr.aria-checked]="p.attendance === 'PRESENTE'"
+                [attr.aria-checked]="p.attendance !== 'FALTOU'"
                 [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"
                 (click)="toggleAttendance(p)"
               >
                 <span class="attendance-toggle-track" aria-hidden="true">
                   <span></span>
                 </span>
-                <span class="attendance-toggle-label">{{
-                  p.attendance === "PRESENTE"
-                    ? "Presente"
-                    : p.attendance === "FALTOU"
-                      ? "Faltou"
-                      : "Não registrada"
-                }}</span>
-              </button>
-              <button
-                class="attendance-reset"
-                type="button"
-                *ngIf="p.attendance && p.attendance !== 'NAO_REGISTRADO'"
-                [attr.aria-label]="'Limpar presença de ' + (p.user?.name || 'membro da equipe')"
-                matTooltip="Limpar registro de presença"
-                (click)="changeAttendance(p, 'NAO_REGISTRADO')"
-              >
-                <mat-icon aria-hidden="true">restart_alt</mat-icon>
+                <span class="attendance-toggle-label">{{ p.attendance === "FALTOU" ? "Ausente" : "Presente" }}</span>
               </button>
             </div>
             <div class="member-actions" role="group" aria-label="Ações do membro da equipe"

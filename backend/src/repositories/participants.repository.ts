@@ -1,3 +1,4 @@
+import { rsvpCalendar } from "../config/reminders.config";
 import { Prisma, $Enums } from "@prisma/client";
 import { contestHistorySelect } from "../models/contest-history.model";
 
@@ -42,7 +43,7 @@ export function listUserForDirectory(db: Prisma.TransactionClient, coordinatorId
         select: { participations: { where: { event: { coordinatorId } } } },
       },
       participations: {
-        where: { attendance: "PRESENTE" },
+        where: { attendance: { not: "FALTOU" }, event: { date: { lte: new Date(rsvpCalendar.format(new Date())) } } },
         select: { event: { select: { coordinatorId: true, ...contestHistorySelect } } },
         orderBy: { event: { date: "desc" } },
       },

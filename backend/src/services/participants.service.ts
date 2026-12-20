@@ -1,3 +1,4 @@
+import { rsvpCalendar } from "../config/reminders.config";
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import type { SessionUser } from "../models/session.model";
@@ -26,10 +27,12 @@ export class ParticipantsService {
       this.db,
       actor.sub,
     );
+    const today = rsvpCalendar.format(new Date());
     return roster.map(({ participant: { participations, ...participant } }) => ({
       ...participant,
       hasEventWithCoordinator: participations.length > 0,
-      workedWithCoordinator: participations.some(({ attendance }) => attendance === "PRESENTE"),
+      workedWithCoordinator: participations.some(({ attendance, event }) =>
+        attendance !== "FALTOU" && !!event.date && event.date.toISOString().slice(0, 10) <= today),
       participations: participations.map(({ attendance, ...participation }) => participation),
     }));
   }
