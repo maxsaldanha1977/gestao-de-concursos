@@ -27,6 +27,18 @@
   container: members / inline-size;
   grid-template-columns: minmax(0, 1fr);
 }
+.team-participant-list-panel .member-header > .team-participant-header.mat-expansion-panel-header {
+  height: auto;
+  min-height: 64px;
+  padding-block: 10px;
+}
+.team-participant-list-panel .action-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
 .member-header .member-tools {
   gap: 8px 16px;
   padding: 8px 12px;
@@ -43,12 +55,12 @@
   gap: 6px;
 }
 .member-tools .attendance-toggle-button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 8px;
   font-size: 12px;
 }
 .member-tools .attendance-toggle-label { min-width: 0; white-space: normal; }
-.member-tools .attendance-reset { width: 40px; height: 40px; }
+.member-tools .attendance-reset { width: 44px; height: 44px; }
 
 @container members (max-width: 740px) {
   .record-header.member-header:has(> .member-tools) { padding-inline-end: 0; }
@@ -68,9 +80,18 @@
   .member-header .member-tools { justify-content: center; }
   .member-actions { margin-inline-start: 0; justify-content: center; }
   .member-tools .attendance-control { justify-content: center; }
-  .team-participant-header .participant-panel-title { flex-wrap: wrap; }
-  .team-participant-header .participant-panel-title > span:first-of-type { flex: 1 1 100px; }
-  .team-participant-header .team-rsvp-status { max-inline-size: 100%; }
+  .team-participant-header .participant-panel-title {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    row-gap: 4px;
+  }
+  .team-participant-header .team-rsvp-status {
+    grid-column: 2;
+    max-inline-size: 100%;
+    margin-inline-start: 0;
+    text-align: start;
+  }
 }
 @container members (max-width: 280px) {
   .member-header .member-tools { padding-inline: 4px; }
