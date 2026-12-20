@@ -76,3 +76,16 @@
   .member-header .member-tools { padding-inline: 4px; }
   .member-actions { gap: 4px; }
 }
+
+.coordination-team {
+  container: coordination / inline-size;
+  section + section { margin-top: 18px; }
+  h4 { margin: 0 0 10px; font-size: small; font-weight: 600; }
+  .muted { margin: 0; font-size: small; }
+  .assistant-card-header .secondary-action { min-width: 0; max-width: 100%; margin: 0; white-space: normal; }
+}
+@container coordination (max-width: 520px) {
+  .coordination-team .assistant-card-header { align-items: stretch; flex-direction: column; }
+  .coordination-team .record-actions { margin: 0; align-items: stretch; flex-direction: column; }
+  .coordination-team .assistant-card-header .secondary-action { width: 100%; height: auto; min-height: 40px; }
+}
