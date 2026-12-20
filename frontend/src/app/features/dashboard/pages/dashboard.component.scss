@@ -10,3 +10,19 @@
 .dashboard-event > .primary {
   margin-top: auto;
 }
+
+.absence-panel {
+  padding: clamp(12px, 2vw, 18px);
+
+  .section-title {
+    margin: 0 0 12px;
+  }
+
+  h2 {
+    margin: 0;
+  }
+
+  article:last-child {
+    padding-bottom: 0;
+  }
+}
