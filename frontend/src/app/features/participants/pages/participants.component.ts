@@ -1,11 +1,17 @@
-import { rawValue } from "../../../shared/input-mask";
+import { createRosterForm, pixLabels } from "../models/roster-form";
+import { MatFormFieldModule } from "@angular/material/form-field";
+import { MatInputModule } from "@angular/material/input";
+import { MatSelectModule } from "@angular/material/select";
+import { ErrorStateMatcher } from "@angular/material/core";
+import { finalize } from "rxjs";
+import { formatValue, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import Swal from "sweetalert2";
 import { ParticipantsService } from "../services/participants.service";
 import { Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
-import { FormsModule } from "@angular/forms";
+import { FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
@@ -20,7 +26,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   imports: [
     InputMaskDirective,
     CommonModule,
-    FormsModule,
+    FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatButtonModule,
     MatIconModule,
     MatCardModule,
@@ -140,36 +146,38 @@ export class ParticipantsComponent {
     );
   }
 
+  readonly rosterForm = createRosterForm();
+  readonly immediate: ErrorStateMatcher = { isErrorState: control => !!control?.invalid };
+  readonly pixLabels = pixLabels;
+  readonly formatValue = formatValue;
+  editingId: string | null = null;
+  saving = false;
+
   editRosterParticipant(participant: any) {
+    if (this.saving) return;
     this.app.rosterPanelExpanded[participant.id] = true;
-    this.app.editingRosterParticipantId = participant.id;
-    this.app.editingRosterParticipantName = participant.name || "";
-    this.app.editingRosterParticipantCpf = participant.cpf || "";
-    this.app.editingRosterParticipantEmail = participant.email || "";
-    this.app.editingRosterParticipantPhone = participant.phone || "";
-    this.app.editingRosterParticipantPixKey = participant.pixKey || "";
-    this.app.editingRosterParticipantPixKeyType = participant.pixKeyType || "";
+    this.editingId = participant.id;
+    this.rosterForm.reset({
+      name: participant.name || "", cpf: participant.cpf || "", email: participant.email || "",
+      phone: rawValue(participant.phone || "", "PHONE"),
+      pixKeyType: participant.pixKeyType || "", pixKey: participant.pixKey || "",
+    });
   }
 
   cancelEditRosterParticipant() {
-    this.app.editingRosterParticipantId = null;
-    this.app.editingRosterParticipantName = "";
-    this.app.editingRosterParticipantCpf = "";
-    this.app.editingRosterParticipantEmail = "";
-    this.app.editingRosterParticipantPhone = "";
-    this.app.editingRosterParticipantPixKey = "";
-    this.app.editingRosterParticipantPixKeyType = "";
+    this.editingId = null;
+    this.rosterForm.reset();
   }
 
   saveRosterParticipant(participant: any) {
+    if (!this.rosterForm.valid || this.saving || this.editingId !== participant.id) return;
+    const data = this.rosterForm.getRawValue();
+    this.saving = true;
     this.participantsApi.saveRosterParticipant(participant.id, {
-          name: this.app.editingRosterParticipantName.trim(),
-          email: this.app.editingRosterParticipantEmail.trim(),
-          cpf: this.app.cpfDigits(this.app.editingRosterParticipantCpf),
-          phone: rawValue(this.app.editingRosterParticipantPhone || "", "PHONE"),
-          pixKey: rawValue(this.app.editingRosterParticipantPixKey.trim(), this.app.editingRosterParticipantPixKeyType),
-          pixKeyType: this.app.editingRosterParticipantPixKeyType,
-        })
+      ...data, name: data.name.trim(), email: data.email.trim(),
+      pixKey: rawValue(data.pixKey.trim(), data.pixKeyType),
+    })
+      .pipe(finalize(() => this.saving = false))
       .subscribe({
         next: (updated) => {
           this.app.participantRoster = this.app.participantRoster

@@ -1,3 +1,21 @@
 :host {
   display: contents;
 }
+
+.roster-participant-entry { container-type: inline-size; }
+.roster-participant-entry .roster-section-title {
+  font-size: small;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.participant-body section h3 { margin: 0 0 10px; }
+.roster-edit { padding-block: 12px; }
+.roster-edit fieldset { min-width: 0; border: 0; margin: 0; padding: 0 0 12px; }
+.roster-edit legend { padding: 0; margin-bottom: 16px; }
+.roster-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.roster-fields mat-form-field { min-width: 0; }
+.roster-fields input.mat-mdc-input-element { margin: 0; padding: 0; border: 0; }
+.required { color: var(--color-danger); }
+@container (max-width: 620px) {
+  .roster-fields, .participant-info-grid { grid-template-columns: minmax(0, 1fr); }
+}

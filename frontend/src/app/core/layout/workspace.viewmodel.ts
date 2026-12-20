@@ -69,13 +69,6 @@ export abstract class WorkspaceViewModel {
   newCoordinatorFunctionName = "";
   newCoordinatorFunctionSpaceType = "SALA";
   rosterPanelExpanded: Record<string, boolean> = {};
-  editingRosterParticipantId: string | null = null;
-  editingRosterParticipantName = "";
-  editingRosterParticipantCpf = "";
-  editingRosterParticipantEmail = "";
-  editingRosterParticipantPhone = "";
-  editingRosterParticipantPixKey = "";
-  editingRosterParticipantPixKeyType = "";
   paymentSaving: Record<string, boolean> = {};
   rpaTemplate: RpaTemplateConfig = { ...DEFAULT_RPA_TEMPLATE };
   rpaTemplateLoading = false;

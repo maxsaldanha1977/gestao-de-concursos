@@ -3845,7 +3845,7 @@ canvas {
   overflow-wrap: anywhere;
 }
 
-.shell button:not(:where(.login-links button)):not(.side-nav button):not(.event):not(.save-action):not(.cancel-action) {
+.shell button:not(:where(.login-links button)):not(.recovery-action):not(.side-nav button):not(.event):not(.save-action):not(.cancel-action) {
   border: 1px solid var(--color-divider) !important;
   border-radius: 9px !important;
   background: transparent !important;

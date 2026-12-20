@@ -125,7 +125,7 @@
     <mat-expansion-panel
       class="participant-entry roster-participant-entry"
       *ngFor="let participant of filteredParticipantRoster"
-      [expanded]="app.rosterPanelExpanded[participant.id] || app.editingRosterParticipantId === participant.id"
+      [expanded]="app.rosterPanelExpanded[participant.id] || editingId === participant.id"
       (expandedChange)="app.rosterPanelExpanded[participant.id] = $event"
     >
       <div ngProjectAs="mat-expansion-panel-header" class="record-header">
@@ -144,7 +144,7 @@
               type="button"
               class="action-icon-button edit-icon-action"
               [attr.aria-label]="'Editar ' + participant.name"
-              matTooltip="Editar cadastro"
+              matTooltip="Editar cadastro" [disabled]="saving"
               (click)="editRosterParticipant(participant)"
             >
               <mat-icon>edit</mat-icon>
@@ -161,88 +161,99 @@
             </button>
           </div>
       </div>
-      <form
-        class="participant-edit-form"
-        *ngIf="app.editingRosterParticipantId === participant.id"
-        (ngSubmit)="saveRosterParticipant(participant)"
-      >
-        <label
-          >Nome<input
-            name="edit-roster-participant-name-{{ participant.id }}"
-            [(ngModel)]="app.editingRosterParticipantName"
-            required
-        /></label>
-        <label
-          >CPF<input
-            name="edit-roster-participant-cpf-{{ participant.id }}"
-            type="text"
-            inputmode="numeric"
-            maxlength="14"
-            placeholder="000.000.000-00"
-            appMask="CPF" [(ngModel)]="app.editingRosterParticipantCpf"
-        /></label>
-        <label
-          >E-mail<input
-            name="edit-roster-participant-email-{{ participant.id }}"
-            type="email"
-            [(ngModel)]="app.editingRosterParticipantEmail"
-            required
-        /></label>
-        <label
-          >WhatsApp<input
-            [readonly]="!!participant.phone" title="O titular pode alterar o WhatsApp em Meu perfil." name="edit-roster-participant-phone-{{ participant.id }}"
-            type="tel" appMask="PHONE"
-            [(ngModel)]="app.editingRosterParticipantPhone"
-        /></label>
-        <label
-          >Tipo de chave Pix<select
-            name="edit-roster-participant-pix-type-{{ participant.id }}"
-            [(ngModel)]="app.editingRosterParticipantPixKeyType"
-          >
-            <option value="">Sem chave Pix</option>
-            <option value="CPF">CPF</option>
-            <option value="CNPJ">CNPJ</option>
-            <option value="EMAIL">E-mail</option>
-            <option value="TELEFONE">Telefone</option>
-            <option value="ALEATORIA">Aleatória</option>
-          </select></label
-        >
-        <label
-          >Chave Pix<input
-            name="edit-roster-participant-pix-key-{{ participant.id }}"
-            [appMask]="app.editingRosterParticipantPixKeyType" [(ngModel)]="app.editingRosterParticipantPixKey"
-        /></label>
+      <form class="roster-edit" *ngIf="editingId === participant.id"
+        [formGroup]="rosterForm" (ngSubmit)="saveRosterParticipant(participant)">
+        <fieldset [disabled]="saving">
+          <legend class="roster-section-title">Dados pessoais</legend>
+          <div class="roster-fields">
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Nome <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput formControlName="name" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>CPF</mat-label>
+              <input matInput formControlName="cpf" appMask="CPF" [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>E-mail <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput formControlName="email" type="email" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+          </div>
+        </fieldset>
+        <fieldset [disabled]="saving">
+          <legend class="roster-section-title">Contato</legend>
+          <div class="roster-fields">
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>WhatsApp</mat-label>
+              <input matInput formControlName="phone" type="tel" appMask="PHONE" [readonly]="!!participant.phone" [errorStateMatcher]="immediate" />
+              @if (participant.phone) { <mat-hint>O titular pode alterar o WhatsApp em Meu perfil.</mat-hint> }
+            </mat-form-field>
+          </div>
+        </fieldset>
+        <fieldset [disabled]="saving">
+          <legend class="roster-section-title">Dados de pagamento</legend>
+          <div class="roster-fields">
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Tipo de chave Pix</mat-label>
+              <mat-select formControlName="pixKeyType" [errorStateMatcher]="immediate">
+                <mat-option value="">Sem chave Pix</mat-option>
+                @for (type of pixLabels | keyvalue; track type.key) {
+                  <mat-option [value]="type.key">{{ type.value }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Chave Pix @if (rosterForm.controls.pixKey.enabled) { <span class="required" aria-hidden="true">*</span> }</mat-label>
+              <input matInput formControlName="pixKey" [appMask]="rosterForm.controls.pixKeyType.value" [required]="rosterForm.controls.pixKey.enabled" [errorStateMatcher]="immediate" />
+              <mat-error>Confira a chave e o tipo selecionado.</mat-error>
+            </mat-form-field>
+          </div>
+        </fieldset>
         <mat-card-actions class="participant-edit-actions" align="end">
-          <button
-            class="quiet cancel-action"
-            type="button"
-            (click)="cancelEditRosterParticipant()"
-          >
-            Cancelar
-          </button>
-          <button class="primary save-action" type="submit">Salvar</button>
+          <button class="quiet cancel-action" type="button" [disabled]="saving" (click)="cancelEditRosterParticipant()">Cancelar</button>
+          <button class="primary save-action" type="submit" [disabled]="!rosterForm.valid || saving">{{ saving ? "Salvando…" : "Salvar" }}</button>
         </mat-card-actions>
       </form>
-      <div class="participant-body" *ngIf="app.editingRosterParticipantId !== participant.id">
-        <h3>Dados de cadastro</h3>
-        <div class="participant-info-grid">
-          <div class="participant-info-item">
-            <span><mat-icon aria-hidden="true">badge</mat-icon>CPF</span>
-            <strong>{{ participant.cpf ? app.formatBrazilianCpf(participant.cpf) : "Não informado" }}</strong>
+      <div class="participant-body" *ngIf="editingId !== participant.id">
+        <section>
+          <h3 class="roster-section-title">Dados pessoais</h3>
+          <div class="participant-info-grid">
+            <div class="participant-info-item">
+              <span><mat-icon aria-hidden="true">person</mat-icon>Nome</span>
+              <strong>{{ participant.name }}</strong>
+            </div>
+            <div class="participant-info-item">
+              <span><mat-icon aria-hidden="true">badge</mat-icon>CPF</span>
+              <strong>{{ participant.cpf ? app.formatBrazilianCpf(participant.cpf) : "Não informado" }}</strong>
+            </div>
+            <div class="participant-info-item">
+              <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
+              <strong>{{ participant.email || "Não informado" }}</strong>
+            </div>
           </div>
-          <div class="participant-info-item">
-            <span><mat-icon aria-hidden="true">mail</mat-icon>E-mail</span>
-            <strong>{{ participant.email || "Não informado" }}</strong>
+        </section>
+        <section>
+          <h3 class="roster-section-title">Contato</h3>
+          <div class="participant-info-grid">
+            <div class="participant-info-item">
+              <span><app-whatsapp-icon />WhatsApp</span>
+              <strong>{{ participant.phone ? app.formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
+            </div>
           </div>
-          <div class="participant-info-item">
-            <span><app-whatsapp-icon />WhatsApp</span>
-            <strong>{{ participant.phone ? app.formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
+        </section>
+        <section>
+          <h3 class="roster-section-title">Dados de pagamento</h3>
+          <div class="participant-info-grid">
+            <div class="participant-info-item">
+              <span><mat-icon aria-hidden="true">category</mat-icon>Tipo de chave Pix</span>
+              <strong>{{ pixLabels[participant.pixKeyType] || "Não informado" }}</strong>
+            </div>
+            <div class="participant-info-item">
+              <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
+              <strong>{{ participant.pixKey ? formatValue(participant.pixKey, participant.pixKeyType) : "Não informada" }}</strong>
+            </div>
           </div>
-          <div class="participant-info-item">
-            <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
-            <strong>{{ app.participantPixDisplay(participant) }}</strong>
-          </div>
-        </div>
+        </section>
         <h3>Concursos</h3>
         <ul class="participant-list participant-event-list">
           <li class="participant-event-row" *ngFor="let participation of participant.participations">
