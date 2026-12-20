@@ -87,40 +87,62 @@
           </div>
         </li>
       </ul>
-      <mat-expansion-panel class="event-panel"
-        ><mat-expansion-panel-header
-          ><mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação</mat-panel-title
-          ><mat-panel-description
-            >{{ app.dashboardSpaces.length }} espaços</mat-panel-description
-          ></mat-expansion-panel-header
-        >
-        <div class="space-list">
-          <p *ngIf="app.loadingDashboard" role="status" class="loading-status">
-    <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
-    Carregando dimensionamento…
-  </p>
-          <div class="material-list-item space-list-item" *ngFor="let s of app.dashboardSpaces">
-            <div class="space-item-copy">
-              <div class="space-title-row">
-                <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ app.spaceTypeLabel(s.type) }})</span></strong>
-                <div class="space-item-summary">
-                  <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
-                  <b [class.good]="s.status === 'COMPLETE'">
-                    {{ spaceAllocationStatusLabel(s.status) }}
-                  </b>
-                </div>
-              </div>
-              <span class="space-assignee-row" *ngFor="let p of app.participantsAtSpace(s)">
-                <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + app.formatBrazilianTime(p.arrivalTime) : "" }}<ng-container *ngIf="p.additionalTime && p.additionalPayAmount > 0"> · Tempo adicional (+{{ p.additionalPayAmount | currency: "BRL" }})</ng-container></small>
-                <button mat-button type="button" *ngIf="app.user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="app.unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="app.unassignOnPointerDown($event, p)" (click)="app.unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ app.unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
-              </span>
-            </div>
-          </div>
-          <p *ngIf="!app.loadingDashboard && !app.dashboardLoadError && !app.dashboardSpaces.length">
-            Cadastre os espaços para visualizar a alocação da equipe.
+      @let spaces = app.dashboardSpaces;
+      <mat-expansion-panel class="event-panel allocation-panel">
+        <mat-expansion-panel-header>
+          <mat-panel-title class="event-panel-title">
+            <mat-icon aria-hidden="true">meeting_room</mat-icon>Alocação
+          </mat-panel-title>
+          <mat-panel-description>{{ spaces.length }} {{ spaces.length === 1 ? "ambiente" : "ambientes" }}</mat-panel-description>
+        </mat-expansion-panel-header>
+        @if (app.loadingDashboard) {
+          <p role="status" class="loading-status">
+            <mat-spinner diameter="20" aria-hidden="true"></mat-spinner>
+            Carregando dimensionamento…
           </p>
-        </div></mat-expansion-panel
-      >
+        } @else if (spaces.length) {
+          <mat-tab-group animationDuration="0ms" aria-label="Ambientes por situação da alocação">
+            @for (tab of allocationTabs(spaces); track tab.status) {
+              <mat-tab [aria-label]="tab.label + ' (' + tab.spaces.length + ')'">
+                <ng-template mat-tab-label>
+                  <span class="allocation-label">
+                    <span class="full-label">{{ tab.label }}</span>
+                    <span class="short-label">{{ tab.short }}</span>
+                    <span class="allocation-count">{{ tab.spaces.length }}</span>
+                  </span>
+                </ng-template>
+                <ng-template matTabContent>
+                  <div class="space-list">
+                    @for (s of tab.spaces; track s.id) {
+                      <div class="material-list-item space-list-item">
+                        <div class="space-item-copy">
+                          <div class="space-title-row">
+                            <strong><mat-icon aria-hidden="true">domain</mat-icon><span>{{ s.building || "não informado" }} - {{ s.floor || "não informado" }} - {{ s.name }} ({{ app.spaceTypeLabel(s.type) }})</span></strong>
+                            <div class="space-item-summary">
+                              <span>{{ s.assigned }} / {{ s.needed }} pessoas</span>
+                              <b [class.good]="s.status === 'COMPLETE'">
+                                {{ tab.short }}
+                              </b>
+                            </div>
+                          </div>
+                          <span class="space-assignee-row" *ngFor="let p of app.participantsAtSpace(s)">
+                            <small class="space-assignees">{{ p.name }} · {{ p.function }}{{ p.arrivalTime ? " · Chegada " + app.formatBrazilianTime(p.arrivalTime) : "" }}<ng-container *ngIf="p.additionalTime && p.additionalPayAmount > 0"> · Tempo adicional (+{{ p.additionalPayAmount | currency: "BRL" }})</ng-container></small>
+                            <button mat-button type="button" *ngIf="app.user?.role === 'COORDENADOR'" class="danger-icon space-unassign-button" [disabled]="app.unassigningAssignmentId === (p.assignmentId || p.userId)" [attr.aria-label]="'Desalocar ' + p.name" (pointerdown)="app.unassignOnPointerDown($event, p)" (click)="app.unassignOnClick($event, p)"><mat-icon>person_off</mat-icon><span>{{ app.unassigningAssignmentId === (p.assignmentId || p.userId) ? "Desalocando…" : "Desalocar" }}</span></button>
+                          </span>
+                        </div>
+                      </div>
+                    } @empty {
+                      <p class="muted" role="status">{{ tab.empty }}</p>
+                    }
+                  </div>
+                </ng-template>
+              </mat-tab>
+            }
+          </mat-tab-group>
+        } @else {
+          <p class="muted" role="status">{{ app.dashboardLoadError ? "Não foi possível carregar a alocação." : "Cadastre os espaços para visualizar a alocação da equipe." }}</p>
+        }
+      </mat-expansion-panel>
       <mat-expansion-panel
         class="event-panel"
         id="crud-functions"

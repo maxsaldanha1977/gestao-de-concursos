@@ -2041,6 +2041,12 @@ mat-list.function-catalog-list {
 .absent-section h3 {
   margin: 0 0 10px;
 }
+@container allocation (max-width: 680px) {
+  .allocation-panel .mat-mdc-tab {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
 .team-allocation-section {
   display: grid;
   gap: 8px;

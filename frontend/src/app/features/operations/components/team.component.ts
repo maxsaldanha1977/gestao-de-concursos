@@ -15,6 +15,8 @@ import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
+import { allocationTabs } from "../models/allocation-tabs";
+import { MatTabsModule } from "@angular/material/tabs";
 import { MatExpansionModule } from "@angular/material/expansion";
 import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.component";
 
@@ -30,12 +32,13 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
     MatCardModule,
     MatTooltipModule,
     MatExpansionModule,
+    MatTabsModule,
     MatProgressSpinnerModule,
     MatSlideToggleModule,
     WhatsappIconComponent,
   ],
   host: { style: "display: contents" },
-  styleUrl: "../../../shared/styles/panel-actions.scss",
+  styleUrls: ["../../../shared/styles/panel-actions.scss", "./team.component.scss"],
   templateUrl: "./team.component.html",
 })
 export class TeamComponent {
@@ -161,17 +164,7 @@ export class TeamComponent {
       : space?.name || "Ambiente associado";
   }
 
-  spaceAllocationStatusLabel(status: string) {
-    return (
-      (
-        {
-          EMPTY: "Sem alocação",
-          PARTIAL: "Parcial",
-          COMPLETE: "Completo",
-        } as Record<string, string>
-      )[status] || status
-    );
-  }
+  readonly allocationTabs = allocationTabs;
 
   editParticipant(participant: any) {
     const assignment = participant.assignments?.[0];

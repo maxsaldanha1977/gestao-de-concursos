@@ -1,0 +1,16 @@
+.allocation-panel { container: allocation / inline-size; }
+.allocation-label { display: inline-flex; align-items: center; gap: 6px; }
+.short-label { display: none; }
+.allocation-count {
+  min-width: 1.5em;
+  padding: 2px 6px;
+  border-radius: 12px;
+  background: var(--color-selected);
+  color: var(--color-action);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 680px) {
+  .full-label { display: none; }
+  .short-label { display: inline; }
+  .allocation-label { flex-direction: column; gap: 2px; font-size: 0.8125rem; }
+}
