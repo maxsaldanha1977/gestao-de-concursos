@@ -11,7 +11,7 @@
       <div class="person">
         <strong>{{ request.name }}</strong>
         <span>{{ request.email }}</span>
-        <span>WhatsApp {{ request.phone }}</span>
+        <span>WhatsApp <app-phone-number [value]="request.phone" /></span>
         <small>Solicitado em {{ request.createdAt | date:"dd/MM/yyyy HH:mm" }}</small>
       </div>
       <label>Mensalidade em R$ (0 para VIP)

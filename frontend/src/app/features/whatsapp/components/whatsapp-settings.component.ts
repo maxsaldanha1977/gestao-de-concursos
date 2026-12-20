@@ -1,5 +1,7 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { MatIconModule } from "@angular/material/icon";
-import { formatValue, rawValue } from "../../../shared/input-mask";
+import { rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, DestroyRef, inject, input, OnInit, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
@@ -16,13 +18,12 @@ import { WhatsappService } from "../services/whatsapp.service";
 @Component({
   selector: "app-whatsapp-settings",
   standalone: true,
-  imports: [MatIconModule, DatePipe, InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
+  imports: [PhoneNumberComponent, DialCodeComponent, MatIconModule, DatePipe, InputMaskDirective, ReactiveFormsModule, MatProgressSpinnerModule],
   templateUrl: "./whatsapp-settings.component.html",
   styleUrl: "./whatsapp-settings.component.scss",
 })
 export class WhatsAppSettingsComponent implements OnInit {
   readonly master = input(false);
-  readonly formatValue = formatValue;
 
   private readonly api = inject(WhatsappService);
   private readonly destroyRef = inject(DestroyRef);

@@ -10,7 +10,7 @@
   @if (settings(); as config) {
     <p role="status"><strong>{{ statuses[config.connection] }}</strong></p>
     @if (!master()) {
-      <p>WhatsApp pessoal: {{ formatValue(config.personalPhone || "", 'PHONE') || "Não informado" }}</p>
+      <p>WhatsApp pessoal: <app-phone-number [value]="config.personalPhone" /></p>
     }
     @if (master()) {
       <p>Este número envia senhas provisórias para recuperação de acesso de coordenadores e responsáveis da banca.</p>
@@ -20,8 +20,8 @@
     <form [formGroup]="phoneForm" (ngSubmit)="phoneForm.valid && pair()">
       <label>
         Número de envio
-        <input name="senderPhone" type="tel" appMask="PHONE" autocomplete="tel" maxlength="30"
-          placeholder="(21) 99999-9999" formControlName="senderPhone" required />
+        <span class="dial-field"><app-dial-code #phoneCountry /><input [dialCode]="phoneCountry" name="senderPhone" type="tel" appMask="PHONE" autocomplete="tel" maxlength="30"
+           formControlName="senderPhone" required /></span>
       </label>
       <div class="whatsapp-settings-actions">
         @if (config.connection !== "connected" && config.connection !== "mismatch") {

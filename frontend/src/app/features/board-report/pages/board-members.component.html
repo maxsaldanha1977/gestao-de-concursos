@@ -16,7 +16,7 @@
           <span class="profile-field-label">
             <app-whatsapp-icon />
             <span class="cdk-visually-hidden">WhatsApp</span>
-            <span>{{ app.formatBrazilianPhone(account.phone) || "Não informado" }}</span>
+            <span><app-phone-number [value]="account.phone" /></span>
           </span>
           <div *ngIf="account.canManage; else sharedAccount" class="record-actions" role="group" [attr.aria-label]="'Ações de ' + account.name">
             <button mat-icon-button type="button" class="action-icon-button edit-icon-action"

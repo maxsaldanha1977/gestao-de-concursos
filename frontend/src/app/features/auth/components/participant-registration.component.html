@@ -23,7 +23,8 @@
       </mat-form-field>
       <mat-form-field appearance="outline" hideRequiredMarker>
         <mat-label>WhatsApp com DDD <span aria-hidden="true">*</span></mat-label>
-        <input matInput type="tel" appMask="PHONE" formControlName="phone" autocomplete="tel" required [errorStateMatcher]="immediate" />
+        <app-dial-code matPrefix #phoneCountry />
+        <input [dialCode]="phoneCountry" matInput type="tel" appMask="PHONE" formControlName="phone" autocomplete="tel" required [errorStateMatcher]="immediate" />
       </mat-form-field>
       <p class="wide muted">Crie uma senha com pelo menos 8 caracteres. Se já tem conta, informe sua senha atual nos dois campos.</p>
       <mat-form-field appearance="outline" hideRequiredMarker>

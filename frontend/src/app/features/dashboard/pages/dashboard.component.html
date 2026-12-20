@@ -53,10 +53,10 @@
         <option value="ALEATORIA">Aleatória</option>
       </select></label
     ><label
-      >Chave Pix<input
+      >Chave Pix<span class="dial-field"><app-dial-code #pixCountry /><input [dialCode]="pixCountry"
         name="onboardingPixKey"
         [appMask]="app.profileForm.controls.pixKeyType.value" [formControl]="app.profileForm.controls.pixKey"
-    /></label>
+    /></span></label>
   </div>
   <button class="primary save-action" [disabled]="!app.profileForm.controls.pixKeyType.value || app.profileForm.invalid || app.savingProfile" (click)="app.saveProfile()">
     Salvar chave

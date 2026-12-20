@@ -1,3 +1,5 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { createRosterForm, pixLabels } from "../models/roster-form";
 import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatInputModule } from "@angular/material/input";
@@ -23,7 +25,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
 @Component({
   selector: "app-participants",
   standalone: true,
-  imports: [
+  imports: [PhoneNumberComponent, DialCodeComponent,
     InputMaskDirective,
     CommonModule,
     FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,

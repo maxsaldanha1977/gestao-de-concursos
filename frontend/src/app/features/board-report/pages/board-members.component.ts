@@ -1,3 +1,4 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { Component, inject } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { MatButtonModule } from "@angular/material/button";
@@ -15,7 +16,7 @@ import { BoardReportService } from "../services/board-report.service";
 @Component({
   selector: "app-board-members",
   standalone: true,
-  imports: [CommonModule, MatButtonModule, MatIconModule, MatListModule, MatProgressSpinnerModule, MatTooltipModule, WhatsappIconComponent],
+  imports: [PhoneNumberComponent, CommonModule, MatButtonModule, MatIconModule, MatListModule, MatProgressSpinnerModule, MatTooltipModule, WhatsappIconComponent],
   templateUrl: "./board-members.component.html",
   styleUrl: "./board-members.component.scss",
 })

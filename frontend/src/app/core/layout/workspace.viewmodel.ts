@@ -1,6 +1,7 @@
 import { createCredentialsForm, createProfileForm } from "../../features/profile/models/profile-form";
-import { bindPopupMask, formatValue, maskInput, rawValue, setDocumentLimit } from "../../shared/input-mask";
-import { Directive, inject } from "@angular/core";
+import { bindPopupMask, formatValue, rawValue } from "../../shared/input-mask";
+import { attachPopupPhone } from "../../shared/popup-phone";
+import { ApplicationRef, Directive, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { catchError, EMPTY, finalize, firstValueFrom, from, switchMap, tap } from "rxjs";
 import Swal from "sweetalert2";
@@ -23,6 +24,7 @@ import { FunctionsService } from "../../features/functions/services/functions.se
 
 @Directive()
 export abstract class WorkspaceViewModel {
+  private readonly application = inject(ApplicationRef);
   private readonly eventsApi = inject(EventsService);
   private readonly operationsApi = inject(OperationsService);
   private readonly paymentsApi = inject(PaymentsService);
@@ -609,6 +611,7 @@ export abstract class WorkspaceViewModel {
     fields: any[],
     save?: (values: Record<string, string>) => Promise<void>,
   ): Promise<Record<string, string> | null> {
+    const phoneEditors = new Map<string, ReturnType<typeof attachPopupPhone>>();
     const popupMask = (name: string) => {
       if (name === "phone") return "PHONE";
       if (name === "cpf") return "CPF";
@@ -650,6 +653,7 @@ export abstract class WorkspaceViewModel {
       focusConfirm: false,
       showCancelButton: true,
       showLoaderOnConfirm: !!save,
+      willClose: () => phoneEditors.forEach(editor => editor.destroy()),
       allowOutsideClick: () => !Swal.isLoading(),
       allowEscapeKey: () => !Swal.isLoading(),
       confirmButtonText: "Salvar",
@@ -679,14 +683,13 @@ export abstract class WorkspaceViewModel {
             input.before(clear);
             updateClear();
           }
-          if (input instanceof HTMLInputElement && (popupMask(field.name) || field.name === "pixKey")) {
-            bindPopupMask(input, () => popupMask(field.name));
+          if (input instanceof HTMLInputElement && (field.name === "phone" || field.name === "pixKey")) {
+            const editor = attachPopupPhone(this.application, input, () => popupMask(field.name));
+            phoneEditors.set(field.name, editor);
             if (field.name === "pixKey")
-              document.getElementById("popup-pixKeyType")?.addEventListener("change", () => {
-                const mask = popupMask(field.name);
-                setDocumentLimit(input, mask);
-                maskInput(input, mask);
-              });
+              document.getElementById("popup-pixKeyType")?.addEventListener("change", editor.changeType);
+          } else if (input instanceof HTMLInputElement && popupMask(field.name)) {
+            bindPopupMask(input, () => popupMask(field.name));
           }
           if (input instanceof HTMLSelectElement && field.options?.some((option: any) => option.hint)) {
             const hint = document.createElement("small");
@@ -726,7 +729,7 @@ export abstract class WorkspaceViewModel {
             | HTMLInputElement
             | HTMLSelectElement
             | null;
-          const value = rawValue(String(element?.value || "").trim(), popupMask(field.name));
+          const value = phoneEditors.get(field.name)?.value() ?? rawValue(String(element?.value || "").trim(), popupMask(field.name));
           const isHidden =
             document.getElementById(`popup-field-${field.name}`)?.hidden ||
             false;
@@ -1235,9 +1238,6 @@ export abstract class WorkspaceViewModel {
   }
   formatBrazilianCpf(value: string | null | undefined): string {
     return formatValue(value || "", "CPF");
-  }
-  formatBrazilianPhone(value: string | null | undefined): string {
-    return formatValue(value || "", "PHONE");
   }
   private resetProfileForm() {
     const { name, phone, pixKeyType, pixKey } = this.profile;

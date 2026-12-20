@@ -1,3 +1,4 @@
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { AuthService } from "../../auth/services/auth.service";
 
 import { CoordinatorApprovalsComponent } from "../../administration/components/coordinator-approvals.component";
@@ -25,7 +26,7 @@ import { MatExpansionModule } from "@angular/material/expansion";
 @Component({
   selector: "app-profile",
   standalone: true,
-  imports: [
+  imports: [DialCodeComponent,
     InputMaskDirective,
     CoordinatorApprovalsComponent,
     CommonModule,

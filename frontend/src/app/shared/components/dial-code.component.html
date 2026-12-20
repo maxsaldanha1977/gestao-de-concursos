@@ -1,0 +1,26 @@
+<button type="button" class="dial-trigger" [title]="label()" aria-haspopup="dialog"
+  [attr.aria-label]="'Selecionar país e DDI. ' + label()" [disabled]="input?.readOnly || input?.disabled"
+  (click)="open(dialog, search)">
+  @if (country(); as selected) {
+    @if (selected.flag) { <img [src]="selected.flag" alt="" /> }
+    @else { {{ selected.emoji }} }
+  } @else { 🌐 }
+  @if (!input?.readOnly && !input?.disabled) { <span aria-hidden="true">▾</span> }
+</button>
+<dialog #dialog aria-label="País e código de telefone" (keydown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+  <header><strong>Selecione o país</strong>
+    <button type="button" aria-label="Fechar" (click)="dialog.close()">×</button>
+  </header>
+  <input #search type="search" aria-label="Buscar país ou DDI" placeholder="Buscar país ou DDI" autocomplete="off"
+    (input)="query.set(search.value)" (keydown.enter)="$event.preventDefault(); options().length && choose(dialog, options()[0])" />
+  <div class="choices">
+    @if (dialog.open) {
+      @for (item of options(); track item.iso) {
+        <button type="button" [attr.aria-pressed]="country()?.iso === item.iso" (click)="choose(dialog, item)">
+          @if (item.flag) { <img [src]="item.flag" alt="" loading="lazy" /> } @else { <span>{{ item.emoji }}</span> }
+          <span>{{ item.name }}</span><b>+{{ item.code }}</b>
+        </button>
+      } @empty { <p role="status">Nenhum país encontrado.</p> }
+    }
+  </div>
+</dialog>

@@ -4061,3 +4061,17 @@ canvas {
     display: none;
   }
 }
+
+/* Seletor de país nos campos de telefone comuns e nas janelas de cadastro. */
+.dial-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.dial-field > input { flex: 1 1 auto; min-width: 0; }
+mat-form-field:has(app-dial-code:not([hidden])) { min-width: 0; }
+mat-form-field .mat-mdc-form-field-icon-prefix:has(app-dial-code) { padding: 0 4px; }
+mat-form-field .mat-mdc-form-field-icon-prefix:has(app-dial-code[hidden]) { display: none; }
+.shell app-dial-code button.dial-trigger,
+.shell app-dial-code dialog .choices > button { border: 0 !important; }

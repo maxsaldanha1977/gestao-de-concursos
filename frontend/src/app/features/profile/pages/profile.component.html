@@ -25,7 +25,8 @@
       <div class="profile-fields">
         <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>WhatsApp com DDD <span aria-hidden="true">*</span></mat-label>
-          <input matInput type="tel" appMask="PHONE" formControlName="phone" required autocomplete="tel" [errorStateMatcher]="immediate" />
+          <app-dial-code matPrefix #phoneCountry />
+          <input [dialCode]="phoneCountry" matInput type="tel" appMask="PHONE" formControlName="phone" required autocomplete="tel" [errorStateMatcher]="immediate" />
           <mat-error>Confira o número e o DDD.</mat-error>
         </mat-form-field>
       </div>
@@ -47,7 +48,8 @@
         @let type = app.profileForm.controls.pixKeyType.value;
         <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>Chave Pix @if (type) { <span aria-hidden="true">*</span> }</mat-label>
-          <input matInput [appMask]="type" formControlName="pixKey" [required]="!!type" [errorStateMatcher]="immediate" />
+          <app-dial-code matPrefix #pixCountry />
+          <input [dialCode]="pixCountry" matInput [appMask]="type" formControlName="pixKey" [required]="!!type" [errorStateMatcher]="immediate" />
           <mat-error>Confira a chave e o tipo selecionado.</mat-error>
           @if (app.profile.pixKey && app.profile.pixKey === app.profileForm.controls.pixKey.value) {
             <button mat-icon-button matSuffix type="button" aria-label="Copiar chave Pix" matTooltip="Copiar chave Pix" (click)="copyPix()">

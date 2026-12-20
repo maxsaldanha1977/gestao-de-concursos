@@ -30,7 +30,7 @@
           <span>{{ request.email }}</span>
           <small>
             CPF {{ app.formatBrazilianCpf(request.cpf) }} · WhatsApp
-            {{ request.phone ? app.formatBrazilianPhone(request.phone) : "não informado" }}
+            <app-phone-number [value]="request.phone" />
           </small>
           <small
             class="registration-request-warning"
@@ -185,7 +185,8 @@
           <div class="roster-fields">
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>WhatsApp</mat-label>
-              <input matInput formControlName="phone" type="tel" appMask="PHONE" [readonly]="!!participant.phone" [errorStateMatcher]="immediate" />
+              <app-dial-code matPrefix #phoneCountry />
+              <input [dialCode]="phoneCountry" matInput formControlName="phone" type="tel" appMask="PHONE" [readonly]="!!participant.phone" [errorStateMatcher]="immediate" />
               @if (participant.phone) { <mat-hint>O titular pode alterar o WhatsApp em Meu perfil.</mat-hint> }
             </mat-form-field>
           </div>
@@ -204,7 +205,8 @@
             </mat-form-field>
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>Chave Pix @if (rosterForm.controls.pixKey.enabled) { <span class="required" aria-hidden="true">*</span> }</mat-label>
-              <input matInput formControlName="pixKey" [appMask]="rosterForm.controls.pixKeyType.value" [required]="rosterForm.controls.pixKey.enabled" [errorStateMatcher]="immediate" />
+              <app-dial-code matPrefix #pixCountry />
+              <input [dialCode]="pixCountry" matInput formControlName="pixKey" [appMask]="rosterForm.controls.pixKeyType.value" [required]="rosterForm.controls.pixKey.enabled" [errorStateMatcher]="immediate" />
               <mat-error>Confira a chave e o tipo selecionado.</mat-error>
             </mat-form-field>
           </div>
@@ -237,7 +239,7 @@
           <div class="participant-info-grid">
             <div class="participant-info-item">
               <span><app-whatsapp-icon />WhatsApp</span>
-              <strong>{{ participant.phone ? app.formatBrazilianPhone(participant.phone) : "Não informado" }}</strong>
+              <strong><app-phone-number [value]="participant.phone" /></strong>
             </div>
           </div>
         </section>
@@ -250,7 +252,9 @@
             </div>
             <div class="participant-info-item">
               <span><mat-icon aria-hidden="true">vpn_key</mat-icon>Chave Pix</span>
-              <strong>{{ participant.pixKey ? formatValue(participant.pixKey, participant.pixKeyType) : "Não informada" }}</strong>
+              <strong>@if (participant.pixKeyType === 'TELEFONE' && participant.pixKey) {
+                <app-phone-number [value]="participant.pixKey" />
+              } @else { {{ participant.pixKey ? formatValue(participant.pixKey, participant.pixKeyType) : "Não informada" }} }</strong>
             </div>
           </div>
         </section>

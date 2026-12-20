@@ -1,3 +1,4 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { CoordinatorApprovalsComponent } from "../components/coordinator-approvals.component";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { firstValueFrom } from "rxjs";
@@ -19,7 +20,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
 @Component({
   selector: "app-administration",
   standalone: true,
-  imports: [
+  imports: [PhoneNumberComponent,
     InputMaskDirective,
     CoordinatorApprovalsComponent,
     CommonModule,

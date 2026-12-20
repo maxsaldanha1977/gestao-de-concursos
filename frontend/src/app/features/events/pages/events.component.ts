@@ -1,3 +1,5 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { InputMaskDirective, DateMaskDirective } from "../../../shared/input-mask.directive";
 import { BrazilianDateAdapter } from "../../../core/services/brazilian-date-adapter";
 import { finalize, firstValueFrom } from "rxjs";
@@ -23,7 +25,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
 @Component({
   selector: "app-events",
   standalone: true,
-  imports: [
+  imports: [PhoneNumberComponent, DialCodeComponent,
     InputMaskDirective,
     DateMaskDirective,
     CommonModule,

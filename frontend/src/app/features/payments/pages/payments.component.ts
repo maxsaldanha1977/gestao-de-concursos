@@ -1,3 +1,4 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import Swal from "sweetalert2";
 import { DEFAULT_RPA_TEMPLATE } from "../models/payments.model";
 import { OperationsService } from "../../operations/services/operations.service";
@@ -14,7 +15,7 @@ import { MatExpansionModule } from "@angular/material/expansion";
 @Component({
   selector: "app-payments",
   standalone: true,
-  imports: [
+  imports: [PhoneNumberComponent,
     CommonModule,
     FormsModule,
     MatButtonModule,

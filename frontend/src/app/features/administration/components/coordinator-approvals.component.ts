@@ -1,3 +1,4 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { MatIconModule } from "@angular/material/icon";
 import { Component, inject, output, signal } from "@angular/core";
 import { DatePipe } from "@angular/common";
@@ -9,7 +10,7 @@ import type { CoordinatorRegistration } from "../models/coordinator-registration
 
 @Component({
   selector: "app-coordinator-approvals",
-  imports: [MatIconModule, FormsModule, DatePipe],
+  imports: [PhoneNumberComponent, MatIconModule, FormsModule, DatePipe],
   templateUrl: "./coordinator-approvals.component.html",
   styleUrl: "./coordinator-approvals.component.scss",
 })

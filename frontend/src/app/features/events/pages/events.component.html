@@ -149,7 +149,8 @@
         <div class="event-form-field">
           <label for="event-venue-whatsapp">WhatsApp do local</label>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <input matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" appMask="PHONE" [(ngModel)]="app.venueWhatsapp" />
+            <app-dial-code matPrefix #phoneCountry />
+            <input [dialCode]="phoneCountry" matInput id="event-venue-whatsapp" name="venueWhatsapp" type="tel" appMask="PHONE" [(ngModel)]="app.venueWhatsapp" />
           </mat-form-field>
         </div>
         <div class="event-form-field">
@@ -267,7 +268,7 @@
               <div class="assistant-card-allocation">
                 <app-whatsapp-icon />
                 <span class="cdk-visually-hidden">WhatsApp</span>
-                <span>{{ app.formatBrazilianPhone(member.user.phone) || "Não informado" }}</span>
+                <span><app-phone-number [value]="member.user.phone" /></span>
               </div>
             </li>
           }

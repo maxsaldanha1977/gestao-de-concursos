@@ -99,7 +99,9 @@
             <div class="payment-pix-row">
               <small class="payment-pix-key">
                 <mat-icon aria-hidden="true">vpn_key</mat-icon>
-                Chave Pix: {{ app.participantPixDisplay(participant.user) }}
+                Chave Pix: @if (participant.user?.pixKeyType === "TELEFONE" && participant.user?.pixKey) {
+                  Telefone <app-phone-number [value]="participant.user.pixKey" />
+                } @else { {{ app.participantPixDisplay(participant.user) }} }
               </small>
               <button
                 mat-icon-button

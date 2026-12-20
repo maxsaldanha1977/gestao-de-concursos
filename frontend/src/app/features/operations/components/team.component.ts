@@ -1,3 +1,6 @@
+import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
+import { whatsappDigits } from "../../../shared/phone-country";
 import { bindPopupMask, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
@@ -24,7 +27,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
 @Component({
   selector: "app-team",
   standalone: true,
-  imports: [
+  imports: [PhoneNumberComponent, DialCodeComponent,
     InputMaskDirective,
     CommonModule,
     FormsModule,
@@ -135,15 +138,8 @@ export class TeamComponent {
   }
 
   whatsappUrl(value: string | null | undefined): string | null {
-    const digits = this.app.phoneDigits(value);
-    const isBrazilianLocalNumber = digits.length === 10 || digits.length === 11;
-    const isBrazilianInternationalNumber =
-      (digits.length === 12 || digits.length === 13) &&
-      digits.startsWith("55");
-    if (!isBrazilianLocalNumber && !isBrazilianInternationalNumber) return null;
-    const internationalNumber = isBrazilianLocalNumber
-      ? `55${digits}`
-      : digits;
+    const internationalNumber = whatsappDigits(value);
+    if (!internationalNumber) return null;
     return `https://api.whatsapp.com/send?phone=${internationalNumber}`;
   }
 

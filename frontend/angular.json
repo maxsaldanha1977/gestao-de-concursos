@@ -24,6 +24,8 @@
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
             "assets": [
+              { "glob": "*.svg", "input": "node_modules/flag-icons/flags/4x3", "output": "assets/flags" },
+              { "glob": "LICENSE", "input": "node_modules/flag-icons", "output": "assets/flags" },
               {
                 "glob": "**/*",
                 "input": "src/assets",

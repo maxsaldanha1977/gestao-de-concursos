@@ -48,7 +48,7 @@
           <p class="profile-field-label">
             <app-whatsapp-icon />
             <span class="cdk-visually-hidden">WhatsApp</span>
-            <span>{{ app.formatBrazilianPhone(coordinator.phone) || "Não informado" }}</span>
+            <span><app-phone-number [value]="coordinator.phone" /></span>
           </p>
           <p class="profile-field-label">
             <mat-icon aria-hidden="true">calendar_today</mat-icon>

@@ -1,3 +1,4 @@
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
@@ -8,7 +9,7 @@ import { MatIconModule } from "@angular/material/icon";
 @Component({
   selector: "app-dashboard",
   standalone: true,
-  imports: [
+  imports: [DialCodeComponent,
     InputMaskDirective,
     CommonModule,
     ReactiveFormsModule,

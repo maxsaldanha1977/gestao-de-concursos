@@ -53,7 +53,7 @@
                     <div class="assistant-card-allocation">
                       <app-whatsapp-icon />
                       <span class="cdk-visually-hidden">WhatsApp</span>
-                      <span>{{ app.formatBrazilianPhone(member.user.phone) || "Não informado" }}</span>
+                      <span><app-phone-number [value]="member.user.phone" /></span>
                     </div>
                   </li>
                 }
@@ -444,10 +444,10 @@
               [(ngModel)]="app.editingParticipantEmail"
               required /></label
           ><label
-            >WhatsApp<input
+            >WhatsApp<span class="dial-field"><app-dial-code #phoneCountry /><input [dialCode]="phoneCountry"
               [readonly]="!!p.user?.phone" title="O titular pode alterar o WhatsApp em Meu perfil." name="edit-participant-phone-{{ p.userId }}"
               type="tel" appMask="PHONE"
-              [(ngModel)]="app.editingParticipantPhone" /></label
+              [(ngModel)]="app.editingParticipantPhone" /></span></label
           ><label
             >Tipo de chave Pix<select
               name="edit-participant-pix-type-{{ p.userId }}"
@@ -461,9 +461,9 @@
               <option value="ALEATORIA">Aleatória</option>
             </select></label
           ><label
-            >Chave Pix<input
+            >Chave Pix<span class="dial-field"><app-dial-code #pixCountry /><input [dialCode]="pixCountry"
               name="edit-participant-pix-key-{{ p.userId }}"
-              [appMask]="app.editingParticipantPixKeyType" [(ngModel)]="app.editingParticipantPixKey" /></label
+              [appMask]="app.editingParticipantPixKeyType" [(ngModel)]="app.editingParticipantPixKey" /></span></label
           ><fieldset
             class="assistant-floor-editor"
             *ngIf="app.isAssistant(p)"
@@ -568,7 +568,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {{ app.formatBrazilianPhone(p.user?.phone) }}
+                <app-phone-number [value]="p.user?.phone" />
               </a>
               <strong *ngIf="!whatsappUrl(p.user?.phone)">Não informado</strong>
             </div>

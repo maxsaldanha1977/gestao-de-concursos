@@ -1,3 +1,4 @@
+import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { MatIconModule } from "@angular/material/icon";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { Component, inject, input, output, signal } from "@angular/core";
@@ -12,7 +13,7 @@ import { AuthService } from "../services/auth.service";
 
 @Component({
   selector: "app-participant-registration",
-  imports: [MatIconModule, PrivacyLinkDirective, MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
+  imports: [DialCodeComponent, MatIconModule, PrivacyLinkDirective, MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
   templateUrl: "./participant-registration.component.html",
   styleUrl: "./registration.scss",
 })
