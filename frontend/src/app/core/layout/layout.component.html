@@ -81,11 +81,17 @@
           required /><button class="password-visibility-toggle" type="button" (click)="showLoginPassword = !showLoginPassword" [attr.aria-label]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'" [attr.title]="showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
       <button class="primary">Acessar painel</button>
       <div class="login-links">
-        <button type="button" class="text-button"
-          (click)="password = ''; error = ''; showLoginPassword = false; registeringParticipant = true">Cadastrar-me como participante</button>
+        <div class="signup-options" role="group" aria-labelledby="signup-label">
+          <span id="signup-label">Cadastrar como:</span>
+          <span class="signup-roles">
+            <button class="text-button" type="button"
+              (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Coordenador</button>
+            ou
+            <button class="text-button" type="button"
+              (click)="password = ''; error = ''; showLoginPassword = false; registeringParticipant = true">Participante</button>
+          </span>
+        </div>
         <button class="text-button" type="button" (click)="forgotPassword()">Esqueci minha senha</button>
-        <button class="text-button" type="button"
-          (click)="password = ''; error = ''; showLoginPassword = false; registeringCoordinator = true">Cadastrar-me como coordenador</button>
       </div>
       <p class="error" *ngIf="error" role="alert">{{ error }}</p>
     </form>

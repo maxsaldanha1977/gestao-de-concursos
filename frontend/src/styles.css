@@ -214,11 +214,19 @@ input:focus {
   margin: 12px auto 0;
 }
 .login-links {
+  display: grid;
+  justify-items: center;
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+.signup-options,
+.signup-roles {
   display: flex;
+  align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
+  column-gap: 0.35em;
 }
 .login-links .text-button {
   padding: 8px 0;

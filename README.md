@@ -10,11 +10,11 @@ Aplicação para planejar eventos, cadastrar locais e espaços, escalar equipes 
 
 A interface fica em `http://localhost:4200`, a API em `http://localhost:3000/api/v1` e o PostgreSQL na porta `5433` do host. O backend executa `prisma db push` ao iniciar, aplicando o schema atual.
 
-Na tela de login, escolha **Cadastrar-me como participante**. Informe nome, e-mail, CPF, WhatsApp, senha e o e-mail do coordenador. O link de **Meu perfil → Configurações → Cadastro de participantes** já identifica o coordenador. Também é possível compartilhá-lo em **Avisos → Convite para pré-cadastro**.
+Na tela de login, escolha **Cadastrar como → Participante**. Informe nome, e-mail, CPF, WhatsApp, senha e o e-mail do coordenador. O link de **Meu perfil → Configurações → Cadastro de participantes** já identifica o coordenador. Também é possível compartilhá-lo em **Avisos → Convite para pré-cadastro**.
 
 Em **Participantes → Solicitações de cadastro**, o coordenador aprova ou rejeita o pedido. Após a aprovação, entre com a senha escolhida no cadastro. Quem já tem conta usa a senha atual para solicitar vínculo com outra equipe. Assistentes usam a própria conta de participante. Em **Meu perfil**, o participante pode alterar nome, WhatsApp, senha e chave Pix. O acesso à gestão de eventos continua restrito à equipe autorizada.
 
-Na tela de login, escolha **Cadastrar-me como coordenador** e informe nome, e-mail, WhatsApp e senha. A solicitação fica pendente até a decisão do master em **Meu perfil**, **Painel master** ou **Coordenadores**. Para aprovar, informe a mensalidade (0 para VIP). No plano mensal, a primeira cobrança pendente é criada automaticamente. Após a aprovação, entre com o e-mail e a senha definidos no cadastro. Se o pedido for recusado, é possível fazer outro.
+Na tela de login, escolha **Cadastrar como → Coordenador** e informe nome, e-mail, WhatsApp e senha. A solicitação fica pendente até a decisão do master em **Meu perfil**, **Painel master** ou **Coordenadores**. Para aprovar, informe a mensalidade (0 para VIP). No plano mensal, a primeira cobrança pendente é criada automaticamente. Após a aprovação, entre com o e-mail e a senha definidos no cadastro. Se o pedido for recusado, é possível fazer outro.
 
 Para recuperar o acesso a uma conta existente, use **Esqueci minha senha** na tela de login. A Evolution API envia uma senha provisória ao WhatsApp cadastrado, válida por 15 minutos e para um único acesso. Ao entrar com ela, o titular deve definir uma nova senha pessoal. Em **Coordenadores**, o master pode corrigir o número pela ação **Editar**. O backend recusa iniciar com um `JWT_SECRET` ausente, curto ou igual aos valores de exemplo.
 
