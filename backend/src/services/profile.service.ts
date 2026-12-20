@@ -25,8 +25,9 @@ export class ProfileService {
       role: true,
       deletionRequestedAt: true,
     };
-    if (actor.role !== "MASTER")
-      Object.assign(select, { phone: true, pixKey: true, pixKeyType: true });
+    if (actor.role !== "MASTER") select.phone = true;
+    if (actor.role !== "MASTER" && actor.role !== "COORDENADOR")
+      Object.assign(select, { pixKey: true, pixKeyType: true });
     if (actor.role === "COORDENADOR")
       select.registrationInvite = true;
     const profile = await profileRepository.requireUserForRead(this.db, actor.sub, select);
@@ -70,8 +71,9 @@ export class ProfileService {
   }
 
   async update(actor: SessionUser, d: ProfileDto) {
-    if (actor.role === "MASTER" && (d.pixKey !== undefined || d.pixKeyType !== undefined))
-      throw new ForbiddenException("O perfil master não utiliza chave Pix");
+    if ((actor.role === "MASTER" || actor.role === "COORDENADOR") &&
+        (d.pixKey !== undefined || d.pixKeyType !== undefined))
+      throw new ForbiddenException("Este perfil não utiliza chave Pix.");
     if (!d.name.trim()) throw new BadRequestException("Informe o nome completo.");
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     let recoveryDestinationChanged = false;

@@ -55,8 +55,10 @@ export function updateUserForUpdate(
     data: {
       name: d.name.trim(),
       phone: normalizeWhatsApp(d.phone),
-      pixKey: pixKey || null,
-      pixKeyType: pixKey ? type : null,
+      ...(actorRole === "COORDENADOR" || actorRole === "MASTER" ? {} : {
+        pixKey: pixKey || null,
+        pixKeyType: pixKey ? type : null,
+      }),
       ...(recoveryDestinationChanged
         ? { coordinatorRecoveryHash: null, coordinatorRecoveryExpiresAt: null }
         : {}),
@@ -75,8 +77,7 @@ export function updateUserForUpdate(
             name: true,
             email: true,
             phone: true,
-            pixKey: true,
-            pixKeyType: true,
+            ...(actorRole === "COORDENADOR" ? {} : { pixKey: true, pixKeyType: true }),
             role: true,
             deletionRequestedAt: true,
           },

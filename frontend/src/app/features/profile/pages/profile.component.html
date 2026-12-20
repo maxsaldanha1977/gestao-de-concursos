@@ -31,7 +31,7 @@
         </mat-form-field>
       </div>
     </section>
-    <section class="profile-form-section">
+    <section class="profile-form-section" *ngIf="app.user?.role !== 'COORDENADOR'">
       <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados de pagamento</h3>
       <div class="profile-fields">
         <mat-form-field appearance="outline">

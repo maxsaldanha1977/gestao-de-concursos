@@ -1243,7 +1243,9 @@ export abstract class WorkspaceViewModel {
   private resetProfileForm() {
     const { name, phone, pixKeyType, pixKey } = this.profile;
     this.profileForm.reset({
-      name, phone: rawValue(phone || "", "PHONE"), pixKeyType: pixKeyType || "", pixKey: pixKey || "",
+      name, phone: rawValue(phone || "", "PHONE"),
+      pixKeyType: this.user?.role === "COORDENADOR" ? "" : pixKeyType || "",
+      pixKey: this.user?.role === "COORDENADOR" ? "" : pixKey || "",
     });
   }
 
@@ -1253,7 +1255,10 @@ export abstract class WorkspaceViewModel {
     const draft = this.profileForm.getRawValue();
     this.savingProfile = true;
     this.profileApi.saveProfile({
-      ...draft, name: draft.name.trim(), pixKey: rawValue(draft.pixKey, draft.pixKeyType),
+      name: draft.name.trim(), phone: draft.phone,
+      ...(this.user.role === "COORDENADOR" ? {} : {
+        pixKeyType: draft.pixKeyType, pixKey: rawValue(draft.pixKey, draft.pixKeyType),
+      }),
     }).pipe(finalize(() => this.savingProfile = false))
       .subscribe({
         next: (r) => {
