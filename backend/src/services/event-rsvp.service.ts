@@ -1,4 +1,3 @@
-import { removeMembership } from "../repositories/event-history.repository";
 import * as eventRsvpRepository from "../repositories/event-rsvp.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -173,6 +172,7 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
     if (!participation) throw new NotFoundException("Solicitação inválida ou expirada.");
     return {
       event: participation.event,
+      declined: participation.rsvpDeclinedFor?.getTime() === day.getTime(),
       confirmed: participation.rsvpConfirmedFor?.getTime() === day.getTime(),
     };
   }
@@ -182,14 +182,15 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
     await this.db.$transaction(async (tx) => {
       const participation = await eventRsvpRepository.findFirstParticipationForRespond(tx, where);
       if (!participation) throw new NotFoundException("Solicitação inválida ou expirada.");
-      const result = await eventRsvpRepository.updateManyParticipationForRespond(tx, where, day);
+      const result = await eventRsvpRepository.updateManyParticipationForRespond(
+        tx, where, day, confirmed, participation.userId,
+      );
       if (!result.count) {
         if (confirmed && (await eventRsvpRepository.findConfirmedParticipation(tx, where, day)))
           return;
         throw new ConflictException("A solicitação já foi respondida ou não está mais disponível.");
       }
       await eventRsvpRepository.recordDecision(tx, participation, confirmed, day);
-      if (!confirmed) await removeMembership(tx, participation, participation.userId, "RECUSA");
     });
     return { confirmed };
   }

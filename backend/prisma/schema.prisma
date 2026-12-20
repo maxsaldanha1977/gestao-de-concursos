@@ -387,6 +387,7 @@ model Participation {
   rsvpAttemptedAt      DateTime?
   rsvpSentFor          DateTime?
   rsvpConfirmedFor     DateTime?
+  rsvpDeclinedFor      DateTime?
   paymentDone         Boolean         @default(false)
   paymentReceipt      PaymentReceipt?
   event               Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)

@@ -31,6 +31,7 @@ export class EventInvitationComponent implements OnInit {
     this.feedback.loads.track(() => this.api.preview(this.code(), this.rsvp())).subscribe({
       next: (invitation) => {
         this.invitation.set(invitation);
+        this.declined.set(!!invitation.declined);
         this.loading.set(false);
       },
       error: (error: HttpErrorResponse) => {

@@ -30,7 +30,7 @@ export function listParticipationForSendDueReminders(
               date: { gte: day, lt: new Date(day.getTime() + 86_400_000) },
               rsvpLeadDays: leadDays,
             },
-            AND: [{ OR: unsentFor(day) }, { OR: unconfirmedFor(day) }],
+            AND: [{ OR: unsentFor(day) }, ...unansweredFor(day)],
           })),
         },
       ],
@@ -90,7 +90,7 @@ export function updateManyParticipationForSendDueReminders(
         operationStatus: "NAO_INICIADO",
       },
       user: { active: true, phone: user.phone },
-      AND: [{ OR: unsentFor(eventDate) }, { OR: unconfirmedFor(eventDate) }, { OR: retry }],
+      AND: [{ OR: unsentFor(eventDate) }, ...unansweredFor(eventDate), { OR: retry }],
     },
     data: { rsvpAttemptedAt: now },
   });
@@ -126,7 +126,7 @@ export function findFirstParticipationForPreview(
 ) {
   return db.participation.findFirst({
     where,
-    select: { event: { select: { name: true, date: true } }, rsvpConfirmedFor: true },
+    select: { event: { select: { name: true, date: true } }, rsvpConfirmedFor: true, rsvpDeclinedFor: true },
   });
 }
 
@@ -152,13 +152,20 @@ export function updateManyParticipationForRespond(
     user: { active: true; role: "PARTICIPANTE" };
   },
   day: Date,
+  confirmed: boolean,
+  userId: string,
 ) {
   return db.participation.updateMany({
     where: {
       ...where,
-      OR: [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }],
+      AND: unansweredFor(day),
     },
-    data: { rsvpConfirmedFor: day },
+    data: confirmed
+      ? { rsvpConfirmedFor: day, rsvpDeclinedFor: null }
+      : {
+          rsvpConfirmedFor: null, rsvpDeclinedFor: day,
+          attendance: "FALTOU", attendanceUpdatedAt: new Date(), attendanceUpdatedBy: userId,
+        },
   });
 }
 
@@ -177,7 +184,7 @@ export function findConfirmedParticipation(
 export function listParticipationForTeam(db: Prisma.TransactionClient, eventId: string) {
   return db.participation.findMany({
     where: { eventId },
-    select: { id: true, rsvpSentFor: true, rsvpConfirmedFor: true },
+    select: { id: true, rsvpSentFor: true, rsvpConfirmedFor: true, rsvpDeclinedFor: true },
   });
 }
 
@@ -185,8 +192,11 @@ function unsentFor(day: Date): Prisma.ParticipationWhereInput[] {
   return [{ rsvpSentFor: null }, { rsvpSentFor: { not: day } }];
 }
 
-function unconfirmedFor(day: Date): Prisma.ParticipationWhereInput[] {
-  return [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }];
+function unansweredFor(day: Date): Prisma.ParticipationWhereInput[] {
+  return [
+    { OR: [{ rsvpConfirmedFor: null }, { rsvpConfirmedFor: { not: day } }] },
+    { OR: [{ rsvpDeclinedFor: null }, { rsvpDeclinedFor: { not: day } }] },
+  ];
 }
 
 export function recordDecision(tx: Prisma.TransactionClient, participation: { eventId: string; userId: string; user: { name: string } }, confirmed: boolean, day: Date) {

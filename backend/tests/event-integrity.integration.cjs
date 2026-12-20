@@ -79,9 +79,12 @@ test("recusa registra decisão uma vez e mantém comprovante anterior à migraç
   const [event] = await service.list(actor);
   assert.equal(event.id, id);
   assert.equal(event.rsvpDecisions.length, 1);
-  assert.equal(event.paymentHistory[0].receipt.fileName, "A");
-  assert.equal(event.paymentHistory[0].snapshot, null);
-  assert.equal(event.participations.length, 0);
+  assert.equal(event.participations.length, 1);
+  assert.equal(event.participations[0].attendance, "FALTOU");
+  assert.equal(event.participations[0].paymentReceipt.fileName, "A");
+  assert.equal((await rsvp.preview("teste")).declined, true);
+  await service.presence(actor, id, { userId: member.userId, attendance: "PRESENTE" });
+  assert.equal((await service.list(actor))[0].participations[0].attendance, "PRESENTE");
 });
 
 test("malote preserva original e exige justificativa e versão vigente", async () => {

@@ -286,9 +286,6 @@
       </div>
       @if (app.selected.participations?.length) {
         @let groups = attendanceGroups(app.selected.participations);
-        @if (!canConfirmAbsence) {
-          <p class="muted">A ausência só pode ser confirmada no dia do evento (horário de Brasília).</p>
-        }
         <mat-tab-group animationDuration="0ms" aria-label="Presença da equipe">
           <mat-tab [label]="'Presentes (' + groups.present.length + ')'">
             <ng-template matTabContent>
@@ -323,7 +320,9 @@
             <mat-panel-title class="participant-panel-title">
               <mat-icon aria-hidden="true">account_circle</mat-icon>
               <span>{{ p.user?.name || "Membro da equipe" }}</span>
-              @if (p.rsvpConfirmedFor?.slice(0, 10) === app.selected.date?.slice(0, 10) && p.rsvpConfirmedFor) {
+              @if (p.rsvpDeclinedFor && p.rsvpDeclinedFor.slice(0, 10) === app.selected.date?.slice(0, 10)) {
+                <span class="team-rsvp-status">Informou ausência</span>
+              } @else if (p.rsvpConfirmedFor?.slice(0, 10) === app.selected.date?.slice(0, 10) && p.rsvpConfirmedFor) {
                 <span class="team-rsvp-status confirmed">Confirmado</span>
               } @else if (p.rsvpSentFor?.slice(0, 10) === app.selected.date?.slice(0, 10) && p.rsvpSentFor) {
                 <span class="team-rsvp-status">Aguardando resposta</span>
@@ -337,7 +336,6 @@
                 class="attendance-toggle-button"
                 [class.is-on]="p.attendance !== 'FALTOU'"
                 [class.is-absent]="p.attendance === 'FALTOU'"
-                [disabled]="p.attendance !== 'FALTOU' && !canConfirmAbsence"
                 role="switch"
                 [attr.aria-checked]="p.attendance !== 'FALTOU'"
                 [attr.aria-label]="'Presença de ' + (p.user?.name || 'membro da equipe')"

@@ -25,11 +25,11 @@
       }
       @if (rsvp()) {
         @if (declined()) {
-          <p role="status">Você informou que não comparecerá. Seu vínculo com este evento foi removido.</p>
+          <p role="status">Você informou que não comparecerá. A coordenação recebeu sua resposta.</p>
         } @else if (details.confirmed) {
           <p role="status">Presença confirmada.</p>
         } @else {
-          <p>Você comparecerá ao evento? Se optar por não comparecer, seu vínculo com o evento será removido.</p>
+          <p>Você comparecerá ao evento? Se escolher “Não comparecerei”, sua ausência será registrada na lista de presença.</p>
           <div class="response-actions">
             <button type="button" class="primary" [disabled]="confirming()" (click)="confirm()">Confirmo</button>
             <button type="button" class="secondary-action" [disabled]="confirming()" (click)="confirm(false)">Não comparecerei</button>

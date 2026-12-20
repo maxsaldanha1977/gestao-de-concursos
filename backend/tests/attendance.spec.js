@@ -16,14 +16,8 @@ test.each(["NAO_REGISTRADO", "", null])("rejeita status %p", async status => {
   await expect(change(status)).rejects.toThrow("Status inválido");
   expect(update).not.toHaveBeenCalled();
 });
-test.each([null, "2026-12-19", "2026-12-21"])("bloqueia falta fora da prova %p", async date => {
+test.each([null, "2026-12-19", "2026-12-20", "2026-12-21"])("permite marcar e corrigir falta com data %p", async date => {
   scoped.mockResolvedValue({ date: date && new Date(date) });
-  await expect(change("FALTOU")).rejects.toThrow("dia do evento");
-  expect(update).not.toHaveBeenCalled();
+  await expect(change("FALTOU")).resolves.toMatchObject({ attendance: "FALTOU", attendanceUpdatedBy: "coord" });
   await expect(change("PRESENTE")).resolves.toMatchObject({ attendance: "PRESENTE" });
-});
-test("permite ausência no dia local da prova e nos dias adicionais", async () => {
-  await expect(change("FALTOU")).resolves.toMatchObject({ attendance: "FALTOU" });
-  scoped.mockResolvedValue({ date: new Date("2026-12-13"), scheduleDetails: { additionalDays: [{ date: "2026-12-20" }] } });
-  await expect(change("FALTOU")).resolves.toMatchObject({ attendanceUpdatedBy: "coord" });
 });

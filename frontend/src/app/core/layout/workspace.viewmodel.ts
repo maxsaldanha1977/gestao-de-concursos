@@ -282,7 +282,8 @@ export abstract class WorkspaceViewModel {
         if (statuses.length !== members.size || statuses.some((status) => {
           const member = members.get(status.id);
           return !member || (member.rsvpSentFor ?? null) !== status.rsvpSentFor ||
-            (member.rsvpConfirmedFor ?? null) !== status.rsvpConfirmedFor;
+            (member.rsvpConfirmedFor ?? null) !== status.rsvpConfirmedFor ||
+            (member.rsvpDeclinedFor ?? null) !== (status.rsvpDeclinedFor ?? null);
         })) return this.reloadSelectedEvent(event.id);
         return EMPTY;
       }),

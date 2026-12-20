@@ -1,0 +1,1 @@
+ALTER TABLE "Participation" ADD COLUMN IF NOT EXISTS "rsvpDeclinedFor" TIMESTAMP(3);

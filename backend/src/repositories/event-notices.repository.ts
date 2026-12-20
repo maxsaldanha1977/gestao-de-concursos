@@ -72,6 +72,7 @@ export function listParticipationForSend(
       id: true,
       userId: true,
       rsvpConfirmedFor: true,
+      rsvpDeclinedFor: true,
       invitedFunction: noticeFunction, assignments: noticeAssignments,
       user: { select: { name: true, phone: true, active: true } },
     },

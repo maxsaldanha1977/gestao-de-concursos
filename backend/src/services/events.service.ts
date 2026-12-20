@@ -1,4 +1,3 @@
-import { rsvpCalendar } from "../config/reminders.config";
 import { progress, validateVolume, validateEvidence } from "../utils/mailbag-volumes";
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
@@ -1310,7 +1309,7 @@ export class EventsService {
   }
 
   async presence(actor: SessionUser, id: string, b: any) {
-    const event = await this.api.scoped(actor, id);
+    await this.api.scoped(actor, id);
     if (
       actor.role !== "COORDENADOR" &&
       !(await teamRepository.findEventAssistantForPresence(this.db, id, actor.sub))
@@ -1318,11 +1317,6 @@ export class EventsService {
       throw new ForbiddenException();
     if (!["PRESENTE", "FALTOU"].includes(b?.attendance))
       throw new BadRequestException("Status inválido");
-    if (b.attendance === "FALTOU") {
-      const today = rsvpCalendar.format(new Date());
-      if (!scheduledEventDays(event).some(({ date }) => date.toISOString().slice(0, 10) === today))
-        throw new BadRequestException("A ausência só pode ser confirmada no dia do evento.");
-    }
     return teamRepository.updateParticipationForPresence(this.db, id, b, actor.sub);
   }
 

@@ -52,7 +52,6 @@
   font-size: 12px;
 }
 .member-tools .attendance-toggle-label { min-width: 0; white-space: normal; }
-.member-tools .attendance-toggle-button:disabled { cursor: not-allowed; }
 
 @container members (max-width: 740px) {
   .record-header.member-header:has(> .member-tools) { padding-inline-end: 0; }

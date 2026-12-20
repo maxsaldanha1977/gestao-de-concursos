@@ -18,7 +18,7 @@ import { MatIconModule } from "@angular/material/icon";
 import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatProgressSpinnerModule } from "@angular/material/progress-spinner";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
-import { attendanceGroups, isAttendanceDay } from "../models/attendance-groups";
+import { attendanceGroups } from "../models/attendance-groups";
 import { allocationTabs } from "../models/allocation-tabs";
 import { MatTabsModule } from "@angular/material/tabs";
 import { MatExpansionModule } from "@angular/material/expansion";
@@ -1003,10 +1003,6 @@ export class TeamComponent {
     }, 250);
   }
 
-  get canConfirmAbsence() {
-    return isAttendanceDay(this.app.selected);
-  }
-
   private changeAttendance(participant: any, attendance: "PRESENTE" | "FALTOU") {
     this.operationsApi.changeAttendance(this.app.selected.id, { userId: participant.userId, attendance })
       .subscribe({
@@ -1028,7 +1024,6 @@ export class TeamComponent {
       this.changeAttendance(participant, "PRESENTE");
       return;
     }
-    if (!this.canConfirmAbsence) return;
     const eventId = this.app.selected.id;
     const result = await Swal.fire({
       title: "Confirmar ausência?",
@@ -1038,7 +1033,7 @@ export class TeamComponent {
       cancelButtonText: "Cancelar",
       focusCancel: true,
     });
-    if (result.isConfirmed && this.app.selected?.id === eventId && this.canConfirmAbsence)
+    if (result.isConfirmed && this.app.selected?.id === eventId)
       this.changeAttendance(participant, "FALTOU");
   }
 }

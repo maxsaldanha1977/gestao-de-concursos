@@ -10,7 +10,7 @@ export class OperationsService {
   private readonly http = inject(HttpClient);
 
   checkTeamRsvp(eventId: string) {
-    return this.http.get<{ id: string; rsvpSentFor: string | null; rsvpConfirmedFor: string | null }[]>(`${environment.apiUrl}/event-rsvps/${eventId}/team`, authenticated({ background: true }));
+    return this.http.get<{ id: string; rsvpSentFor: string | null; rsvpConfirmedFor: string | null; rsvpDeclinedFor: string | null }[]>(`${environment.apiUrl}/event-rsvps/${eventId}/team`, authenticated({ background: true }));
   }
 
   openEvent(eventId: string) {

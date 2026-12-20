@@ -108,6 +108,8 @@ export class EventNoticesService {
             const phone = whatsappRecipient(member.user.phone);
             if (!member.user.active || !phone)
               return { ...result, reason: "Conta inativa ou WhatsApp inválido." };
+            if (dto.type === "rsvp" && member.rsvpDeclinedFor?.toISOString().slice(0, 10) === day)
+              return { ...result, reason: "Ausência já informada." };
             if (dto.type === "rsvp" && member.rsvpConfirmedFor?.toISOString().slice(0, 10) === day)
               return { ...result, reason: "Presença já confirmada." };
             try {
