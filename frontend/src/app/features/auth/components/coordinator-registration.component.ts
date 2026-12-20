@@ -7,11 +7,12 @@ import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatInputModule } from "@angular/material/input";
 import { firstValueFrom } from "rxjs";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
+import { PrivacyLinkDirective } from "./privacy-link.directive";
 import { AuthService } from "../services/auth.service";
 
 @Component({
   selector: "app-coordinator-registration",
-  imports: [MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
+  imports: [PrivacyLinkDirective, MatSlideToggleModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, InputMaskDirective],
   templateUrl: "./coordinator-registration.component.html",
   styleUrl: "./registration.scss",
 })

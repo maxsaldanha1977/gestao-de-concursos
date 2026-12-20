@@ -1,6 +1,7 @@
 [["POST","auth/login","",false,null],
 ["POST","auth/coordinator-registrations","",false,202],
 ["POST","auth/participant-registrations","",false,202],
+["POST","auth/coordinator-contact","",false,200],
 ["POST","auth/forgot-password","",false,202],
 ["POST","auth/change-password","AuthGuard",true,null],
 ["POST","auth/master-setup","AuthGuard",false,null],

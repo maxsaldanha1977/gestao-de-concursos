@@ -29,6 +29,12 @@ export class AuthService {
     return { message: "A solicitação aguarda aprovação do coordenador. Após a aprovação, entre com a senha informada no cadastro." };
   }
 
+  async coordinatorContact(ip: string, reference: string) {
+    this.api.limitRegistrations("contact:" + ip);
+    const { name, email } = await this.participants.resolveCoordinator(reference);
+    return { name, email };
+  }
+
   forgotPassword(ip: string, d: CoordinatorRecoveryDto) {
     this.api.requestCoordinatorRecovery(d.email, ip);
     return {

@@ -331,3 +331,26 @@ test("sessão com senha provisória exige troca antes de acessar o perfil", asyn
     db.user.findUnique.mockResolvedValue({ active: true, role: "COORDENADOR", vipAccess: true });
   }
 });
+
+test("termo de LGPD retorna apenas nome e e-mail da coordenação ativa indicada", async () => {
+  const lookup = jest.spyOn(db.user, "findFirst").mockResolvedValue({
+    id: "c1", email: "coord@example.org", name: "Ana", phone: "privado",
+  });
+  const contact = coordinator => fetch(origin + "/api/v1/auth/coordinator-contact", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ coordinator }),
+  });
+  try {
+    for (const reference of ["c1", "Coord@example.org"]) {
+      const result = await contact(reference);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({ name: "Ana", email: "coord@example.org" });
+      expect(lookup).toHaveBeenLastCalledWith(expect.objectContaining({ where: {
+        role: "COORDENADOR", active: true, ...(reference === "c1" ? { id: "c1" } : { email: "coord@example.org" }),
+      } }));
+    }
+    lookup.mockResolvedValue(null);
+    expect((await contact("inativo")).status).toBe(404);
+  } finally {
+    lookup.mockRestore();
+  }
+});

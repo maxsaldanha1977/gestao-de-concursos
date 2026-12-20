@@ -1,4 +1,4 @@
-import { ParticipantSignupDto } from "../models/participants.dto";
+import { CoordinatorContactDto, ParticipantSignupDto } from "../models/participants.dto";
 import type { AuthenticatedRequest } from "../models/session.model";
 import { AuthGuard } from "../middlewares/auth.guard";
 import { AuthService } from "../services/auth.service";
@@ -30,6 +30,12 @@ export class AuthController {
   @HttpCode(202)
   registerParticipant(@Req() r: { ip: string }, @Body() d: ParticipantSignupDto) {
     return this.service.registerParticipant(r.ip, d);
+  }
+
+  @authRoutes.coordinatorContact
+  @HttpCode(200)
+  coordinatorContact(@Req() r: { ip: string }, @Body() d: CoordinatorContactDto) {
+    return this.service.coordinatorContact(r.ip, d.coordinator);
   }
 
   @authRoutes.forgotPassword

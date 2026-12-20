@@ -12,3 +12,15 @@ p { line-height: 1.5; }
 @container (max-width: 500px) {
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.privacy-link {
+  display: block;
+  width: fit-content;
+  margin: 4px auto 0;
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+  text-underline-offset: 3px;
+}
+.privacy-link:hover, .privacy-link:focus-visible { color: var(--color-action); }
+.privacy-link:focus-visible { outline: 2px solid var(--color-focus); border-radius: 4px; }

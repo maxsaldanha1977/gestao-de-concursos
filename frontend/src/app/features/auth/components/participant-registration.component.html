@@ -53,5 +53,9 @@
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <button type="submit" class="primary save-action" [disabled]="form.invalid || busy()">{{ busy() ? "Enviando…" : "Solicitar cadastro" }}</button>
     <button type="button" class="text-button recovery-action" [disabled]="busy()" (click)="back.emit(form.controls.email.value)">Voltar para entrar</button>
+    <a class="privacy-link" appPrivacyLink
+      [reference]="coordinatorId() || (form.controls.coordinator.valid ? form.controls.coordinator.value : '')"
+      target="_blank" rel="noopener noreferrer"
+      aria-label="Termo de LGPD (abre em nova aba)">Termo de LGPD</a>
   </form>
 }

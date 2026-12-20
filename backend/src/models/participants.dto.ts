@@ -9,6 +9,10 @@ export class CoordinatorParticipantDto {
   @IsOptional() @IsString() pixKeyType?: string;
 }
 
+export class CoordinatorContactDto {
+  @IsString() @MinLength(1) @MaxLength(254) coordinator!: string;
+}
+
 export class ParticipantSignupDto {
   @IsString() @MinLength(8) @MaxLength(72) password!: string;
   @IsString() @MaxLength(254) coordinator!: string;

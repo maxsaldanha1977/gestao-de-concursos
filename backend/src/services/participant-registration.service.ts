@@ -16,13 +16,19 @@ import { sendEmail } from "../config/mail.config";
 @Injectable()
 export class ParticipantRegistrationService {
   constructor(private db: Db) {}
-  async submit(d: ParticipantSignupDto) {
+
+  async resolveCoordinator(reference: string) {
     const coordinator =
       await participantRegistrationRepository.findFirstUserForAcceptForCoordinator(
         this.db,
-        d.coordinator.trim().toLowerCase(),
+        reference.trim().toLowerCase(),
       );
     if (!coordinator) throw new NotFoundException("O coordenador não está ativo.");
+    return coordinator;
+  }
+
+  async submit(d: ParticipantSignupDto) {
+    const coordinator = await this.resolveCoordinator(d.coordinator);
     const email = d.email.trim().toLowerCase();
     if (!isEmail(email)) throw new BadRequestException("Informe um e-mail válido.");
     const name = d.name.trim();

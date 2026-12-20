@@ -16,6 +16,12 @@ export class AuthService {
     return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/participant-registrations`, body);
   }
 
+  coordinatorContact(coordinator: string) {
+    return this.http.post<{ name: string; email: string }>(
+      `${environment.apiUrl}/auth/coordinator-contact`, { coordinator },
+    );
+  }
+
   forgotPassword(body: Pick<Credentials, "email">) {
     return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/forgot-password`, body);
   }
