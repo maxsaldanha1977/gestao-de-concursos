@@ -1,4 +1,4 @@
-import { createProfileForm } from "../../features/profile/models/profile-form";
+import { createCredentialsForm, createProfileForm } from "../../features/profile/models/profile-form";
 import { bindPopupMask, formatValue, maskInput, rawValue, setDocumentLimit } from "../../shared/input-mask";
 import { Directive, inject } from "@angular/core";
 import { Router } from "@angular/router";
@@ -41,9 +41,7 @@ export abstract class WorkspaceViewModel {
   set token(value: string) { this.session.token = value; }
   email = "";
   masterLoginEmail = "";
-  masterCredentialEmail = "";
-  masterCredentialName = "";
-  masterCurrentPassword = "";
+  readonly masterCredentials = createCredentialsForm(true);
   password = "";
   showLoginPassword = false;
   showNewPassword = false;
@@ -1009,6 +1007,7 @@ export abstract class WorkspaceViewModel {
     this.mobileMenuOpen = !this.mobileMenuOpen;
   }
   logout() {
+    this.masterCredentials.reset();
     this.feedback.loads.cancel();
     this.mobileMenuOpen = false;
     this.forcePasswordChange = false;
@@ -1136,8 +1135,7 @@ export abstract class WorkspaceViewModel {
         this.profile = r;
         this.resetProfileForm();
         if (this.user?.role === "MASTER") {
-          this.masterCredentialEmail = r.email;
-          this.masterCredentialName = r.name;
+          this.masterCredentials.reset({ name: r.name, email: r.email });
         }
         this.showPixOnboarding = this.user?.role === "PARTICIPANTE" && !r.pixKey;
       },

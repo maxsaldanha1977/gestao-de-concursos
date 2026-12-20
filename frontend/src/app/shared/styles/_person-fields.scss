@@ -1,0 +1,20 @@
+@mixin fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px 16px;
+
+  mat-form-field { min-width: 0; }
+  input.mat-mdc-input-element { margin: 0; padding: 0; border: 0; }
+  mat-label span[aria-hidden="true"] { color: var(--color-danger); }
+  @container (max-width: 620px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@mixin title {
+  font-size: small;
+  font-weight: 600;
+  line-height: 1.4;
+  .mat-icon.title-icon { --title-icon-size: 1rem; }
+}

@@ -12,7 +12,9 @@ import { ErrorStateMatcher } from "@angular/material/core";
 import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatInputModule } from "@angular/material/input";
 import { MatSelectModule } from "@angular/material/select";
-import { FormsModule, ReactiveFormsModule } from "@angular/forms";
+import { createCredentialsForm } from "../models/profile-form";
+import { finalize } from "rxjs";
+import { ReactiveFormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
@@ -27,7 +29,7 @@ import { MatExpansionModule } from "@angular/material/expansion";
     InputMaskDirective,
     CoordinatorApprovalsComponent,
     CommonModule,
-    FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
+    ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatButtonModule,
     MatIconModule,
     MatCardModule,
@@ -46,23 +48,30 @@ export class ProfileComponent {
 
   private readonly auth = inject(AuthService);
   readonly changingPassword = signal(false);
-  currentPassword = "";
-  nextPassword = "";
-  repeatedPassword = "";
+  readonly master = this.app.user?.role === "MASTER";
+  readonly credentials = this.master ? this.app.masterCredentials : createCredentialsForm();
+  readonly visible = new Set<string>();
+  readonly confirmationMatcher: ErrorStateMatcher = {
+    isErrorState: control => !!control?.invalid || this.credentials.hasError("mismatch"),
+  };
 
-  changeCoordinatorPassword() {
-    if (this.changingPassword()) return;
-    if (this.nextPassword !== this.repeatedPassword)
-      return this.app.showError(null, "As novas senhas não conferem.");
-    if (!this.nextPassword.trim() || new TextEncoder().encode(this.nextPassword).length > 72)
-      return this.app.showError(null, "Informe uma senha válida de até 72 bytes.");
+  toggleVisibility(field: string) {
+    if (this.visible.has(field)) this.visible.delete(field);
+    else this.visible.add(field);
+  }
+
+  saveCredentials() {
+    if (!this.credentials.valid || this.changingPassword()) return;
     this.changingPassword.set(true);
-    this.auth.changePassword({ currentPassword: this.currentPassword, password: this.nextPassword })
+    if (this.master) return this.updateMasterCredentials();
+    const { currentPassword, password } = this.credentials.getRawValue();
+    this.auth.changePassword({ currentPassword, password })
       .subscribe({
         next: ({ accessToken }) => {
           this.app.token = accessToken;
           localStorage.setItem("token", accessToken);
-          this.currentPassword = this.nextPassword = this.repeatedPassword = "";
+          this.credentials.reset();
+          this.visible.clear();
           this.app.password = "";
           this.changingPassword.set(false);
           this.app.successAlert("Senha alterada", "Use a nova senha no próximo acesso.");
@@ -90,26 +99,20 @@ export class ProfileComponent {
     }
   }
 
-  updateMasterCredentials() {
-    const email = this.app.masterCredentialEmail.trim().toLowerCase();
-    const name = this.app.masterCredentialName.trim();
-    if (name.length < 2) { this.app.showError(null, "Informe seu nome."); return; }
-    if (!this.app.masterCurrentPassword) { this.app.showError(null, "Informe sua senha atual para confirmar a alteração."); return; }
-    const passwordChanged = !!this.app.newPassword;
-    if (passwordChanged && this.app.newPassword.length < 12) { this.app.showError(null, "A nova senha deve ter pelo menos 12 caracteres."); return; }
-    if (passwordChanged && this.app.newPassword !== this.app.confirmPassword) { this.app.showError(null, "As novas senhas não conferem."); return; }
-    if (!passwordChanged && this.app.confirmPassword) { this.app.showError(null, "Informe a nova senha antes de confirmá-la."); return; }
-    this.administrationApi.updateMasterCredentials({ name, currentPassword: this.app.masterCurrentPassword, email, ...(passwordChanged ? { password: this.app.newPassword } : {}) }).subscribe({
+  private updateMasterCredentials() {
+    const { name, email, currentPassword, password } = this.credentials.getRawValue();
+    const passwordChanged = !!password;
+    this.administrationApi.updateMasterCredentials({
+      name: name.trim(), email: email.trim().toLowerCase(), currentPassword,
+      ...(passwordChanged ? { password } : {}),
+    }).pipe(finalize(() => this.changingPassword.set(false))).subscribe({
       next: (result) => {
         this.app.token = result.accessToken;
         this.app.user = result.user;
         this.app.profile = { ...this.app.profile, name: result.user.name, email: result.user.email };
-        this.app.masterCredentialEmail = result.user.email;
-        this.app.masterCredentialName = result.user.name;
         this.app.email = result.user.email;
-        this.app.masterCurrentPassword = "";
-        this.app.newPassword = "";
-        this.app.confirmPassword = "";
+        this.credentials.reset({ name: result.user.name, email: result.user.email });
+        this.visible.clear();
         localStorage.setItem("token", this.app.token);
         localStorage.setItem("user", JSON.stringify(this.app.user));
         this.app.loadOwnProfile();

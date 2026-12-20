@@ -18,6 +18,11 @@
           <mat-label>E-mail</mat-label>
           <input matInput type="email" [value]="app.profile.email" readonly />
         </mat-form-field>
+      </div>
+    </section>
+    <section class="profile-form-section">
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="contact_phone" />Contato</h3>
+      <div class="profile-fields">
         <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>WhatsApp com DDD <span aria-hidden="true">*</span></mat-label>
           <input matInput type="tel" appMask="PHONE" formControlName="phone" required autocomplete="tel" [errorStateMatcher]="immediate" />
@@ -26,7 +31,7 @@
       </div>
     </section>
     <section class="profile-form-section">
-      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados para pagamento</h3>
+      <h3><mat-icon class="title-icon" aria-hidden="true" fontIcon="payments" />Dados de pagamento</h3>
       <div class="profile-fields">
         <mat-form-field appearance="outline">
           <mat-label>Tipo de chave Pix</mat-label>
@@ -40,10 +45,10 @@
           </mat-select>
         </mat-form-field>
         @let type = app.profileForm.controls.pixKeyType.value;
-        <mat-form-field appearance="outline" hideRequiredMarker subscriptSizing="dynamic">
+        <mat-form-field appearance="outline" hideRequiredMarker>
           <mat-label>Chave Pix @if (type) { <span aria-hidden="true">*</span> }</mat-label>
           <input matInput [appMask]="type" formControlName="pixKey" [required]="!!type" [errorStateMatcher]="immediate" />
-          <mat-error>Informe uma chave válida para o tipo selecionado.</mat-error>
+          <mat-error>Confira a chave e o tipo selecionado.</mat-error>
           @if (app.profile.pixKey && app.profile.pixKey === app.profileForm.controls.pixKey.value) {
             <button mat-icon-button matSuffix type="button" aria-label="Copiar chave Pix" matTooltip="Copiar chave Pix" (click)="copyPix()">
               <mat-icon aria-hidden="true">content_copy</mat-icon>
@@ -58,41 +63,70 @@
       </button>
     </mat-card-actions>
   </form>
-  @if (app.user?.role === 'COORDENADOR' || app.user?.role === 'PARTICIPANTE') {
+  @if (master || app.user?.role === 'COORDENADOR' || app.user?.role === 'PARTICIPANTE') {
     <section class="master-credentials-panel">
-      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="lock" />Alterar senha</h2>
-      <p>Ao alterar a senha, você precisará entrar novamente nos outros dispositivos.</p>
-      <form (ngSubmit)="changeCoordinatorPassword()" ngNativeValidate>
-        <input type="hidden" name="username" autocomplete="username" [value]="app.profile.email" />
-        <label>Senha atual
-          <input type="password" name="currentPassword" autocomplete="current-password" [(ngModel)]="currentPassword" required />
-        </label>
-        <label>Nova senha (mínimo de 8 caracteres)
-          <input type="password" name="nextPassword" autocomplete="new-password" [(ngModel)]="nextPassword" required minlength="8" maxlength="72" />
-        </label>
-        <label>Confirme a nova senha
-          <input type="password" name="repeatedPassword" autocomplete="new-password" [(ngModel)]="repeatedPassword" required minlength="8" maxlength="72" />
-        </label>
+      <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="lock" />{{ master ? "Credenciais de acesso" : "Alterar senha" }}</h2>
+      @if (master) {
+        <p>Confirme as alterações com a senha atual. Para trocar a senha, escolha uma nova com pelo menos 12 caracteres.</p>
+      } @else {
+        <p>Use pelo menos 8 caracteres na nova senha. Após a troca, entre novamente nos outros dispositivos.</p>
+      }
+      <form [formGroup]="credentials" (ngSubmit)="saveCredentials()">
+        <div class="profile-fields" [attr.inert]="changingPassword() ? '' : null">
+          @if (master) {
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Nome completo <span aria-hidden="true">*</span></mat-label>
+              <input matInput formControlName="name" autocomplete="name" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>E-mail <span aria-hidden="true">*</span></mat-label>
+              <input matInput type="email" formControlName="email" autocomplete="username" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+          } @else {
+            <input type="hidden" name="username" autocomplete="username" [value]="app.profile.email" />
+          }
+          <mat-form-field appearance="outline" hideRequiredMarker>
+            <mat-label>Senha atual <span aria-hidden="true">*</span></mat-label>
+            <input matInput formControlName="currentPassword" [type]="visible.has('currentPassword') ? 'text' : 'password'"
+              autocomplete="current-password" [required]="true" [errorStateMatcher]="immediate" />
+            <button mat-icon-button matSuffix type="button" (click)="toggleVisibility('currentPassword')"
+              [attr.aria-label]="visible.has('currentPassword') ? 'Ocultar senha atual' : 'Exibir senha atual'">
+              <mat-icon aria-hidden="true">{{ visible.has('currentPassword') ? "visibility_off" : "visibility" }}</mat-icon>
+            </button>
+          </mat-form-field>
+          <mat-form-field appearance="outline" hideRequiredMarker>
+            <mat-label>Nova senha @if (!master) { <span aria-hidden="true">*</span> }</mat-label>
+            <input matInput formControlName="password" [type]="visible.has('password') ? 'text' : 'password'"
+              autocomplete="new-password" [required]="!master" [errorStateMatcher]="immediate" />
+            <button mat-icon-button matSuffix type="button" (click)="toggleVisibility('password')"
+              [attr.aria-label]="visible.has('password') ? 'Ocultar nova senha' : 'Exibir nova senha'">
+              <mat-icon aria-hidden="true">{{ visible.has('password') ? "visibility_off" : "visibility" }}</mat-icon>
+            </button>
+            @if (credentials.controls.password.value) {
+              <mat-error>{{ credentials.controls.password.hasError("tooLong") ? "Use até 72 bytes." : "Confira a nova senha." }}</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline" hideRequiredMarker>
+            <mat-label>Confirme a nova senha @if (!master || !!credentials.controls.password.value) { <span aria-hidden="true">*</span> }</mat-label>
+            <input matInput formControlName="confirmation" [type]="visible.has('confirmation') ? 'text' : 'password'"
+              autocomplete="new-password" [required]="!master || !!credentials.controls.password.value" [errorStateMatcher]="confirmationMatcher" />
+            <button mat-icon-button matSuffix type="button" (click)="toggleVisibility('confirmation')"
+              [attr.aria-label]="visible.has('confirmation') ? 'Ocultar confirmação da nova senha' : 'Exibir confirmação da nova senha'">
+              <mat-icon aria-hidden="true">{{ visible.has('confirmation') ? "visibility_off" : "visibility" }}</mat-icon>
+            </button>
+            @if (credentials.controls.confirmation.value && credentials.hasError("mismatch")) {
+              <mat-error>As senhas não conferem.</mat-error>
+            }
+          </mat-form-field>
+        </div>
         <div class="profile-actions">
-          <button class="primary save-action" type="submit" [disabled]="changingPassword()">
-            {{ changingPassword() ? "Salvando…" : "Alterar senha" }}
+          <button class="primary save-action" type="submit" [disabled]="!credentials.valid || changingPassword()">
+            {{ changingPassword() ? "Salvando…" : master ? "Atualizar perfil e credenciais" : "Alterar senha" }}
           </button>
         </div>
       </form>
     </section>
   }
-  <section *ngIf="app.user?.role === 'MASTER'" class="master-credentials-panel">
-    <h2><mat-icon class="title-icon" aria-hidden="true" fontIcon="lock" />Credenciais de acesso</h2>
-    <p>Atualize seu nome e e-mail. Para trocar a senha, preencha os campos de nova senha. A senha atual confirma qualquer alteração.</p>
-    <form (ngSubmit)="updateMasterCredentials()">
-      <label>Nome do usuário<input name="masterCredentialName" [(ngModel)]="app.masterCredentialName" autocomplete="name" required minlength="2" /></label>
-      <label>Senha atual<span class="password-input-wrap"><input name="masterCurrentPassword" [type]="app.showLoginPassword ? 'text' : 'password'" [(ngModel)]="app.masterCurrentPassword" autocomplete="current-password" required /><button class="password-visibility-toggle" type="button" (click)="app.showLoginPassword = !app.showLoginPassword" [attr.aria-label]="app.showLoginPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showLoginPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <label>Novo e-mail de acesso<input name="masterCredentialEmail" type="email" [(ngModel)]="app.masterCredentialEmail" autocomplete="username" required /></label>
-      <label>Nova senha (opcional, mínimo 12 caracteres)<span class="password-input-wrap"><input name="masterCredentialPassword" [type]="app.showNewPassword ? 'text' : 'password'" [(ngModel)]="app.newPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showNewPassword = !app.showNewPassword" [attr.aria-label]="app.showNewPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showNewPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <label>Confirme a nova senha<span class="password-input-wrap"><input name="masterCredentialPasswordConfirm" [type]="app.showConfirmPassword ? 'text' : 'password'" [(ngModel)]="app.confirmPassword" minlength="12" autocomplete="new-password" /><button class="password-visibility-toggle" type="button" (click)="app.showConfirmPassword = !app.showConfirmPassword" [attr.aria-label]="app.showConfirmPassword ? 'Ocultar senha' : 'Exibir senha'"><mat-icon>{{ app.showConfirmPassword ? 'visibility_off' : 'visibility' }}</mat-icon></button></span></label>
-      <div class="profile-actions"><button class="primary save-action" type="submit">Atualizar perfil e credenciais</button></div>
-    </form>
-  </section>
   <p *ngIf="app.profile.deletionRequestedAt" class="muted">Solicitação de exclusão enviada em {{ app.profile.deletionRequestedAt | date:"dd/MM/yyyy 'às' HH'h'mm" }}.</p>
   <button *ngIf="app.user?.role === 'PARTICIPANTE'" class="secondary-action" type="button" [disabled]="!!app.profile.deletionRequestedAt" (click)="requestCoordinatorDeletion()">Solicitar exclusão dos meus dados</button>
   <section *ngIf="app.user?.role === 'COORDENADOR'" class="detail subscription-card">

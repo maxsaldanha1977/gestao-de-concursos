@@ -30,3 +30,22 @@ export function createProfileForm() {
     pixKey,
   });
 }
+
+export function createCredentialsForm(master = false) {
+  const password = new FormControl("", {
+    nonNullable: true,
+    validators: [
+      ...(master ? [] : [Validators.required]),
+      Validators.minLength(master ? 12 : 8),
+      Validators.pattern(/\S/),
+      control => new TextEncoder().encode(control.value).length > 72 ? { tooLong: true } : null,
+    ],
+  });
+  return new FormGroup({
+    name: new FormControl("", { nonNullable: true, validators: master ? [Validators.required, Validators.pattern(/.*\S.*\S.*/)] : [] }),
+    email: new FormControl("", { nonNullable: true, validators: master ? [Validators.required, Validators.email] : [] }),
+    currentPassword: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.minLength(8)] }),
+    password,
+    confirmation: new FormControl("", { nonNullable: true, validators: master ? [] : [Validators.required] }),
+  }, { validators: group => group.get("confirmation")?.value === password.value ? null : { mismatch: true } });
+}
