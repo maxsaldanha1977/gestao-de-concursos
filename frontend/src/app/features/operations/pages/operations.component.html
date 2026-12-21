@@ -136,6 +136,18 @@
     >
   </ng-template>
   <div class="operations-panels">
+  <mat-expansion-panel *ngIf="app.canManageSelectedEvent" class="event-panel" id="crud-coordination"
+    [expanded]="app.expandedPanels.coordination" (expandedChange)="app.expandedPanels.coordination = $event">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
+    </mat-expansion-panel-header>
+    <ng-template matExpansionPanelContent>
+      <app-coordination [mailbagsEnabled]="app.mailbagsEnabled" (runAction)="runStepAction($event)" [eventId]="app.selected.id"
+        [phases]="app.selected.coordinationPhases || []"
+        [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
+    </ng-template>
+  </mat-expansion-panel>
+
   <mat-expansion-panel *ngIf="app.user?.role === 'COORDENADOR' && app.selected.coordinatorId === app.user?.id"
     class="event-panel" id="crud-notices" [expanded]="app.expandedPanels.notices"
     (expandedChange)="app.expandedPanels.notices = $event">
@@ -184,18 +196,6 @@
     </ng-template>
     </mat-expansion-panel
   >
-
-  <mat-expansion-panel *ngIf="app.canManageSelectedEvent" class="event-panel" id="crud-coordination"
-    [expanded]="app.expandedPanels.coordination" (expandedChange)="app.expandedPanels.coordination = $event">
-    <mat-expansion-panel-header>
-      <mat-panel-title class="event-panel-title"><mat-icon aria-hidden="true">assignment</mat-icon>Roteiro da coordenação</mat-panel-title>
-    </mat-expansion-panel-header>
-    <ng-template matExpansionPanelContent>
-      <app-coordination [mailbagsEnabled]="app.mailbagsEnabled" (runAction)="runStepAction($event)" [eventId]="app.selected.id"
-        [phases]="app.selected.coordinationPhases || []"
-        [items]="app.selected.coordinationSteps || []" [date]="app.selected.date" [schedule]="app.selected.scheduleDetails" />
-    </ng-template>
-  </mat-expansion-panel>
 
   <app-structure />
 
