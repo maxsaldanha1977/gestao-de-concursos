@@ -362,7 +362,13 @@ test("avisos de presença chegam à Visão Geral após a gravação de falta e d
   const listen = jest.spyOn(changes, "wait");
   const scoped = jest.spyOn(db.event, "findFirst").mockResolvedValue({ coordinatorId: "coord-1" });
   const update = jest.spyOn(db.participation, "update").mockImplementation(async ({ data }) => ({
-    userId: "member", attendance: data.attendance,
+    id: "p", eventId: "evt", userId: "member", attendance: data.attendance,
+  }));
+  const transaction = jest.spyOn(db, "$transaction").mockImplementation(fn => fn({
+    participation: { update },
+    assignment: { deleteMany: jest.fn() },
+    eventAssistantFloor: { deleteMany: jest.fn() },
+    eventAssistant: { updateMany: jest.fn(), findMany: async () => [] },
   }));
   const token = app.get(JwtService).sign({ sub: "coord-1", role: "COORDENADOR" });
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -383,6 +389,7 @@ test("avisos de presença chegam à Visão Geral após a gravação de falta e d
       expect(await (await notification).json()).toEqual({ changed: true });
     }
   } finally {
+    transaction.mockRestore();
     listen.mockRestore();
     scoped.mockRestore();
     update.mockRestore();

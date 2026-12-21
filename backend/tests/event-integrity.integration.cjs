@@ -346,3 +346,48 @@ test("ausência bloqueia pagamento e aviso, mas permite estorno e correção", a
   assert.equal(result.history.action, "ESTORNO");
   await assert.rejects(pay(), /Pagamento bloqueado/);
 });
+
+for (const source of ["coordenação", "WhatsApp"]) {
+  test(`ausência via ${source} libera o ambiente, mantém o membro e impede realocação até corrigir`, async () => {
+    const { actor, person, member, id } = await fixture();
+    const venue = await db.venue.create({ data: { eventId: id, name: "Unidade" } });
+    const floor = await db.floor.create({ data: { venueId: venue.id, name: "Térreo" } });
+    const space = await db.space.create({ data: { floorId: floor.id, name: "01", type: "SALA", requiredStaff: 1 } });
+    const job = await db.jobFunction.create({ data: {
+      name: "Fiscal", event: { connect: { id } },
+      coordinatorFunction: { create: { name: "Fiscal", coordinatorId: actor.sub, spaceType: "SALA" } },
+    } });
+    const assign = () => service.assign(actor, id, { participationId: member.id, spaceId: space.id, functionId: job.id });
+    await assign();
+    if (source === "WhatsApp") {
+      const rsvp = new EventRsvpService(db, { verifyAsync: async () => ({
+        purpose: "event-attendance-rsvp", participationId: member.id, date: "2031-05-02",
+      }) });
+      await rsvp.respond("teste", false);
+    } else {
+      await service.presence(actor, id, { userId: person.id, attendance: "FALTOU" });
+    }
+    const row = await db.participation.findUniqueOrThrow({ where: { id: member.id }, include: { assignments: true } });
+    assert.equal(row.attendance, "FALTOU");
+    assert.equal(row.assignments.length, 0);
+    await assert.rejects(assign(), /Confirme a presença/);
+    await service.presence(actor, id, { userId: person.id, attendance: "PRESENTE" });
+    assert.equal(await db.assignment.count({ where: { participationId: member.id } }), 0);
+    await assign();
+  });
+}
+
+test("a ausência do assistente libera os andares sem revogar a função", async () => {
+  const { actor, person, id } = await fixture();
+  const venue = await db.venue.create({ data: { eventId: id, name: "Unidade" } });
+  const floor = await db.floor.create({ data: { venueId: venue.id, name: "Térreo" } });
+  await service.addAssistant(actor, id, { userId: person.id, floorIds: [floor.id] });
+  await service.presence(actor, id, { userId: person.id, attendance: "FALTOU" });
+  const assistant = await db.eventAssistant.findUniqueOrThrow({
+    where: { eventId_userId: { eventId: id, userId: person.id } }, include: { floorAssignments: true },
+  });
+  assert.equal(assistant.floorId, null);
+  assert.equal(assistant.allFloors, false);
+  assert.equal(assistant.floorAssignments.length, 0);
+  await assert.rejects(service.setAssistantFloor(actor, id, person.id, { allFloors: true }), /Confirme a presença/);
+});

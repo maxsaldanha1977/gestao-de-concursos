@@ -268,9 +268,10 @@ export abstract class WorkspaceViewModel {
       this.logout();
     }
   }
-  syncTeam() {
+  syncTeam(force = false) {
     const event = this.selected;
     if (!event || this.activeSection !== "operations") return EMPTY;
+    if (force) return this.reloadSelectedEvent(event.id).pipe(catchError(() => EMPTY));
     return this.operationsApi.checkTeamRsvp(event.id).pipe(
       switchMap((statuses) => {
         if (this.selected !== event) return EMPTY;

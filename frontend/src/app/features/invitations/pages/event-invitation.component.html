@@ -29,7 +29,7 @@
         } @else if (details.confirmed) {
           <p role="status">Presença confirmada.</p>
         } @else {
-          <p>Você comparecerá ao evento? Se escolher “Não comparecerei”, sua ausência será registrada na lista de presença.</p>
+          <p>Você comparecerá ao evento? Se escolher “Não comparecerei”, sua ausência será registrada na lista de presença e sua alocação será liberada.</p>
           <div class="response-actions">
             <button type="button" class="primary" [disabled]="confirming()" (click)="confirm()">Confirmo</button>
             <button type="button" class="secondary-action" [disabled]="confirming()" (click)="confirm(false)">Não comparecerei</button>

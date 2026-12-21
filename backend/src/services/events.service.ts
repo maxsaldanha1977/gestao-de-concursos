@@ -74,6 +74,13 @@ export class EventsService {
     private readonly attendanceChanges: AttendanceChangesService = new AttendanceChangesService(),
   ) {}
 
+  private async requireAssignable(tx: Prisma.TransactionClient, participationId: string) {
+    const member = await teamRepository.lockForAllocation(tx, participationId);
+    if (!member) throw new ConflictException("Este participante já saiu da equipe.");
+    if (member.attendance === "FALTOU")
+      throw new ConflictException("Confirme a presença do participante antes de alocá-lo.");
+  }
+
   private async ensureNoScheduleConflict(event: any, userId: string) {
     if (!event.date) return;
     const dates = scheduledEventDays(event)
@@ -440,6 +447,7 @@ export class EventsService {
           throw new BadRequestException(
             "O participante selecionado não está cadastrado neste evento",
           );
+        await this.requireAssignable(tx, participation.id);
         const assistant = await teamRepository.findEventAssistantForAddSpace(tx, id, participation);
         if (assistant) {
           await teamRepository.deleteManyAssignmentForAddSpace(tx, participation);
@@ -551,6 +559,7 @@ export class EventsService {
           throw new BadRequestException(
             "O participante selecionado não está cadastrado neste evento",
           );
+        await this.requireAssignable(tx, participation.id);
         const assistant = await teamRepository.findEventAssistantForUpdateSpace(
           tx,
           id,
@@ -872,6 +881,7 @@ export class EventsService {
     const jobFunction = selectedFunction;
     const result = await this.db.$transaction(async (tx) => {
       const participation = await teamRepository.ensureParticipation(tx, id, user.id);
+      await this.requireAssignable(tx, participation.id);
       const assignment = await teamRepository.createAssignmentForCreateParticipant(
         tx,
         participation,
@@ -905,8 +915,7 @@ export class EventsService {
       throw new BadRequestException("Escolha uma função ativa de andar deste evento.");
     const floorSelection = await resolveAssistantFloorSelection(this.db, id, b);
     return this.db.$transaction(async (tx) => {
-      if (!await lockMembership(tx, id, participation.userId))
-        throw new ConflictException("Este participante já saiu da equipe.");
+      await this.requireAssignable(tx, participation.id);
       await teamRepository.deleteManyAssignmentForAddAssistant(tx, participation);
       await teamRepository.upsertEventAssistantForAddAssistant(
         tx,
@@ -944,6 +953,7 @@ export class EventsService {
       throw new BadRequestException("O participante não está designado como assistente");
     const floorSelection = await resolveAssistantFloorSelection(this.db, id, b);
     return this.db.$transaction(async (tx) => {
+      await this.requireAssignable(tx, participation.id);
       await teamRepository.deleteManyAssignmentForSetAssistantFloor(tx, participation);
       await teamRepository.updateEventAssistantForSetAssistantFloor(tx, id, userId, floorSelection);
       await replaceAssistantFloorAssignments(tx, id, userId, floorSelection.floorIds);
@@ -1007,13 +1017,16 @@ export class EventsService {
       id,
       userId,
     );
-    const space = assistant
+    const absent = participation.attendance === "FALTOU";
+    if (absent && (d.spaceId || d.functionId || d.floorId || d.floorIds?.length || d.allFloors))
+      throw new ConflictException("Confirme a presença do participante antes de alocá-lo.");
+    const space = assistant || absent
       ? null
       : await venuesRepository.findFirstSpaceForUpdateParticipant(this.db, d, id);
-    const jobFunction = assistant
+    const jobFunction = assistant || absent
       ? null
       : await eventFunctionsRepository.findFirstJobFunctionForUpdateParticipant(this.db, d, id);
-    if (!assistant && (!space || !jobFunction))
+    if (!assistant && !absent && (!space || !jobFunction))
       throw new BadRequestException("Selecione um espaço e uma função ativa deste evento");
     if (!assistant && space?.type === "SALA_COORDENACAO")
       throw new BadRequestException("Salas de coordenação não aceitam participantes alocados.");
@@ -1021,14 +1034,20 @@ export class EventsService {
       throw new BadRequestException(
         "A função selecionada não é compatível com o tipo do ambiente.",
       );
-    if (!assistant) await this.ensureNoScheduleConflict(event, userId);
+    if (!assistant && !absent) await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     await protectSharedParticipant(this.db, actor.sub, userId, {
       name: d.name.trim(), email, cpf, phone: normalizeWhatsApp(d.phone), ...pix,
     });
+    if (absent) {
+      const user = await eventsRepository.updateParticipantAccount(this.db, userId, d, email, cpf, pix);
+      const { id: accountId, name, phone, pixKey, pixKeyType } = user;
+      return { user: { id: accountId, name, email, cpf, phone, pixKey, pixKeyType }, participation };
+    }
     if (assistant) {
       const floorSelection = await resolveAssistantFloorSelection(this.db, id, d);
       const user = await this.db.$transaction(async (tx) => {
+        await this.requireAssignable(tx, participation.id);
         const account = await eventsRepository.updateParticipantAccount(tx, userId, d, email, cpf, pix);
         await teamRepository.updateEventAssistantForUpdateParticipant(
           tx,
@@ -1065,6 +1084,7 @@ export class EventsService {
       ? requestedAdditionalPay
       : { additionalTime: false, additionalPayAmount: null };
     const result = await this.db.$transaction(async (tx) => {
+      await this.requireAssignable(tx, participation.id);
       const user = await eventsRepository.updateParticipantAccount(tx, userId, d, email, cpf, pix);
       let assignment;
       if (participation.assignments[0])
@@ -1175,14 +1195,10 @@ export class EventsService {
       );
     await this.ensureNoScheduleConflict(event, participation.userId);
     const additionalTime = parseAdditionalTime(b.additionalTime);
-    return teamRepository.createAssignmentForAssign(
-      this.db,
-      participation,
-      space,
-      fn,
-      b,
-      additionalTime,
-    );
+    return this.db.$transaction(async tx => {
+      await this.requireAssignable(tx, participation.id);
+      return teamRepository.createAssignmentForAssign(tx, participation, space, fn, b, additionalTime);
+    });
   }
 
   async dashboard(actor: SessionUser, id: string) {
@@ -1317,8 +1333,12 @@ export class EventsService {
       throw new ForbiddenException();
     if (!["PRESENTE", "FALTOU"].includes(b?.attendance))
       throw new BadRequestException("Status inválido");
-    const updated = await teamRepository.updateParticipationForPresence(this.db, id, b, actor.sub);
-    this.attendanceChanges.publish(event.coordinatorId, updated.userId);
+    const { updated, assistants } = await this.db.$transaction(async tx => {
+      const updated = await teamRepository.updateParticipationForPresence(tx, id, b, actor.sub);
+      if (updated.attendance === "FALTOU") await teamRepository.releaseAllocation(tx, updated);
+      return { updated, assistants: await teamRepository.eventAssistantIds(tx, id) };
+    });
+    this.attendanceChanges.publish(event.coordinatorId, updated.userId, assistants);
     return updated;
   }
 

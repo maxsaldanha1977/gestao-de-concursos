@@ -638,6 +638,29 @@ export function findEventAssistantForPresence(
   });
 }
 
+export async function lockForAllocation(tx: Prisma.TransactionClient, participationId: string) {
+  const [member] = await tx.$queryRaw<{ attendance: string }[]>`
+    SELECT attendance FROM "Participation" WHERE id = ${participationId} FOR UPDATE
+  `;
+  return member;
+}
+
+// A alteração da presença já bloqueou a participação nesta transação.
+export async function releaseAllocation(tx: Prisma.TransactionClient,
+  member: { id: string; eventId: string; userId: string }) {
+  const { eventId, userId } = member;
+  await deleteManyAssignmentForUnassign(tx, member);
+  await tx.eventAssistantFloor.deleteMany({ where: { eventId, userId } });
+  await tx.eventAssistant.updateMany({
+    where: { eventId, userId },
+    data: { floorId: null, allFloors: false },
+  });
+}
+
+export function eventAssistantIds(tx: Prisma.TransactionClient, eventId: string) {
+  return tx.eventAssistant.findMany({ where: { eventId }, select: { userId: true } });
+}
+
 export function updateParticipationForPresence(
   db: Prisma.TransactionClient,
   id: string,

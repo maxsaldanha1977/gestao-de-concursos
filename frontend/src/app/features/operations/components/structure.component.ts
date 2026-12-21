@@ -276,7 +276,7 @@ export class StructureComponent {
 
   unassignedParticipants() {
     return (this.app.selected?.participations || []).filter(
-      (p: any) => !(p.assignments || []).length && !this.app.isAssistant(p),
+      (p: any) => p.attendance !== "FALTOU" && !(p.assignments || []).length && !this.app.isAssistant(p),
     );
   }
 
@@ -646,7 +646,7 @@ export class StructureComponent {
         type: "select",
         placeholder: "Não alocar agora",
         options: (this.app.selected.participations || [])
-          .filter((p: any) => !(p.assignments || []).length && !this.app.isAssistant(p))
+          .filter((p: any) => p.attendance !== "FALTOU" && !(p.assignments || []).length && !this.app.isAssistant(p))
           .map((p: any) => ({
             value: p.id,
             label: p.user?.name || "Membro da equipe",

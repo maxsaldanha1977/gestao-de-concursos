@@ -1,13 +1,19 @@
 const { EventsService } = require("../dist/services/events.service");
 const actor = { role: "COORDENADOR", sub: "coord" };
-const update = jest.fn(({ data }) => data);
+const update = jest.fn(({ data }) => ({ ...data, id: "p", eventId: "event", userId: "user" }));
 const scoped = jest.fn();
-const service = new EventsService({ participation: { update } }, { scoped });
+const tx = {
+  participation: { update },
+  assignment: { deleteMany: jest.fn() },
+  eventAssistantFloor: { deleteMany: jest.fn() },
+  eventAssistant: { updateMany: jest.fn(), findMany: async () => [] },
+};
+const service = new EventsService({ $transaction: fn => fn(tx) }, { scoped });
 const change = attendance => service.presence(actor, "event", { attendance, userId: "user" });
 
 beforeEach(() => {
   jest.useFakeTimers().setSystemTime(new Date("2026-12-21T02:59:59Z"));
-  update.mockClear();
+  jest.clearAllMocks();
   scoped.mockResolvedValue({ date: new Date("2026-12-20") });
 });
 afterEach(() => jest.useRealTimers());
@@ -20,6 +26,8 @@ test.each([null, "2026-12-19", "2026-12-20", "2026-12-21"])("permite marcar e co
   scoped.mockResolvedValue({ date: date && new Date(date) });
   await expect(change("FALTOU")).resolves.toMatchObject({ attendance: "FALTOU", attendanceUpdatedBy: "coord" });
   await expect(change("PRESENTE")).resolves.toMatchObject({ attendance: "PRESENTE" });
+  expect(tx.assignment.deleteMany).toHaveBeenCalledTimes(1);
+  expect(tx.assignment.deleteMany).toHaveBeenCalledWith({ where: { participationId: "p" } });
 });
 
 test("somente a coordenação e o participante afetado recebem o aviso", () => {

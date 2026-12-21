@@ -1,4 +1,5 @@
 import { AttendanceChangesService } from "./attendance-changes.service";
+import { releaseAllocation, eventAssistantIds } from "../repositories/team.repository";
 import * as eventRsvpRepository from "../repositories/event-rsvp.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -193,9 +194,12 @@ export class EventRsvpService implements OnModuleInit, OnModuleDestroy {
         throw new ConflictException("A solicitação já foi respondida ou não está mais disponível.");
       }
       await eventRsvpRepository.recordDecision(tx, participation, confirmed, day);
-      return participation;
+      if (!confirmed) await releaseAllocation(tx, participation);
+      return { participation, assistants: await eventAssistantIds(tx, participation.eventId) };
     });
-    if (response) this.attendanceChanges.publish(response.event.coordinatorId, response.userId);
+    if (response) this.attendanceChanges.publish(
+      response.participation.event.coordinatorId, response.participation.userId, response.assistants,
+    );
     return { confirmed };
   }
 }

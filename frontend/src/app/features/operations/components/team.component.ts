@@ -1,10 +1,11 @@
+import { DashboardService } from "../../dashboard/services/dashboard.service";
 import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { whatsappDigits } from "../../../shared/phone-country";
 import { bindPopupMask, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { EMPTY, exhaustMap, fromEvent, startWith, switchMap, timer } from "rxjs";
+import { EMPTY, concatMap, filter, fromEvent, merge, startWith, switchMap, timer } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
 import { ParticipantsService } from "../../participants/services/participants.service";
@@ -47,10 +48,14 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
 })
 export class TeamComponent {
   constructor() {
+    const dashboard = inject(DashboardService);
     fromEvent(document, "visibilitychange").pipe(
       startWith(null),
-      switchMap(() => document.hidden ? EMPTY : timer(0, 5_000).pipe(
-        exhaustMap(() => this.app.syncTeam()),
+      switchMap(() => document.hidden ? EMPTY : merge(
+        timer(0, 5_000),
+        dashboard.attendanceChanges().pipe(filter(changed => changed)),
+      ).pipe(
+        concatMap(change => this.app.syncTeam(change === true)),
       )),
       takeUntilDestroyed(),
     ).subscribe();
@@ -224,8 +229,13 @@ export class TeamComponent {
     this.app.editingParticipantArrivalTime = "";
   }
 
+  isAbsent(userId: string) {
+    return this.app.selected?.participations?.some((p: any) => p.userId === userId && p.attendance === "FALTOU");
+  }
+
   saveParticipant(participant: any) {
-    if (
+    const absent = participant.attendance === "FALTOU";
+    if (!absent &&
       this.app.isAssistant(participant) &&
       !this.app.editingParticipantAllFloors &&
       !this.app.editingParticipantFloorIds.length
@@ -233,7 +243,7 @@ export class TeamComponent {
       this.app.showError(null, "Selecione um ou mais andares de atuação.");
       return;
     }
-    if (
+    if (!absent &&
       this.app.editingParticipantAdditionalTime &&
       (this.app.editingParticipantAdditionalPayAmount === null ||
         !Number.isFinite(Number(this.app.editingParticipantAdditionalPayAmount)) ||
@@ -249,18 +259,20 @@ export class TeamComponent {
           phone: rawValue(this.app.editingParticipantPhone || "", "PHONE"),
           pixKey: rawValue(this.app.editingParticipantPixKey.trim(), this.app.editingParticipantPixKeyType),
           pixKeyType: this.app.editingParticipantPixKeyType,
-          spaceId: this.app.editingParticipantSpaceId,
-          functionId: this.app.editingParticipantFunctionId,
-          additionalTime: this.app.editingParticipantAdditionalTime,
-          additionalPayAmount: this.app.editingParticipantAdditionalPayAmount,
-          arrivalTime: this.app.editingParticipantArrivalTime || "",
-          floorId: this.app.editingParticipantAllFloors
-            ? ""
-            : this.app.editingParticipantFloorIds[0] || "",
-          floorIds: this.app.editingParticipantAllFloors
-            ? []
-            : this.app.editingParticipantFloorIds,
-          allFloors: this.app.editingParticipantAllFloors,
+          ...(absent ? { spaceId: "", functionId: "" } : {
+            spaceId: this.app.editingParticipantSpaceId,
+            functionId: this.app.editingParticipantFunctionId,
+            additionalTime: this.app.editingParticipantAdditionalTime,
+            additionalPayAmount: this.app.editingParticipantAdditionalPayAmount,
+            arrivalTime: this.app.editingParticipantArrivalTime || "",
+            floorId: this.app.editingParticipantAllFloors
+              ? ""
+              : this.app.editingParticipantFloorIds[0] || "",
+            floorIds: this.app.editingParticipantAllFloors
+              ? []
+              : this.app.editingParticipantFloorIds,
+            allFloors: this.app.editingParticipantAllFloors,
+          }),
         })
       .subscribe({
         next: (r) => {
@@ -313,9 +325,9 @@ export class TeamComponent {
   }
 
   async addParticipant() {
-    const alreadyAllocated = new Set(
+    const unavailable = new Set(
       (this.app.selected.participations || [])
-        .filter((entry: any) => entry.assignments?.length)
+        .filter((entry: any) => entry.attendance === "FALTOU" || entry.assignments?.length)
         .map((entry: any) => entry.userId),
     );
     const roster = new Map(this.app.participantRoster.map((person) => [person.id, person]));
@@ -325,14 +337,14 @@ export class TeamComponent {
       }
     }
     const rosterOptions = [...roster.values()].filter(
-      (participant) => !alreadyAllocated.has(participant.id),
+      (participant) => !unavailable.has(participant.id),
     );
     if (!rosterOptions.length) {
       void Swal.fire({
         icon: "info",
         title: "Nenhum participante disponível",
         text: this.app.participantRoster.length
-          ? "Todos os participantes da lista já estão alocados neste evento."
+          ? "Não há participantes disponíveis para alocação neste evento."
           : "Cadastre uma pessoa em Participantes ou envie um convite em Avisos.",
         confirmButtonText: "Entendi",
       });
@@ -1004,10 +1016,16 @@ export class TeamComponent {
   }
 
   private changeAttendance(participant: any, attendance: "PRESENTE" | "FALTOU") {
-    this.operationsApi.changeAttendance(this.app.selected.id, { userId: participant.userId, attendance })
+    const event = this.app.selected;
+    this.operationsApi.changeAttendance(event.id, { userId: participant.userId, attendance })
       .subscribe({
         next: (r) => {
+          if (this.app.selected !== event) return;
           participant.attendance = r.attendance;
+          if (r.attendance === "FALTOU") {
+            participant.assignments = [];
+            if (this.app.editingParticipantId === participant.userId) this.cancelEditParticipant();
+          }
           this.app.refreshSelectedEvent();
           this.app.successAlert(
             "Presença atualizada",
@@ -1027,7 +1045,7 @@ export class TeamComponent {
     const eventId = this.app.selected.id;
     const result = await Swal.fire({
       title: "Confirmar ausência?",
-      text: `Marcar ${participant.user?.name || "este membro"} como ausente em ${this.app.selected.name}?`,
+      text: `Marcar ${participant.user?.name || "este membro"} como ausente em ${this.app.selected.name}? A alocação neste evento será removida.`,
       showCancelButton: true,
       confirmButtonText: "Confirmar ausência",
       cancelButtonText: "Cancelar",

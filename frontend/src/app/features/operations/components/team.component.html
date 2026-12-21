@@ -98,7 +98,7 @@
                     <mat-icon aria-hidden="true">account_circle</mat-icon>
                     {{ assistant.user?.name || "Assistente" }}
                   </strong>
-                  <div *ngIf="isCoordinator" class="record-actions"
+                  <div *ngIf="isCoordinator && !isAbsent(assistant.userId)" class="record-actions"
                     role="group" [attr.aria-label]="'Ações de ' + (assistant.user?.name || 'assistente')">
                     <button mat-button type="button" class="secondary-action" (click)="selectAssistantFloor(assistant)">
                       <mat-icon aria-hidden="true">edit_location_alt</mat-icon>
@@ -347,6 +347,7 @@
               <button
                 mat-icon-button
                 type="button"
+                *ngIf="p.attendance !== 'FALTOU' || app.isAssistant(p)"
                 class="action-icon-button assistant-icon-action"
                 [class.assistant-action-active]="app.isAssistant(p)"
                 [attr.aria-label]="app.isAssistant(p) ? 'Remover assistente' : 'Designar assistente'"
@@ -441,7 +442,9 @@
             >Chave Pix<span class="dial-field"><app-dial-code #pixCountry /><input [dialCode]="pixCountry"
               name="edit-participant-pix-key-{{ p.userId }}"
               [appMask]="app.editingParticipantPixKeyType" [(ngModel)]="app.editingParticipantPixKey" /></span></label
-          ><fieldset
+          >
+          @if (p.attendance !== "FALTOU") {
+          <fieldset
             class="assistant-floor-editor"
             *ngIf="app.isAssistant(p)"
           >
@@ -524,6 +527,7 @@
               [(ngModel)]="app.editingParticipantAdditionalPayAmount"
             />
           </label>
+          }
           <mat-card-actions class="participant-edit-actions" align="end">
             <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
               Cancelar
@@ -560,7 +564,7 @@
               <strong class="hierarchy-name">{{ app.isAssistant(p) ? app.assistantFloorLabel(assistantFor(p)) : participantAssignmentLabel(p) }}</strong>
               <small *ngIf="!app.isAssistant(p)">Função: {{ p.assignments?.[0]?.function?.name || p.invitedFunction?.name || "Não definida" }}</small>
             </div>
-            <div class="participant-allocation-actions" *ngIf="app.canManageSelectedEvent">
+            <div class="participant-allocation-actions" *ngIf="app.canManageSelectedEvent && p.attendance !== 'FALTOU'">
               <button
                 mat-icon-button
                 type="button"
