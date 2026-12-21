@@ -1,10 +1,9 @@
-import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { InputMaskDirective, DateMaskDirective } from "../../../shared/input-mask.directive";
 import { BrazilianDateAdapter } from "../../../core/services/brazilian-date-adapter";
 import { finalize, firstValueFrom } from "rxjs";
 import Swal from "sweetalert2";
-import { BoardMember } from "../../board-report/models/board-report.model";
+import { BoardAccount, BoardMember } from "../../board-report/models/board-report.model";
 import { EventsService } from "../services/events.service";
 import { BoardReportService } from "../../board-report/services/board-report.service";
 import { Component, inject } from "@angular/core";
@@ -20,12 +19,12 @@ import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatInputModule } from "@angular/material/input";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { MatExpansionModule } from "@angular/material/expansion";
-import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.component";
 
 @Component({
   selector: "app-events",
   standalone: true,
-  imports: [PhoneNumberComponent, DialCodeComponent,
+  imports: [
+    DialCodeComponent,
     InputMaskDirective,
     DateMaskDirective,
     CommonModule,
@@ -39,7 +38,6 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
     MatInputModule,
     MatAutocompleteModule,
     MatSlideToggleModule,
-    WhatsappIconComponent,
   ],
   styleUrl: "./events.component.scss",
   templateUrl: "./events.component.html",
@@ -124,10 +122,37 @@ export class EventsComponent {
   }
 
   async addBoardMember(event: any) {
+    let accounts: BoardAccount[];
+    try {
+      accounts = await firstValueFrom(this.boardReportApi.loadBoardAccounts());
+    } catch (error) {
+      this.app.showError(error, "Não foi possível carregar os responsáveis da banca.");
+      return;
+    }
+    const linked = new Set((event.boardMembers ?? []).map((member: { user: BoardMember }) => member.user.id));
+    const options = accounts
+      .filter(account => !linked.has(account.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }))
+      .map(account => ({ value: account.email, label: `${account.name} — ${account.email}` }));
+    if (!options.length) {
+      const result = await Swal.fire({
+        icon: "info",
+        title: "Nenhum responsável disponível",
+        text: accounts.length
+          ? "Todos os responsáveis cadastrados já estão vinculados a este evento."
+          : "Cadastre um responsável da banca antes de vinculá-lo ao evento.",
+        showCancelButton: true,
+        confirmButtonText: "Ir para Responsáveis da banca",
+        cancelButtonText: "Voltar",
+      });
+      if (result.isConfirmed) this.app.navigate("board-members");
+      return;
+    }
     const values = await this.app.formPopup("Vincular responsável da banca", [
-      { name: "email", label: "E-mail de acesso", type: "email", maxlength: 254, required: true },
-      { name: "name", label: "Nome completo (nova conta)", maxlength: 120 },
-      { name: "phone", label: "WhatsApp com DDD (nova conta)", type: "tel", placeholder: "(21) 99999-9999", maxlength: 30 },
+      {
+        name: "email", label: "Responsável da banca", type: "select", required: true,
+        placeholder: "Selecione um responsável", options,
+      },
     ], async (data) => {
       const user = await firstValueFrom(this.boardReportApi.addBoardMember(event.id, data));
       const members: { user: BoardMember }[] = event.boardMembers ?? [];
@@ -135,7 +160,7 @@ export class EventsComponent {
         (first, second) => first.user.name.localeCompare(second.user.name, "pt-BR", { sensitivity: "base" }),
       );
     });
-    if (values) this.app.successAlert("Responsável vinculado", "No primeiro acesso, use “Esqueci minha senha” para receber a senha provisória no WhatsApp cadastrado.");
+    if (values) this.app.successAlert("Responsável vinculado", "O acesso ao relatório deste evento foi liberado.");
   }
 
   async removeBoardMember(event: any, user: BoardMember) {
