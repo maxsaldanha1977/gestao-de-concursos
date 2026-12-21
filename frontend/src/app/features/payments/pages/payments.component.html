@@ -120,6 +120,12 @@
               </button>
             </div>
             <small>{{ participantPaymentFunctionName(paymentEvent, participant) }}</small>
+            @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
+              <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
+            }
+            @if (participant.paymentReceipt?.data) {
+              <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
+            }
           </div>
           <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone && !blocked" [class.is-blocked]="blocked">
             {{ blocked ? "Bloqueado" : participant.paymentDone ? "Pago" : "Pendente" }}
@@ -132,17 +138,6 @@
             <span><small>Valor pago</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
           </div>
           }
-          <div class="payment-receipt">
-            <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
-              {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
-            </span>
-            @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
-              <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
-            }
-            @if (participant.paymentReceipt?.data) {
-              <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
-            }
-          </div>
           <div class="payment-participant-actions">
             <button
               class="payment-rpa-button"

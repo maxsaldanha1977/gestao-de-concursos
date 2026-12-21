@@ -3596,7 +3596,7 @@ canvas {
 }
 .payment-participant-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(242px, 0.8fr) minmax(145px, 0.5fr) 184px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(242px, 0.8fr) 184px;
   align-items: center;
   gap: 16px;
   min-width: 0;
@@ -3662,21 +3662,6 @@ canvas {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
-}
-.payment-receipt {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.payment-receipt-status {
-  color: var(--color-action);
-  font-size: 11px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-.payment-receipt-status.missing {
-  color: var(--color-warning);
 }
 .payment-confirm-button {
   min-height: 38px;
@@ -3748,14 +3733,14 @@ canvas {
   }
   .payment-participant-identity {
     grid-column: 1;
-    grid-row: 1 / 3;
+    grid-row: 1 / 4;
   }
   .payment-status,
   .payment-participant-amounts {
     grid-column: 2;
   }
-  .payment-receipt {
-    grid-column: 1;
+  .payment-participant-actions {
+    grid-column: 2;
   }
 }
 @container payments (max-width: 540px) {
@@ -3779,32 +3764,6 @@ canvas {
     white-space: normal;
   }
 }
-.payment-receipt-popup p {
-  margin: 0 0 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
-.payment-receipt-popup label {
-  margin: 0 0 8px;
-  gap: 6px;
-}
-.payment-receipt-popup input[type="file"] {
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  box-sizing: border-box;
-  font: inherit;
-  font-size: 12px;
-}
-.payment-receipt-popup > small {
-  display: block;
-  color: var(--color-warning);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 .shell button:not(:where(.login-links button)):not(.recovery-action):not(.side-nav button):not(.event):not(.save-action):not(.cancel-action) {
   border: 1px solid var(--color-divider) !important;
   border-radius: 9px !important;

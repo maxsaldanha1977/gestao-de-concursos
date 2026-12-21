@@ -425,30 +425,6 @@ export function requireEventForDashboard(db: Prisma.TransactionClient, id: strin
   });
 }
 
-export function upsertPaymentReceiptForPayment(
-  db: Prisma.TransactionClient,
-  before: { id: string },
-  receiptName: string,
-  receiptType: string,
-  receiptData: string,
-) {
-  return db.paymentReceipt.upsert({
-    where: { participationId: before.id },
-    create: {
-      participationId: before.id,
-      fileName: receiptName,
-      mimeType: receiptType,
-      data: receiptData,
-    },
-    update: {
-      fileName: receiptName,
-      mimeType: receiptType,
-      data: receiptData,
-      createdAt: new Date(),
-    },
-  });
-}
-
 export function createNotificationDeliveryForPayment(
   db: Prisma.TransactionClient,
   id: string,

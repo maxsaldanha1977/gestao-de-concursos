@@ -465,7 +465,7 @@ export class PaymentsComponent {
     if (!paymentDone) {
       const decision = await Swal.fire({
         title: "Estornar registro de pagamento?",
-        text: "O lançamento e o comprovante ficarão no histórico.",
+        text: "O lançamento ficará no histórico.",
         showCancelButton: true, confirmButtonText: "Registrar estorno", cancelButtonText: "Cancelar",
       });
       if (decision.isConfirmed) this.savePaymentStatus(event.id, participant, false);
@@ -475,86 +475,25 @@ export class PaymentsComponent {
     const amountText = amount == null
       ? "Atenção! O pagamento ficará sem valor histórico e sem RPA. Defina a remuneração em Equipe antes de confirmar se quiser registrar o valor."
       : "Valor a registrar: " + amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-    const result = await Swal.fire<any>({
+    const result = await Swal.fire({
       title: "Confirmar pagamento",
-      html: `<div class="payment-receipt-popup">
-        <p>Confirme o pagamento de <strong>${this.app.escapePopupHtml(participant.user?.name || "membro da equipe")}</strong>. O comprovante é opcional.</p>
-        <p>${amountText}</p>
-        <label for="payment-receipt-file">Comprovante (PDF ou imagem)<input id="payment-receipt-file" type="file" accept="application/pdf,image/*"></label>
-        <small id="payment-receipt-hint">${participant.paymentReceipt ? `Comprovante atual: ${this.app.escapePopupHtml(participant.paymentReceipt.fileName)}. Se não escolher outro, ele será mantido.` : "Comprovante não anexado. Você pode confirmar sem arquivo."}</small>
-      </div>`,
-      customClass: { popup: "swal-form-popup" },
+      text: `Confirme o pagamento de ${participant.user?.name || "membro da equipe"}. ${amountText}`,
       focusConfirm: false,
       showCancelButton: true,
       confirmButtonText: "Confirmar pagamento",
       cancelButtonText: "Cancelar",
-      didOpen: () => {
-        const input = document.getElementById("payment-receipt-file") as HTMLInputElement | null;
-        input?.addEventListener("change", () => {
-          const file = input.files?.[0];
-          const hint = document.getElementById("payment-receipt-hint");
-          if (hint && file) hint.textContent = `Arquivo selecionado: ${file.name}`;
-        });
-      },
-      preConfirm: async () => {
-        const input = document.getElementById("payment-receipt-file") as HTMLInputElement | null;
-        const file = input?.files?.[0];
-        if (!file) return {};
-        if (file.size > 6 * 1024 * 1024) {
-          Swal.showValidationMessage("O comprovante deve ter no máximo 6 MB.");
-          return false;
-        }
-        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-        const imageExtension = /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(file.name);
-        const isImage = file.type.startsWith("image/") || imageExtension;
-        if (!isPdf && !isImage) {
-          Swal.showValidationMessage("Selecione um arquivo PDF ou uma imagem.");
-          return false;
-        }
-        const mimeType = isPdf
-          ? "application/pdf"
-          : file.type.startsWith("image/")
-            ? file.type
-            : "image/jpeg";
-        try {
-          const rawData = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ""));
-            reader.onerror = () => reject(new Error("Falha ao ler arquivo"));
-            reader.readAsDataURL(file);
-          });
-          const encodedContent = rawData.slice(rawData.indexOf(",") + 1);
-          const data = `data:${mimeType};base64,${encodedContent}`;
-          return { data, fileName: file.name, mimeType };
-        } catch {
-          Swal.showValidationMessage("Não foi possível ler o comprovante selecionado.");
-          return false;
-        }
-      },
     });
-    if (!result.isConfirmed) return;
-    this.savePaymentStatus(event.id, participant, true, result.value || {});
+    if (result.isConfirmed) this.savePaymentStatus(event.id, participant, true);
   }
 
-  private savePaymentStatus(
-    eventId: string,
-    participant: any,
-    paymentDone: boolean,
-    receipt: { data?: string; fileName?: string; mimeType?: string } = {},
-  ) {
+  private savePaymentStatus(eventId: string, participant: any, paymentDone: boolean) {
     if (paymentDone && this.paymentBlocked(participant)) {
       this.app.showError(null, "Pagamento bloqueado. O participante está ausente neste evento.");
       return;
     }
     const saveKey = `${eventId}:${participant.userId}`;
     this.app.paymentSaving[saveKey] = true;
-    const body: any = { paymentDone };
-    if (receipt.data) {
-      body.paymentReceiptData = receipt.data;
-      body.paymentReceiptName = receipt.fileName;
-      body.paymentReceiptType = receipt.mimeType;
-    }
-    this.operationsApi.savePaymentStatus(eventId, participant.userId, body)
+    this.operationsApi.savePaymentStatus(eventId, participant.userId, { paymentDone })
       .subscribe({
         next: (r) => {
           const notificationFailed = r.paymentDone && !r.notificationSent;
@@ -567,9 +506,7 @@ export class PaymentsComponent {
                     paymentDone: r.paymentDone,
                     paymentSnapshot: r.paymentSnapshot,
                     paymentNotificationFailed: notificationFailed,
-                    paymentReceipt: r.paymentReceiptAttached
-                      ? r.paymentReceipt || current.paymentReceipt
-                      : null,
+                    paymentReceipt: r.paymentReceipt ?? null,
                   }
                 : current,
             );
@@ -586,13 +523,13 @@ export class PaymentsComponent {
             void Swal.fire({
               icon: "warning",
               title: "Pagamento salvo; aviso pendente",
-              text: `O status foi salvo. ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."} Não foi possível confirmar o envio do aviso pelo WhatsApp. Você pode tentar novamente em Pagamentos.`,
+              text: "Não foi possível confirmar o envio do aviso pelo WhatsApp. Você pode tentar novamente em Pagamentos.",
               confirmButtonText: "OK",
             });
           else
             this.app.successAlert(
               "Pagamento atualizado",
-              `${paymentDone ? "Pagamento marcado como realizado." : "Estorno registrado."} ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."}`,
+              paymentDone ? "Pagamento marcado como realizado." : "Estorno registrado.",
             );
         },
         error: (e) => {

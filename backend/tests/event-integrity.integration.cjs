@@ -47,9 +47,12 @@ test("pagamento de assistente preserva valor, estorno, comprovante e revogação
   await service.addAssistant(actor, id, { userId: person.id, functionId: job.id, allFloors: true });
   const assistant = { role: person.role, sub: person.id };
   await access.scoped(assistant, id);
-  const body = { paymentDone: true, paymentReceiptName: "teste.pdf",
-    paymentReceiptData: "data:application/pdf;base64,QQ==", paymentReceiptType: "application/pdf" };
-  await service.payment(actor, id, person.id, body);
+  const body = { paymentDone: true };
+  const receipt = { fileName: "teste.pdf", data: "data:application/pdf;base64,QQ==", mimeType: "application/pdf" };
+  const paid = await service.payment(actor, id, person.id, body);
+  assert.equal(paid.paymentReceipt, null);
+  // Simula um comprovante armazenado antes da retirada dos anexos.
+  await db.paymentReceipt.create({ data: { participationId: paid.id, ...receipt } });
   await db.jobFunction.update({ where: { id: job.id }, data: { payAmount: 180 } });
   const [event] = await service.list(actor);
   assert.equal(event.participations[0].paymentSnapshot.total, "150");
@@ -60,12 +63,13 @@ test("pagamento de assistente preserva valor, estorno, comprovante e revogação
   assert.equal(reversed.history.receipt.fileName, "teste.pdf");
   assert.equal(reversed.paymentReceipt, null);
   await service.payment(actor, id, person.id, body);
+  await db.paymentReceipt.create({ data: { participationId: paid.id, ...receipt } });
   await service.deleteParticipant(actor, id, person.id);
   await assert.rejects(access.scoped(assistant, id), /Acesso negado/);
   assert.equal(await auth.findAssistantAccess(db, person.id), null);
   const [removed] = await service.list(actor);
   assert.equal(removed.paymentHistory[0].snapshot.total, "180");
-  assert.equal(removed.paymentHistory[0].receipt.data, body.paymentReceiptData);
+  assert.equal(removed.paymentHistory[0].receipt.data, receipt.data);
   await assert.rejects(service.remove(actor, id), /financeiro/);
 });
 
@@ -327,10 +331,11 @@ test("a Visão Geral recebe a recusa do WhatsApp já gravada e a correção da c
 test("ausência bloqueia pagamento, comprovante e aviso, mas permite estorno e correção", async () => {
   const { actor, id, member, person } = await fixture();
   const mark = attendance => service.presence(actor, id, { userId: person.id, attendance });
-  const pay = () => service.payment(actor, id, person.id, {
+  const pay = () => service.payment(actor, id, person.id, { paymentDone: true });
+  await assert.rejects(service.payment(actor, id, person.id, {
     paymentDone: true, paymentReceiptName: "recibo.pdf",
     paymentReceiptType: "application/pdf", paymentReceiptData: "data:application/pdf;base64,QQ==",
-  });
+  }), /não aceita novos comprovantes/);
   await mark("FALTOU");
   await assert.rejects(pay(), /Pagamento bloqueado/);
   const untouched = await db.participation.findUniqueOrThrow({
@@ -346,6 +351,6 @@ test("ausência bloqueia pagamento, comprovante e aviso, mas permite estorno e c
   await mark("FALTOU");
   const result = await service.payment(actor, id, person.id, { paymentDone: false });
   assert.equal(result.paymentDone, false);
-  assert.equal(result.history.receipt.fileName, "recibo.pdf");
+  assert.equal(result.history.receipt, null);
   await assert.rejects(pay(), /Pagamento bloqueado/);
 });

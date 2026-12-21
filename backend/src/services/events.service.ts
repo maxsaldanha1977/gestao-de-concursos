@@ -1334,25 +1334,9 @@ export class EventsService {
     if (typeof b.paymentDone !== "boolean")
       throw new BadRequestException("Informe o status do pagamento");
 
-    let receiptData: string | undefined;
-    let receiptName: string | undefined;
-    let receiptType: string | undefined;
-    if (
-      b.paymentReceiptData !== undefined &&
-      b.paymentReceiptData !== null &&
-      b.paymentReceiptData !== ""
-    ) {
-      receiptData = String(b.paymentReceiptData);
-      receiptName = String(b.paymentReceiptName || "comprovante");
-      receiptType = String(b.paymentReceiptType || "");
-      const allowedType = receiptType === "application/pdf" || receiptType.startsWith("image/");
-      if (!allowedType || !receiptData.startsWith(`data:${receiptType};base64,`))
-        throw new BadRequestException("Anexe um comprovante PDF ou uma imagem válida");
-      if (receiptData.length > 8_500_000)
-        throw new BadRequestException("O comprovante deve ter no máximo 6 MB");
-      if (receiptName.length > 255)
-        throw new BadRequestException("O nome do comprovante é muito longo");
-    }
+    if (b.paymentReceiptData || b.paymentReceiptName || b.paymentReceiptType)
+      throw new BadRequestException("O pagamento não aceita novos comprovantes.");
+
     const { updated, deliveryId, before, history } = await this.db.$transaction(async (tx) => {
       await lockMembership(tx, id, userId);
       const before = await teamRepository.findParticipationForPayment(tx, id, userId);
@@ -1372,15 +1356,6 @@ export class EventsService {
       const changed = await teamRepository.updateManyParticipationForPayment(tx, before, {
         paymentDone: b.paymentDone, paymentSnapshot: b.paymentDone ? paymentSnapshot(before, actor.sub) : null,
       });
-      if (b.paymentDone && receiptData && receiptName && receiptType) {
-        await eventsRepository.upsertPaymentReceiptForPayment(
-          tx,
-          before,
-          receiptName,
-          receiptType,
-          receiptData,
-        );
-      }
       const updated = await teamRepository.requireParticipationForPayment(tx, before);
       const delivery =
         changed.count && b.paymentDone
