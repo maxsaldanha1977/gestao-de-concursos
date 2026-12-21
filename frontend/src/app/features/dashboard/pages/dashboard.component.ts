@@ -2,7 +2,6 @@ import { DialCodeComponent } from "../../../shared/components/dial-code.componen
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { DashboardService } from "../services/dashboard.service";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { catchError, debounceTime, EMPTY, fromEvent, repeat, startWith, switchMap, timer } from "rxjs";
 import { Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
@@ -31,16 +30,7 @@ export class DashboardComponent {
   constructor() {
     const role = this.app.user?.role;
     if (role !== "COORDENADOR" && role !== "PARTICIPANTE") return;
-    fromEvent(document, "visibilitychange").pipe(
-      startWith(null),
-      switchMap(() => document.hidden ? EMPTY : this.api.waitForAttendance().pipe(
-        catchError(() => timer(5000)),
-        repeat({ delay: 50 }),
-        debounceTime(150),
-        startWith(null),
-        switchMap(() => (role === "COORDENADOR" ? this.api.absences() : this.api.personalEvents())
-          .pipe(catchError(() => EMPTY))),
-      )),
+    this.api.liveAttendance(role).pipe(
       takeUntilDestroyed(),
     ).subscribe(data => {
       if (role === "PARTICIPANTE") {

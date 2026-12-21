@@ -1,3 +1,13 @@
 :host {
   display: contents;
 }
+
+.payment-status.is-blocked {
+  color: var(--color-danger);
+  background: var(--color-danger-surface);
+}
+
+.payment-participant-identity .payment-absence {
+  color: var(--color-danger);
+  font-weight: 600;
+}

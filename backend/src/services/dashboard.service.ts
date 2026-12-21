@@ -19,6 +19,7 @@ export class DashboardService {
     if (actor.role !== "COORDENADOR") throw new ForbiddenException();
     const rows = await dashboardRepository.listParticipationForAbsences(this.db, actor.sub);
     return rows.map((p) => ({
+      participationId: p.id,
       eventId: p.event.id,
       event: p.event.name,
       date: p.event.date,

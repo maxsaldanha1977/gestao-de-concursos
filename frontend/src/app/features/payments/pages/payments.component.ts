@@ -1,3 +1,5 @@
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { DashboardService } from "../../dashboard/services/dashboard.service";
 import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import Swal from "sweetalert2";
 import { DEFAULT_RPA_TEMPLATE } from "../models/payments.model";
@@ -30,6 +32,23 @@ export class PaymentsComponent {
   readonly app = inject(WorkspaceViewModel);
   private readonly paymentsApi = inject(PaymentsService);
   private readonly operationsApi = inject(OperationsService);
+
+  constructor() {
+    const dashboard = inject(DashboardService);
+    if (this.app.user?.role !== "COORDENADOR") return;
+    dashboard.liveAttendance("COORDENADOR").pipe(takeUntilDestroyed()).subscribe(rows => {
+      const absent = new Set(rows.map((row: { participationId: string }) => row.participationId));
+      for (const event of this.app.paymentEvents) {
+        for (const member of event.participations) {
+          if (member.id) member.attendance = absent.has(member.id) ? "FALTOU" : "PRESENTE";
+        }
+      }
+    });
+  }
+
+  paymentBlocked(participant: any): boolean {
+    return participant.attendance === "FALTOU" && !participant.paymentDone;
+  }
 
   saveRpaTemplate() {
     this.app.rpaTemplateSaving = true;
@@ -106,6 +125,7 @@ export class PaymentsComponent {
     let pendingCount = 0;
     let unknownCount = 0;
     for (const participant of participants) {
+      if (this.paymentBlocked(participant)) continue;
       const amount = this.participantPaymentAmount(event, participant);
       if (amount === null) unknownCount++;
       else {
@@ -142,6 +162,7 @@ export class PaymentsComponent {
   }
 
   private participantRpaMarkup(event: any, participant: any): string | null {
+    if (this.paymentBlocked(participant)) return null;
     const total = this.participantPaymentAmount(event, participant);
     if (total === null) return null;
     const assignment = participant.assignments?.[0];
@@ -289,7 +310,7 @@ export class PaymentsComponent {
   participantsWithRpaAmount(event: any): any[] {
     return (event?.participations || []).filter(
       (participant: any) =>
-        this.participantPaymentAmount(event, participant) !== null,
+        !this.paymentBlocked(participant) && this.participantPaymentAmount(event, participant) !== null,
     );
   }
 
@@ -381,6 +402,7 @@ export class PaymentsComponent {
   }
 
   async copyPixKey(participant: any) {
+    if (this.paymentBlocked(participant)) return;
     const pixKey = String(participant.user?.pixKey || "").trim();
     if (!pixKey) return;
     try {
@@ -439,10 +461,11 @@ export class PaymentsComponent {
   }
 
   async setPaymentFromReport(event: any, participant: any, paymentDone: boolean) {
+    if (paymentDone && this.paymentBlocked(participant)) return;
     if (!paymentDone) {
       const decision = await Swal.fire({
         title: "Estornar registro de pagamento?",
-        text: "O lançamento e o comprovante ficarão no histórico. O participante voltará a pendente.",
+        text: "O lançamento e o comprovante ficarão no histórico.",
         showCancelButton: true, confirmButtonText: "Registrar estorno", cancelButtonText: "Cancelar",
       });
       if (decision.isConfirmed) this.savePaymentStatus(event.id, participant, false);
@@ -519,6 +542,10 @@ export class PaymentsComponent {
     paymentDone: boolean,
     receipt: { data?: string; fileName?: string; mimeType?: string } = {},
   ) {
+    if (paymentDone && this.paymentBlocked(participant)) {
+      this.app.showError(null, "Pagamento bloqueado. O participante está ausente neste evento.");
+      return;
+    }
     const saveKey = `${eventId}:${participant.userId}`;
     this.app.paymentSaving[saveKey] = true;
     const body: any = { paymentDone };
@@ -536,6 +563,7 @@ export class PaymentsComponent {
               current.userId === participant.userId
                 ? {
                     ...current,
+                    attendance: r.attendance ?? current.attendance,
                     paymentDone: r.paymentDone,
                     paymentSnapshot: r.paymentSnapshot,
                     paymentNotificationFailed: notificationFailed,
@@ -564,11 +592,12 @@ export class PaymentsComponent {
           else
             this.app.successAlert(
               "Pagamento atualizado",
-              `${paymentDone ? "Pagamento marcado como realizado." : "Pagamento marcado como pendente."} ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."}`,
+              `${paymentDone ? "Pagamento marcado como realizado." : "Estorno registrado."} ${r.paymentReceiptAttached ? "Comprovante anexado." : "Comprovante não anexado."}`,
             );
         },
         error: (e) => {
           this.app.paymentSaving[saveKey] = false;
+          if (e.error?.code === "PARTICIPANT_ABSENT") participant.attendance = "FALTOU";
           this.app.showError(e, "Não foi possível atualizar o pagamento.");
         },
       });

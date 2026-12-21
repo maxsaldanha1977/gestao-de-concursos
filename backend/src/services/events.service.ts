@@ -1357,6 +1357,11 @@ export class EventsService {
       await lockMembership(tx, id, userId);
       const before = await teamRepository.findParticipationForPayment(tx, id, userId);
       if (!before) throw new BadRequestException("Participação não encontrada");
+      if (b.paymentDone && before.attendance === "FALTOU")
+        throw new ConflictException({
+          code: "PARTICIPANT_ABSENT",
+          message: "Pagamento bloqueado. O participante está ausente neste evento.",
+        });
       if (before.paymentDone === b.paymentDone)
         throw new ConflictException("O status já foi alterado. Atualize a lista de pagamentos.");
       let history;

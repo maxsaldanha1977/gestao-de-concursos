@@ -89,14 +89,18 @@
       </div>
       <div class="payment-event-rpa-actions">
         <small>
-          Inclui participantes com valor definido, pagos ou pendentes.
+          Inclui pagamentos realizados e pendentes com valor definido. Pagamentos bloqueados ficam de fora.
         </small>
       </div>
       <div class="payment-participant-list">
         <article class="payment-participant-row" *ngFor="let participant of paymentEvent.participations; let participantIndex = index">
+          @let blocked = paymentBlocked(participant);
           <div class="payment-participant-identity">
             <strong>{{ participant.user?.name || "Participante sem nome" }}</strong>
-            <div class="payment-pix-row">
+            @if (participant.attendance === "FALTOU") {
+              <small class="payment-absence">Ausente neste evento</small>
+            }
+            <div class="payment-pix-row" *ngIf="!blocked">
               <small class="payment-pix-key">
                 <mat-icon aria-hidden="true">vpn_key</mat-icon>
                 Chave Pix: @if (participant.user?.pixKeyType === "TELEFONE" && participant.user?.pixKey) {
@@ -117,13 +121,17 @@
             </div>
             <small>{{ participantPaymentFunctionName(paymentEvent, participant) }}</small>
           </div>
-          <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone">
-            {{ participant.paymentDone ? "Pago" : "Pendente" }}
+          <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone && !blocked" [class.is-blocked]="blocked">
+            {{ blocked ? "Bloqueado" : participant.paymentDone ? "Pago" : "Pendente" }}
           </span>
+          @if (blocked) {
+            <small>Pagamento bloqueado por ausência.</small>
+          } @else {
           <div class="payment-participant-amounts">
             <span><small>Valor a pagar</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") }}</strong><small *ngIf="participantAdditionalPayAmount(participant) > 0">Inclui adicional: {{ participantAdditionalPayAmount(participant) | currency: "BRL" }}</small></span>
             <span><small>Valor pago</small><strong>{{ participantPaymentAmount(paymentEvent, participant) === null ? "Não definido" : (participant.paymentDone ? (participantPaymentAmount(paymentEvent, participant) | currency: "BRL") : (0 | currency: "BRL")) }}</strong></span>
           </div>
+          }
           <div class="payment-receipt">
             <span class="payment-receipt-status" [class.missing]="!participant.paymentReceipt">
               {{ participant.paymentReceipt ? "Comprovante anexado: " + participant.paymentReceipt.fileName : "Comprovante não anexado" }}
@@ -141,8 +149,8 @@
               type="button"
               [attr.data-event-id]="paymentEvent.id"
               [attr.data-participant-index]="participantIndex"
-              [disabled]="participantPaymentAmount(paymentEvent, participant) === null"
-              matTooltip="Defina um valor base para gerar o RPA"
+              [disabled]="blocked || participantPaymentAmount(paymentEvent, participant) === null"
+              [matTooltip]="blocked ? 'Pagamento bloqueado por ausência' : 'Defina um valor base para gerar o RPA'"
               (click)="printParticipantRpaFromButton($event)"
             >
               <mat-icon aria-hidden="true">print</mat-icon>
@@ -160,7 +168,7 @@
               class="payment-confirm-button"
               [class.confirmed]="participant.paymentDone"
               type="button"
-              [disabled]="app.paymentSaving[paymentEvent.id + ':' + participant.userId]"
+              [disabled]="blocked || app.paymentSaving[paymentEvent.id + ':' + participant.userId]"
               (click)="setPaymentFromReport(paymentEvent, participant, !participant.paymentDone)"
             >
               {{ app.paymentSaving[paymentEvent.id + ':' + participant.userId] ? "Salvando…" : participant.paymentDone ? "Registrar estorno" : "Confirmar pagamento" }}

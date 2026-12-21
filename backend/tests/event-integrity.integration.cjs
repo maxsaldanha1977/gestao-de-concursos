@@ -323,3 +323,29 @@ test("a Visão Geral recebe a recusa do WhatsApp já gravada e a correção da c
   await events.presence(actor, id, { userId: person.id, attendance: "PRESENTE" });
   assert.deepEqual(await restored, []);
 });
+
+test("ausência bloqueia pagamento, comprovante e aviso, mas permite estorno e correção", async () => {
+  const { actor, id, member, person } = await fixture();
+  const mark = attendance => service.presence(actor, id, { userId: person.id, attendance });
+  const pay = () => service.payment(actor, id, person.id, {
+    paymentDone: true, paymentReceiptName: "recibo.pdf",
+    paymentReceiptType: "application/pdf", paymentReceiptData: "data:application/pdf;base64,QQ==",
+  });
+  await mark("FALTOU");
+  await assert.rejects(pay(), /Pagamento bloqueado/);
+  const untouched = await db.participation.findUniqueOrThrow({
+    where: { id: member.id }, include: { paymentReceipt: true },
+  });
+  assert.equal(untouched.paymentDone, false);
+  assert.equal(untouched.paymentSnapshot, null);
+  assert.equal(untouched.paymentReceipt, null);
+  assert.equal(await db.paymentHistory.count({ where: { eventId: id } }), 0);
+  assert.equal(await db.notificationDelivery.count({ where: { eventId: id } }), 0);
+  await mark("PRESENTE");
+  assert.equal((await pay()).paymentDone, true);
+  await mark("FALTOU");
+  const result = await service.payment(actor, id, person.id, { paymentDone: false });
+  assert.equal(result.paymentDone, false);
+  assert.equal(result.history.receipt.fileName, "recibo.pdf");
+  await assert.rejects(pay(), /Pagamento bloqueado/);
+});
