@@ -174,7 +174,7 @@
       </button>
       <button type="button" *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
         [class.active]="activeSection === 'board-members'" [attr.aria-current]="activeSection === 'board-members' ? 'page' : null" (click)="navigate('board-members')">
-        <mat-icon aria-hidden="true" [fontIcon]="sectionIcons['board-members']" /> Responsáveis da banca
+        <mat-icon aria-hidden="true" [fontIcon]="sectionIcons['board-members']" /> Responsáveis
       </button>
       <button
         *ngIf="user?.role === 'COORDENADOR' && !coordinatorAccessRestricted"
