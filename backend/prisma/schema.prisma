@@ -357,7 +357,6 @@ model PaymentHistory {
   action String
   actorId String
   snapshot Json?
-  receipt Json?
   createdAt DateTime @default(now())
   @@index([eventId, userId, createdAt])
 }
@@ -389,22 +388,11 @@ model Participation {
   rsvpConfirmedFor     DateTime?
   rsvpDeclinedFor      DateTime?
   paymentDone         Boolean         @default(false)
-  paymentReceipt      PaymentReceipt?
   event               Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignments         Assignment[]
 
   @@unique([eventId, userId])
-}
-
-model PaymentReceipt {
-  id              String        @id @default(uuid())
-  participationId String        @unique
-  fileName        String
-  mimeType        String
-  data            String
-  createdAt       DateTime      @default(now())
-  participation   Participation @relation(fields: [participationId], references: [id], onDelete: Cascade)
 }
 
 model Assignment {

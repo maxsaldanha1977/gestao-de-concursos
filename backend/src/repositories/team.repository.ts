@@ -697,7 +697,6 @@ export function requireParticipationForPayment(
 ) {
   return db.participation.findUniqueOrThrow({
     where: { id: before.id },
-    include: { paymentReceipt: true },
   });
 }
 

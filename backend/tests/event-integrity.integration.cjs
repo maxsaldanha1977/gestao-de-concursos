@@ -38,7 +38,7 @@ async function fixture() {
   return { actor, person, id: event.id, member };
 }
 
-test("pagamento de assistente preserva valor, estorno, comprovante e revogação", async () => {
+test("pagamento de assistente preserva valor, estorno e revogação", async () => {
   const { actor, person, id } = await fixture();
   const job = await db.jobFunction.create({ data: {
     name: "Supervisão", event: { connect: { id } }, payAmount: 150,
@@ -48,35 +48,30 @@ test("pagamento de assistente preserva valor, estorno, comprovante e revogação
   const assistant = { role: person.role, sub: person.id };
   await access.scoped(assistant, id);
   const body = { paymentDone: true };
-  const receipt = { fileName: "teste.pdf", data: "data:application/pdf;base64,QQ==", mimeType: "application/pdf" };
   const paid = await service.payment(actor, id, person.id, body);
-  assert.equal(paid.paymentReceipt, null);
-  // Simula um comprovante armazenado antes da retirada dos anexos.
-  await db.paymentReceipt.create({ data: { participationId: paid.id, ...receipt } });
+  assert.equal(paid.paymentDone, true);
   await db.jobFunction.update({ where: { id: job.id }, data: { payAmount: 180 } });
   const [event] = await service.list(actor);
   assert.equal(event.participations[0].paymentSnapshot.total, "150");
   const [restricted] = await service.list(assistant);
   assert.equal(restricted.paymentHistory.length, 0);
-  assert.equal(restricted.participations[0].paymentReceipt, null);
+  assert.equal(restricted.participations[0].paymentSnapshot, undefined);
   const reversed = await service.payment(actor, id, person.id, { paymentDone: false });
-  assert.equal(reversed.history.receipt.fileName, "teste.pdf");
-  assert.equal(reversed.paymentReceipt, null);
+  assert.equal(reversed.history.snapshot.total, "150");
+  assert.equal(reversed.paymentDone, false);
   await service.payment(actor, id, person.id, body);
-  await db.paymentReceipt.create({ data: { participationId: paid.id, ...receipt } });
   await service.deleteParticipant(actor, id, person.id);
   await assert.rejects(access.scoped(assistant, id), /Acesso negado/);
   assert.equal(await auth.findAssistantAccess(db, person.id), null);
   const [removed] = await service.list(actor);
   assert.equal(removed.paymentHistory[0].snapshot.total, "180");
-  assert.equal(removed.paymentHistory[0].receipt.data, receipt.data);
   await assert.rejects(service.remove(actor, id), /financeiro/);
 });
 
-test("recusa registra decisão uma vez e mantém comprovante anterior à migração", async () => {
+test("recusa registra decisão uma vez e mantém pagamento anterior", async () => {
   const { actor, member, id } = await fixture();
   await db.participation.update({ where: { id: member.id }, data: {
-    paymentDone: true, paymentReceipt: { create: { fileName: "A", data: "A", mimeType: "application/pdf" } },
+    paymentDone: true,
   } });
   const rsvp = new EventRsvpService(db, { verifyAsync: async () => ({
     purpose: "event-attendance-rsvp", participationId: member.id, date: "2031-05-02",
@@ -88,7 +83,7 @@ test("recusa registra decisão uma vez e mantém comprovante anterior à migraç
   assert.equal(event.rsvpDecisions.length, 1);
   assert.equal(event.participations.length, 1);
   assert.equal(event.participations[0].attendance, "FALTOU");
-  assert.equal(event.participations[0].paymentReceipt.fileName, "A");
+  assert.equal(event.participations[0].paymentDone, true);
   assert.equal((await rsvp.preview("teste")).declined, true);
   await service.presence(actor, id, { userId: member.userId, attendance: "PRESENTE" });
   assert.equal((await service.list(actor))[0].participations[0].attendance, "PRESENTE");
@@ -201,7 +196,6 @@ test("exclusão de dados preserva totais e remove vínculos só do coordenador s
   const [event] = await service.list(actor);
   assert.equal(event.paymentHistory[0].name, "Cadastro removido");
   assert.equal(event.paymentHistory[0].userId, "");
-  assert.equal(event.paymentHistory[0].receipt, null);
   assert.equal(await auth.findAssistantAccess(db, person.id), null);
   assert.ok(await db.user.findUnique({ where: { id: person.id } }));
 });
@@ -328,22 +322,20 @@ test("a Visão Geral recebe a recusa do WhatsApp já gravada e a correção da c
   assert.deepEqual(await restored, []);
 });
 
-test("ausência bloqueia pagamento, comprovante e aviso, mas permite estorno e correção", async () => {
+test("ausência bloqueia pagamento e aviso, mas permite estorno e correção", async () => {
   const { actor, id, member, person } = await fixture();
   const mark = attendance => service.presence(actor, id, { userId: person.id, attendance });
   const pay = () => service.payment(actor, id, person.id, { paymentDone: true });
   await assert.rejects(service.payment(actor, id, person.id, {
-    paymentDone: true, paymentReceiptName: "recibo.pdf",
-    paymentReceiptType: "application/pdf", paymentReceiptData: "data:application/pdf;base64,QQ==",
-  }), /não aceita novos comprovantes/);
+    paymentDone: true, extra: true,
+  }), /apenas o status/);
   await mark("FALTOU");
   await assert.rejects(pay(), /Pagamento bloqueado/);
   const untouched = await db.participation.findUniqueOrThrow({
-    where: { id: member.id }, include: { paymentReceipt: true },
+    where: { id: member.id },
   });
   assert.equal(untouched.paymentDone, false);
   assert.equal(untouched.paymentSnapshot, null);
-  assert.equal(untouched.paymentReceipt, null);
   assert.equal(await db.paymentHistory.count({ where: { eventId: id } }), 0);
   assert.equal(await db.notificationDelivery.count({ where: { eventId: id } }), 0);
   await mark("PRESENTE");
@@ -351,6 +343,6 @@ test("ausência bloqueia pagamento, comprovante e aviso, mas permite estorno e c
   await mark("FALTOU");
   const result = await service.payment(actor, id, person.id, { paymentDone: false });
   assert.equal(result.paymentDone, false);
-  assert.equal(result.history.receipt, null);
+  assert.equal(result.history.action, "ESTORNO");
   await assert.rejects(pay(), /Pagamento bloqueado/);
 });

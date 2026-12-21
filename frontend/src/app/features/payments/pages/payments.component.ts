@@ -506,7 +506,6 @@ export class PaymentsComponent {
                     paymentDone: r.paymentDone,
                     paymentSnapshot: r.paymentSnapshot,
                     paymentNotificationFailed: notificationFailed,
-                    paymentReceipt: r.paymentReceipt ?? null,
                   }
                 : current,
             );

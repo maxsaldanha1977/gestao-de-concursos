@@ -1,0 +1,4 @@
+BEGIN;
+DROP TABLE IF EXISTS "PaymentReceipt";
+ALTER TABLE IF EXISTS "PaymentHistory" DROP COLUMN IF EXISTS "receipt";
+COMMIT;

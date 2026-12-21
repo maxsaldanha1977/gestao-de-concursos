@@ -178,6 +178,6 @@ export async function removePersonalHistory(tx: Prisma.TransactionClient, userId
   await tx.eventParticipantInvitation.deleteMany({ where: { participantId: userId, eventId: scope.eventId } });
   await tx.rsvpDecision.deleteMany({ where: scope });
   await tx.paymentHistory.updateMany({ where: scope, data: {
-    name: "Cadastro removido", userId: "", actorId: "", receipt: Prisma.DbNull,
+    name: "Cadastro removido", userId: "", actorId: "",
   } });
 }

@@ -83,7 +83,6 @@ export function listVisibleEvents(db: Prisma.TransactionClient, actorId: string)
               deletionRequestedAt: true,
             },
           },
-          paymentReceipt: true,
           assignments: {
             include: {
               space: {

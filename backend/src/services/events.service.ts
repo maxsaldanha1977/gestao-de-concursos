@@ -3,7 +3,7 @@ import { progress, validateVolume, validateEvidence } from "../utils/mailbag-vol
 import { normalizeWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import { paymentSnapshot } from "../utils/payment";
-import { hasFinancialHistory, lockMembership, recordPayment, removeMembership, removeReceipt } from "../repositories/event-history.repository";
+import { hasFinancialHistory, lockMembership, recordPayment, removeMembership } from "../repositories/event-history.repository";
 import { invitationMessage, noticeFields, noticeMessages } from "../utils/notices";
 import { sendCountReport } from "./count-report.service";
 import { actionResults, presentStep } from "../utils/coordination-actions";
@@ -176,12 +176,10 @@ export class EventsService {
           };
         }),
         participations: e.participations.map((p: any) => {
-          const { paymentReceipt, ...participation } = p;
           return {
-            ...participation,
+            ...p,
             attendance: p.attendance === "FALTOU" ? "FALTOU" : "PRESENTE",
             paymentSnapshot: isCoordinator ? p.paymentSnapshot : undefined,
-            paymentReceipt: isCoordinator ? paymentReceipt : null,
             user: isCoordinator ? p.user : { id: p.user.id, name: p.user.name },
           };
         }),
@@ -1334,8 +1332,8 @@ export class EventsService {
     if (typeof b.paymentDone !== "boolean")
       throw new BadRequestException("Informe o status do pagamento");
 
-    if (b.paymentReceiptData || b.paymentReceiptName || b.paymentReceiptType)
-      throw new BadRequestException("O pagamento não aceita novos comprovantes.");
+    if (Object.keys(b).some(key => key !== "paymentDone"))
+      throw new BadRequestException("Informe apenas o status do pagamento.");
 
     const { updated, deliveryId, before, history } = await this.db.$transaction(async (tx) => {
       await lockMembership(tx, id, userId);
@@ -1351,7 +1349,6 @@ export class EventsService {
       let history;
       if (!b.paymentDone) {
         history = await recordPayment(tx, before.id, actor.sub, "ESTORNO");
-        await removeReceipt(tx, before.id);
       }
       const changed = await teamRepository.updateManyParticipationForPayment(tx, before, {
         paymentDone: b.paymentDone, paymentSnapshot: b.paymentDone ? paymentSnapshot(before, actor.sub) : null,
@@ -1372,14 +1369,11 @@ export class EventsService {
         notificationSent = false;
       }
     }
-    const { paymentReceipt, ...paymentStatus } = updated;
     return {
-      ...paymentStatus,
-      paymentSnapshot: actor.role === "COORDENADOR" ? paymentStatus.paymentSnapshot : undefined,
+      ...updated,
+      paymentSnapshot: actor.role === "COORDENADOR" ? updated.paymentSnapshot : undefined,
       history: actor.role === "COORDENADOR" ? history : undefined,
-      paymentReceipt: actor.role === "COORDENADOR" ? paymentReceipt : null,
       notificationSent,
-      paymentReceiptAttached: Boolean(paymentReceipt),
     };
   }
 

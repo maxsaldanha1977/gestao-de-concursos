@@ -65,9 +65,6 @@
                 {{ row.action === "PAGO" ? "Pagamento" : row.action === "ESTORNO" ? "Estorno" : row.action === "RECUSA" ? "Recusa de presença" : "Desligamento" }}
                 · {{ row.snapshot?.name || "Função não registrada" }}
                 · {{ row.snapshot?.total == null ? "Valor histórico não registrado" : (row.snapshot.total | currency:"BRL") }}
-                @if (row.receipt) {
-                  <a [href]="row.receipt.data" [download]="row.receipt.fileName">Baixar comprovante</a>
-                }
               </li>
             }
           </ul>
@@ -122,9 +119,6 @@
             <small>{{ participantPaymentFunctionName(paymentEvent, participant) }}</small>
             @if (participant.paymentDone && participant.paymentSnapshot?.total == null) {
               <small>Valor histórico não registrado. Este pagamento não entra na soma em reais.</small>
-            }
-            @if (participant.paymentReceipt?.data) {
-              <a [href]="participant.paymentReceipt.data" [download]="participant.paymentReceipt.fileName">Baixar comprovante</a>
             }
           </div>
           <span class="payment-status" [class.is-paid]="participant.paymentDone" [class.is-pending]="!participant.paymentDone && !blocked" [class.is-blocked]="blocked">
