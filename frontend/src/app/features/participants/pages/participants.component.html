@@ -171,8 +171,8 @@
               <input matInput formControlName="name" required [errorStateMatcher]="immediate" />
             </mat-form-field>
             <mat-form-field appearance="outline" hideRequiredMarker>
-              <mat-label>CPF</mat-label>
-              <input matInput formControlName="cpf" appMask="CPF" [errorStateMatcher]="immediate" />
+              <mat-label>CPF <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput formControlName="cpf" required appMask="CPF" [errorStateMatcher]="immediate" />
             </mat-form-field>
             <mat-form-field appearance="outline" hideRequiredMarker>
               <mat-label>E-mail <span class="required" aria-hidden="true">*</span></mat-label>
@@ -184,9 +184,9 @@
           <legend class="roster-section-title"><mat-icon class="title-icon" aria-hidden="true" fontIcon="contact_phone" />Contato</legend>
           <div class="roster-fields">
             <mat-form-field appearance="outline" hideRequiredMarker>
-              <mat-label>WhatsApp</mat-label>
+              <mat-label>WhatsApp <span class="required" aria-hidden="true">*</span></mat-label>
               <app-dial-code matPrefix #phoneCountry />
-              <input [dialCode]="phoneCountry" matInput formControlName="phone" type="tel" appMask="PHONE" [readonly]="!!participant.phone" [errorStateMatcher]="immediate" />
+              <input [dialCode]="phoneCountry" matInput formControlName="phone" required type="tel" appMask="PHONE" [readonly]="!!participant.phone" [errorStateMatcher]="immediate" />
               @if (participant.phone) { <mat-hint>O titular pode alterar o WhatsApp em Meu perfil.</mat-hint> }
             </mat-form-field>
           </div>

@@ -1,5 +1,5 @@
 import * as bcrypt from "bcrypt";
-import { normalizeWhatsApp } from "../utils/phone";
+import { requireWhatsApp } from "../utils/phone";
 import * as participantRegistrationRepository from "../repositories/participant-registration.repository";
 import { Db } from "../repositories/database.repository";
 import {
@@ -34,10 +34,7 @@ export class ParticipantRegistrationService {
     const name = d.name.trim();
     if (name.length < 2) throw new BadRequestException("Informe o nome completo.");
     const cpf = normalizeParticipantCpf(d.cpf);
-    if (!cpf) throw new BadRequestException("Informe um CPF válido.");
-    const phone = normalizeWhatsApp(d.phone);
-    if (!phone)
-      throw new BadRequestException("Informe um WhatsApp válido.");
+    const phone = requireWhatsApp(d.phone);
     const existing = await participantRegistrationRepository.findUserForAcceptForCoordinator(
       this.db,
       email,

@@ -1,3 +1,4 @@
+import { CoordinatorParticipantDto } from "./participants.dto";
 import { stepActions, type StepAction } from "../utils/coordination-actions";
 import { Type } from "class-transformer";
 import {
@@ -8,7 +9,6 @@ import {
   IsBoolean,
   IsNumber,
   Min,
-  IsEmail,
   IsArray,
   IsInt, IsIn, Max,
 } from "class-validator";
@@ -27,13 +27,7 @@ export class AssignEventParticipantDto {
   @IsOptional() @IsNumber() @Min(0) additionalPayAmount?: number;
 }
 
-export class UpdateEventParticipantDto {
-  @IsEmail() email!: string;
-  @IsString() name!: string;
-  @IsOptional() @IsString() cpf?: string;
-  @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() pixKey?: string;
-  @IsOptional() @IsString() pixKeyType?: string;
+export class UpdateEventParticipantDto extends CoordinatorParticipantDto {
   @IsString() spaceId!: string;
   @IsString() functionId!: string;
   @IsOptional() @IsString() floorId?: string;

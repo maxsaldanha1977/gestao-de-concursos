@@ -169,10 +169,6 @@ export abstract class WorkspaceViewModel {
   spaceStaff: Record<string, number> = {};
   editingParticipantId: string | null = null;
   participantPanelExpanded: Record<string, boolean> = {};
-  editingParticipantName = "";
-  editingParticipantCpf = "";
-  editingParticipantEmail = "";
-  editingParticipantPhone = "";
   editingParticipantPixKey = "";
   editingParticipantPixKeyType = "";
   editingParticipantSpaceId = "";

@@ -22,11 +22,27 @@ export function createRosterForm() {
     }
   });
   return new FormGroup({
-    name: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.pattern(/.*\S.*\S.*/)] }),
-    cpf: new FormControl("", { nonNullable: true, validators: Validators.pattern(/^\d{11}$/) }),
-    email: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.email] }),
-    phone: new FormControl("", { nonNullable: true, validators: Validators.pattern(/^(?:55)?[1-9]\d{9,10}$|^\+[1-9]\d{9,14}$/) }),
+    ...participantControls(),
     pixKeyType,
     pixKey,
   });
+}
+
+export function participantControls() {
+  return {
+    name: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.pattern(/.*\S.*\S.*/), Validators.maxLength(120)] }),
+    cpf: new FormControl("", { nonNullable: true, validators: [Validators.required, control => validCpf(control.value) ? null : { cpf: true }] }),
+    email: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.email, Validators.pattern(patterns["EMAIL"]), Validators.maxLength(254)] }),
+    phone: new FormControl("", { nonNullable: true, validators: [Validators.required, Validators.pattern(/^(?:55)?[1-9]\d{9,10}$|^\+[1-9]\d{9,14}$/)] }),
+  };
+}
+
+function validCpf(cpf: string) {
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  for (const end of [9, 10]) {
+    let sum = 0;
+    for (let i = 0; i < end; i++) sum += Number(cpf[i]) * (end + 1 - i);
+    if ((sum * 10 % 11) % 10 !== Number(cpf[end])) return false;
+  }
+  return true;
 }

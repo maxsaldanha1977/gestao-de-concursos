@@ -1,3 +1,4 @@
+import { participantControls } from "../../participants/models/roster-form";
 import { DialCodeComponent } from "../../../shared/components/dial-code.component";
 import { MatIconModule } from "@angular/material/icon";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
@@ -27,10 +28,7 @@ export class ParticipantRegistrationComponent {
   readonly confirmation = signal("");
   readonly immediate: ErrorStateMatcher = { isErrorState: control => !!control?.invalid };
   readonly form = inject(FormBuilder).nonNullable.group({
-    name: ["", [Validators.required, Validators.pattern(/.*\S.*\S.*/), Validators.maxLength(120)]],
-    email: ["", [Validators.required, Validators.email, Validators.maxLength(254)]],
-    cpf: ["", [Validators.required, Validators.pattern(/^\d{11}$/)]],
-    phone: ["", [Validators.required, Validators.pattern(/^\+?[1-9]\d{9,14}$/)]],
+    ...participantControls(),
     password: ["", [Validators.required, Validators.minLength(8), Validators.pattern(/\S/),
       (control: AbstractControl) => new TextEncoder().encode(control.value).length > 72 ? { tooLong: true } : null]],
     confirmation: ["", Validators.required],

@@ -23,9 +23,19 @@ test("edição preserva a chave Pix e exige nova chave compatível ao mudar o ti
   assert.deepEqual(form.getRawValue(), person);
 });
 
-test("cadastros sem CPF, WhatsApp ou Pix continuam editáveis com nome e e-mail", () => {
+test("exige nome, CPF válido, e-mail e WhatsApp mesmo sem Pix", () => {
   const form = createRosterForm();
   form.reset({ name: "Ana", email: "ana@example.org" });
+  assert.ok(form.invalid);
+  form.controls.phone.setValue("21999998888");
+  assert.ok(form.invalid);
+  form.controls.cpf.setValue("52998224724");
+  assert.ok(form.invalid);
+  form.controls.cpf.setValue("52998224725");
+  assert.ok(form.valid);
+  form.controls.phone.setValue("");
+  assert.ok(form.invalid);
+  form.controls.phone.setValue("+14155552671");
   assert.ok(form.valid);
   form.controls.email.setValue("ana");
   assert.ok(form.invalid);

@@ -1,6 +1,6 @@
 import { AttendanceChangesService } from "./attendance-changes.service";
 import { progress, validateVolume, validateEvidence } from "../utils/mailbag-volumes";
-import { normalizeWhatsApp } from "../utils/phone";
+import { requireWhatsApp } from "../utils/phone";
 import { protectSharedParticipant } from "./shared-participant";
 import { paymentSnapshot } from "../utils/payment";
 import { hasFinancialHistory, lockMembership, recordPayment, removeMembership } from "../repositories/event-history.repository";
@@ -1006,7 +1006,7 @@ export class EventsService {
     const duplicate = await eventsRepository.findUserForUpdateParticipant(this.db, email);
     if (duplicate && duplicate.id !== userId)
       throw new BadRequestException("Este e-mail já está sendo usado");
-    const cpf = d.cpf === undefined ? participation.user.cpf : normalizeParticipantCpf(d.cpf);
+    const cpf = normalizeParticipantCpf(d.cpf);
     const duplicateCpf = cpf
       ? await eventsRepository.findUserByCpfForUpdateParticipant(this.db, cpf)
       : null;
@@ -1037,7 +1037,7 @@ export class EventsService {
     if (!assistant && !absent) await this.ensureNoScheduleConflict(event, userId);
     const pix = participantPixDetails(d.pixKey, d.pixKeyType);
     await protectSharedParticipant(this.db, actor.sub, userId, {
-      name: d.name.trim(), email, cpf, phone: normalizeWhatsApp(d.phone), ...pix,
+      name: d.name.trim(), email, cpf, phone: requireWhatsApp(d.phone), ...pix,
     });
     if (absent) {
       const user = await eventsRepository.updateParticipantAccount(this.db, userId, d, email, cpf, pix);

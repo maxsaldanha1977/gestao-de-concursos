@@ -1,3 +1,7 @@
+import { participantControls } from "../../participants/models/roster-form";
+import { ErrorStateMatcher } from "@angular/material/core";
+import { MatFormFieldModule } from "@angular/material/form-field";
+import { MatInputModule } from "@angular/material/input";
 import { DashboardService } from "../../dashboard/services/dashboard.service";
 import { PhoneNumberComponent } from "../../../shared/components/phone-number.component";
 import { DialCodeComponent } from "../../../shared/components/dial-code.component";
@@ -5,14 +9,14 @@ import { whatsappDigits } from "../../../shared/phone-country";
 import { bindPopupMask, rawValue } from "../../../shared/input-mask";
 import { InputMaskDirective } from "../../../shared/input-mask.directive";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { EMPTY, concatMap, filter, fromEvent, merge, startWith, switchMap, timer } from "rxjs";
+import { EMPTY, finalize, concatMap, filter, fromEvent, merge, startWith, switchMap, timer } from "rxjs";
 import Swal from "sweetalert2";
 import { OperationsService } from "../services/operations.service";
 import { ParticipantsService } from "../../participants/services/participants.service";
 import { ChangeDetectorRef, Component, inject } from "@angular/core";
 import { WorkspaceViewModel } from "../../../core/layout/workspace.viewmodel";
 import { CommonModule } from "@angular/common";
-import { FormsModule } from "@angular/forms";
+import { FormsModule, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { MatButtonModule } from "@angular/material/button";
 import { MatCardModule } from "@angular/material/card";
 import { MatIconModule } from "@angular/material/icon";
@@ -31,7 +35,7 @@ import { WhatsappIconComponent } from "../../../shared/components/whatsapp-icon.
   imports: [PhoneNumberComponent, DialCodeComponent,
     InputMaskDirective,
     CommonModule,
-    FormsModule,
+    FormsModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
     MatButtonModule,
     MatIconModule,
     MatCardModule,
@@ -61,6 +65,9 @@ export class TeamComponent {
     ).subscribe();
   }
 
+  readonly identity = new FormGroup(participantControls());
+  readonly immediate: ErrorStateMatcher = { isErrorState: control => !!control?.invalid };
+  savingParticipant = false;
   readonly app = inject(WorkspaceViewModel);
   private readonly operationsApi = inject(OperationsService);
   private readonly participantsApi = inject(ParticipantsService);
@@ -173,10 +180,12 @@ export class TeamComponent {
     const assignment = participant.assignments?.[0];
     this.app.participantPanelExpanded[participant.userId] = true;
     this.app.editingParticipantId = participant.userId;
-    this.app.editingParticipantName = participant.user?.name || "";
-    this.app.editingParticipantCpf = participant.user?.cpf || "";
-    this.app.editingParticipantEmail = participant.user?.email || "";
-    this.app.editingParticipantPhone = participant.user?.phone || "";
+    this.identity.reset({
+      name: participant.user?.name || "",
+      email: participant.user?.email || "",
+      cpf: this.app.cpfDigits(participant.user?.cpf || ""),
+      phone: rawValue(participant.user?.phone || "", "PHONE"),
+    });
     this.app.editingParticipantPixKey = participant.user?.pixKey || "";
     this.app.editingParticipantPixKeyType = participant.user?.pixKeyType || "";
     this.app.editingParticipantSpaceId = this.app.participantSpaceIdFor(participant);
@@ -214,10 +223,7 @@ export class TeamComponent {
 
   cancelEditParticipant() {
     this.app.editingParticipantId = null;
-    this.app.editingParticipantName = "";
-    this.app.editingParticipantCpf = "";
-    this.app.editingParticipantEmail = "";
-    this.app.editingParticipantPhone = "";
+    this.identity.reset();
     this.app.editingParticipantPixKey = "";
     this.app.editingParticipantPixKeyType = "";
     this.app.editingParticipantSpaceId = "";
@@ -234,6 +240,8 @@ export class TeamComponent {
   }
 
   saveParticipant(participant: any) {
+    if (!this.identity.valid || this.savingParticipant || this.app.editingParticipantId !== participant.userId) return;
+    const data = this.identity.getRawValue();
     const absent = participant.attendance === "FALTOU";
     if (!absent &&
       this.app.isAssistant(participant) &&
@@ -252,11 +260,9 @@ export class TeamComponent {
       this.app.showError(null, "Informe um valor válido para o adicional.");
       return;
     }
+    this.savingParticipant = true;
     this.operationsApi.saveParticipant(this.app.selected.id, participant.userId, {
-          name: this.app.editingParticipantName.trim(),
-          email: this.app.editingParticipantEmail.trim(),
-          cpf: this.app.cpfDigits(this.app.editingParticipantCpf),
-          phone: rawValue(this.app.editingParticipantPhone || "", "PHONE"),
+          ...data, name: data.name.trim(), email: data.email.trim(),
           pixKey: rawValue(this.app.editingParticipantPixKey.trim(), this.app.editingParticipantPixKeyType),
           pixKeyType: this.app.editingParticipantPixKeyType,
           ...(absent ? { spaceId: "", functionId: "" } : {
@@ -274,6 +280,7 @@ export class TeamComponent {
             allFloors: this.app.editingParticipantAllFloors,
           }),
         })
+      .pipe(finalize(() => this.savingParticipant = false))
       .subscribe({
         next: (r) => {
           participant.user = r.user;

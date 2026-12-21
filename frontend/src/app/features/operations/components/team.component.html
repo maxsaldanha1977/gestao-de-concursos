@@ -402,31 +402,25 @@
           "
           (ngSubmit)="saveParticipant(p)"
         >
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Nome <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput [formControl]="identity.controls.name" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>CPF <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput [formControl]="identity.controls.cpf" required appMask="CPF" [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>E-mail <span class="required" aria-hidden="true">*</span></mat-label>
+              <input matInput [formControl]="identity.controls.email" type="email" required [errorStateMatcher]="immediate" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>WhatsApp <span class="required" aria-hidden="true">*</span></mat-label>
+              <app-dial-code matPrefix #phoneCountry />
+              <input [dialCode]="phoneCountry" matInput [formControl]="identity.controls.phone" required type="tel" appMask="PHONE" [readonly]="!!p.user?.phone" [errorStateMatcher]="immediate" />
+              @if (p.user?.phone) { <mat-hint>O titular pode alterar o WhatsApp em Meu perfil.</mat-hint> }
+            </mat-form-field>
           <label
-            >Nome<input
-              name="edit-participant-name-{{ p.userId }}"
-              [(ngModel)]="app.editingParticipantName"
-              required /></label
-          ><label
-            >CPF<input
-              name="edit-participant-cpf-{{ p.userId }}"
-              type="text"
-              inputmode="numeric"
-              maxlength="14"
-              placeholder="000.000.000-00"
-              appMask="CPF" [(ngModel)]="app.editingParticipantCpf" /></label
-          ><label
-            >E-mail<input
-              name="edit-participant-email-{{ p.userId }}"
-              type="email"
-              [(ngModel)]="app.editingParticipantEmail"
-              required /></label
-          ><label
-            >WhatsApp<span class="dial-field"><app-dial-code #phoneCountry /><input [dialCode]="phoneCountry"
-              [readonly]="!!p.user?.phone" title="O titular pode alterar o WhatsApp em Meu perfil." name="edit-participant-phone-{{ p.userId }}"
-              type="tel" appMask="PHONE"
-              [(ngModel)]="app.editingParticipantPhone" /></span></label
-          ><label
             >Tipo de chave Pix<select
               name="edit-participant-pix-type-{{ p.userId }}"
               [(ngModel)]="app.editingParticipantPixKeyType"
@@ -532,7 +526,7 @@
             <button class="quiet cancel-action" type="button" (click)="cancelEditParticipant()">
               Cancelar
             </button>
-            <button class="primary save-action" type="submit">Salvar</button>
+            <button class="primary save-action" type="submit" [disabled]="!identity.valid || savingParticipant">Salvar</button>
           </mat-card-actions>
         </form>
         <div

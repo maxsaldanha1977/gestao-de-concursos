@@ -18,3 +18,9 @@ export function normalizeWhatsApp(phone?: string | null): string | null {
   if (!recipient) throw new BadRequestException("Informe um WhatsApp válido com DDD.");
   return storedRecipient(recipient);
 }
+
+export function requireWhatsApp(value?: string | null): string {
+  const phone = normalizeWhatsApp(value);
+  if (!phone) throw new BadRequestException("Informe um WhatsApp válido com DDD.");
+  return phone;
+}

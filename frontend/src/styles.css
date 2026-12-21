@@ -4039,3 +4039,7 @@ mat-form-field .mat-mdc-form-field-icon-prefix:has(app-dial-code) { padding: 0 4
 mat-form-field .mat-mdc-form-field-icon-prefix:has(app-dial-code[hidden]) { display: none; }
 .shell app-dial-code button.dial-trigger,
 .shell app-dial-code dialog .choices > button { border: 0 !important; }
+
+mat-label .required {
+  color: var(--mat-sys-error, #d32f2f);
+}

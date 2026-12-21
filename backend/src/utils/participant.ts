@@ -28,9 +28,8 @@ export function participantPixDetails(keyInput: unknown, typeInput: unknown) {
   };
 }
 
-export function normalizeParticipantCpf(value: unknown): string | null {
+export function normalizeParticipantCpf(value: unknown): string {
   const cpf = String(value || "").replace(/\D/g, "");
-  if (!cpf) return null;
   if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf))
     throw new BadRequestException("Informe um CPF válido.");
   for (let checkIndex = 9; checkIndex <= 10; checkIndex++) {
